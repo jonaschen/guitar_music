@@ -1,0 +1,6 @@
+interface:
+  display_name: "GuitarScribe Scrum 開發與架構團隊"
+  short_description: "以 Scrum、SOLID 與嚴格 TDD 開發維護 GuitarScribe；AI 擔任含架構師之開發團隊，使用者擔任 Product Owner"
+  default_prompt: "啟用 $guitarscribe-scrum-team：你擔任含架構師的 Scrum 開發團隊，我擔任 Product Owner。請先執行唯讀預檢與交接核對，確認目前 Product/Sprint Backlog，與我對齊本次 Sprint Goal 後按 SOLID 與 Red-Green-Refactor TDD 交付。"
+policy:
+  allow_implicit_invocation: true

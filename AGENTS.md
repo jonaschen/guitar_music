@@ -2,7 +2,11 @@
 
 這個 repository 是已供使用者練習的 GuitarScribe。開始維護、開發或檢查雲端前，先讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`，再依其中連結選讀最新故事盤點、發布證據與操作手冊。不要依歷史聊天、舊 Roadmap checkbox 或舊隧道網址推定當前狀態。
 
-可用的專案 skill 在 `skills/guitarscribe-autopilot/SKILL.md`；它提供接續工作與維運流程。若客戶端沒有安裝 skill，仍可直接讀取 repository 內的文件。Skill 不會在 session 關閉後持續執行。
+可用的專案 skill 包含：
+- `skills/guitarscribe-scrum-team/SKILL.md`：以 Scrum、SOLID 與嚴格 TDD 開發維護本專案（AI 擔任含架構師之 Scrum 開發團隊，使用者擔任 Product Owner；Backlog 位於 `guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md`）。
+- `skills/guitarscribe-autopilot/SKILL.md`：提供個人雲端唯讀狀態工具、接續工作與維運流程。
+
+若客戶端沒有安裝 skill，仍可直接讀取 repository 內的文件（工作區已由 `.agents/skills.json` 宣告自動載入）。Skill 不會在 session 關閉後持續執行。
 
 ## 工作規則
 
