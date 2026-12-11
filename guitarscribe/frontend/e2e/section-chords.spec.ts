@@ -40,6 +40,28 @@ test('locked section crops graph and audio, saves its slice, reopens and undoes'
  await page.getByRole('button',{name:'復原和弦修改',exact:true}).click();await expect(page.getByLabel('和弦保存狀態')).toHaveText('已保存');expect(server.document.segments.every(s=>s.symbol===null)).toBe(true);
  await page.getByRole('button',{name:'重做和弦修改',exact:true}).click();await expect(page.getByLabel('和弦保存狀態')).toHaveText('已保存');await page.reload();await expect(page.getByRole('button',{name:'編輯和弦 4.000–6.000',exact:true})).toContainText('Am/C');expect(server.otherWrites).toEqual([]);
 });
+test('locked section spectrogram loads only ranged WAV bytes and caches across relock without full re-download',async({page})=>{
+ let audioBytes=0,audioCalls=0;const fullSize=wav().length;
+ await setup(page);
+ await page.route('**/song-structure/audio*',async r=>{
+  audioCalls++;const body=wav(),m=/bytes=(\d+)-(\d*)/.exec(r.request().headers().range??'');
+  if(m){const start=Number(m[1]),end=Math.min(body.length-1,m[2]?Number(m[2]):body.length-1),slice=body.subarray(start,end+1);
+   audioBytes+=slice.length;return r.fulfill({status:206,body:slice,contentType:'audio/wav',headers:{'content-range':`bytes ${start}-${end}/${body.length}`,etag:'"fixture-v1"'}});}
+  audioBytes+=body.length;return r.fulfill({body,contentType:'audio/wav'});
+ });
+ await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
+ await expect(page.getByLabel('頻譜狀態')).toContainText('低頻圖已就緒');
+ expect(audioBytes).toBeGreaterThan(0);
+ expect(audioBytes).toBeLessThan(fullSize*0.65);
+ const afterFirstCalls=audioCalls,afterFirstBytes=audioBytes;
+ await page.getByRole('button',{name:'解除鎖定／換段',exact:true}).click();
+ await page.getByLabel('要練習的歌曲段落',{exact:true}).selectOption('chorus');
+ await page.getByRole('button',{name:'鎖定這段練和弦',exact:true}).click();
+ await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
+ await expect(page.getByLabel('頻譜狀態')).toContainText('低頻圖已就緒');
+ expect(audioCalls).toBe(afterFirstCalls);
+ expect(audioBytes).toBe(afterFirstBytes);
+});
 test('missing lock is explicit and selecting a section does not write or play',async({page})=>{
  const server=await setup(page,false);await expect(page.getByRole('button',{name:'採用／更新和弦',exact:true})).toHaveCount(0);await page.getByLabel('要練習的歌曲段落',{exact:true}).selectOption('chorus');await page.getByRole('button',{name:'鎖定這段練和弦',exact:true}).click();await expect(page.getByRole('heading',{name:'已鎖定：副歌',exact:true})).toBeVisible();expect(server.writes).toEqual([]);expect(await page.locator('audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);await page.reload();await expect(page.getByRole('heading',{name:'已鎖定：副歌',exact:true})).toBeVisible();
 });

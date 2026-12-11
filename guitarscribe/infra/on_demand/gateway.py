@@ -40,6 +40,7 @@ RESERVE_SECONDS = 9000
 MAX_RUN_SECONDS = 7200
 MAX_BODY_BYTES = 100 * 1024 * 1024
 MAX_LEDGER_BYTES = 1024 * 1024
+STREAM_CHUNK_BYTES = 65536
 
 
 class ControlError(Exception):
@@ -331,6 +332,7 @@ class Settings:
     backend_url: str
     max_body_bytes: int = MAX_BODY_BYTES
     max_streams: int = 8
+    stream_chunk_bytes: int = STREAM_CHUNK_BYTES
 
     def __post_init__(self):
         origin, backend = urlsplit(self.public_origin), urlsplit(self.backend_url)
@@ -348,7 +350,8 @@ class Settings:
         if address.version != 4 or not any(address in ipaddress.ip_network(n) for n in
                                          ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
             raise ValueError('BACKEND_URL must use an RFC1918 internal IPv4 address')
-        if not 1 <= self.max_body_bytes <= MAX_BODY_BYTES or not 1 <= self.max_streams <= 16:
+        if (not 1 <= self.max_body_bytes <= MAX_BODY_BYTES or not 1 <= self.max_streams <= 16
+                or not 1024 <= self.stream_chunk_bytes <= 262144):
             raise ValueError('Invalid gateway resource bounds')
 
 
@@ -619,8 +622,14 @@ button.addEventListener('click',async()=>{button.disabled=true;remainingPolls=24
                 await send({'type': 'http.response.start', 'status': upstream.status_code, 'headers': output_headers})
                 response_started = True
                 if scope['method'] != 'HEAD':
+                    step = self.settings.stream_chunk_bytes
                     async for chunk in upstream.aiter_raw():
-                        await send({'type': 'http.response.body', 'body': chunk, 'more_body': True})
+                        if len(chunk) <= step:
+                            await send({'type': 'http.response.body', 'body': chunk, 'more_body': True})
+                        else:
+                            view = memoryview(chunk)
+                            for offset in range(0, len(view), step):
+                                await send({'type': 'http.response.body', 'body': bytes(view[offset:offset + step]), 'more_body': True})
                 await send({'type': 'http.response.body', 'body': b'', 'more_body': False})
             except ClientDisconnect:
                 return

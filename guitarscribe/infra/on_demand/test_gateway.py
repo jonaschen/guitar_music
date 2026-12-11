@@ -464,6 +464,40 @@ async def test_disconnect_closes_upstream_stream_and_returns_capacity(web):
 
 
 @pytest.mark.asyncio
+async def test_proxy_bounds_large_upstream_response_chunks_for_h2_backpressure(web):
+    web.controller.state = 'running'
+    payload = (b'RIFFWAVE' * (512 * 1024))  # 4 MiB single upstream buffer
+    web.app.client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={'content-type': 'audio/wav'}, stream=httpx.ByteStream(payload))))
+    auth = b'Basic ' + base64.b64encode(b'owner:a-long-private-test-password')
+    scope = dict(type='http', asgi={'version': '3.0'}, method='GET', path='/backend/audio.wav',
+        raw_path=b'/backend/audio.wav', query_string=b'',
+        headers=[(b'host', b'music.test'), (b'authorization', auth)], client=('127.0.0.1', 1))
+    sent_request = False
+    emitted_chunks = []
+
+    async def receive():
+        nonlocal sent_request
+        if not sent_request:
+            sent_request = True
+            return {'type': 'http.request', 'body': b'', 'more_body': False}
+        await asyncio.Event().wait()
+
+    async def send(message):
+        if message['type'] == 'http.response.body' and message.get('body'):
+            emitted_chunks.append(message['body'])
+
+    await asyncio.wait_for(web.app(scope, receive, send), 5)
+    assert web.app.settings.stream_chunk_bytes == gateway.STREAM_CHUNK_BYTES == 65536
+    assert len(emitted_chunks) == len(payload) // gateway.STREAM_CHUNK_BYTES
+    assert max(len(chunk) for chunk in emitted_chunks) <= gateway.STREAM_CHUNK_BYTES
+    assert b''.join(emitted_chunks) == payload
+    for invalid_chunk in (0, 512, 1024 * 1024):
+        with pytest.raises(ValueError):
+            replace(web.settings, stream_chunk_bytes=invalid_chunk)
+
+
+@pytest.mark.asyncio
 async def test_status_cache_avoids_compute_call_for_every_asset(web):
     web.controller.state = 'running'
     async with client(web) as c:
@@ -615,6 +649,63 @@ async def test_live_hypercorn_h2c_accepts_body_larger_than_32_mib(web):
                     connection.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
                 elif isinstance(event, StreamEnded): ended = True
         assert status == '200' and response == b'ok' and received == [size]
+    finally:
+        if writer is not None:
+            writer.close(); await writer.wait_closed()
+        shutdown.set()
+        await asyncio.wait_for(serving, 5)
+
+
+@pytest.mark.asyncio
+async def test_live_hypercorn_h2c_streams_large_audio_download_in_bounded_frames(web):
+    """Actual TCP HTTP/2 download larger than 32 MiB avoids single-buffer h2 slice amplification."""
+    pytest.importorskip('hypercorn')
+    from hypercorn.asyncio import serve
+    from hypercorn.config import Config
+    from h2.config import H2Configuration
+    from h2.connection import H2Connection
+    from h2.events import DataReceived, ResponseReceived, StreamEnded
+    import socket
+
+    web.controller.state = 'running'
+    size = 34 * 1024 * 1024
+    payload = b'W' * size
+    web.app.client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={'content-type': 'audio/wav', 'content-length': str(size)},
+                                       stream=httpx.ByteStream(payload))))
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+    config = Config(); config.bind = [f'127.0.0.1:{port}']; config.accesslog = None; config.errorlog = None
+    shutdown = asyncio.Event()
+    serving = asyncio.create_task(serve(web.app, config, shutdown_trigger=shutdown.wait))
+    writer = None
+    try:
+        for _ in range(100):
+            try:
+                reader, writer = await asyncio.open_connection('127.0.0.1', port)
+                break
+            except ConnectionRefusedError:
+                await asyncio.sleep(.01)
+        assert writer is not None
+        connection = H2Connection(config=H2Configuration(client_side=True, header_encoding='utf-8'))
+        connection.initiate_connection()
+        connection.send_headers(1, [(':method', 'GET'), (':scheme', 'https'), (':authority', 'music.test'),
+            (':path', '/backend/audio.wav'), ('authorization', web.app.backend_auth.decode())], end_stream=True)
+        writer.write(connection.data_to_send()); await writer.drain()
+        received = 0; ended = False; status = None
+        while not ended:
+            data = await asyncio.wait_for(reader.read(65536), 10)
+            assert data, 'HTTP/2 download closed unexpectedly'
+            for event in connection.receive_data(data):
+                if isinstance(event, ResponseReceived): status = dict(event.headers)[':status']
+                elif isinstance(event, DataReceived):
+                    received += len(event.data)
+                    connection.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
+                elif isinstance(event, StreamEnded): ended = True
+            outbound = connection.data_to_send()
+            if outbound:
+                writer.write(outbound); await writer.drain()
+        assert status == '200' and received == size
     finally:
         if writer is not None:
             writer.close(); await writer.wait_closed()

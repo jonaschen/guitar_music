@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
 import {ROOT_NAMES, rootStamp, type RootDocument} from './rootPracticeDocument';
 import {rootGridBeats, type RootGrid} from './rootPracticeGrid';
-import {SPECTRUM_RATE, SPECTRUM_LOW_MIDI, SPECTRUM_HIGH_MIDI, spectrumColor, type SpectrumData} from './rootSpectrum';
+import {SPECTRUM_LOW_MIDI, SPECTRUM_HIGH_MIDI, spectrumColor, type SpectrumData} from './rootSpectrum';
+import {loadSpectrumAudio} from './spectrumAudioLoader';
 import './rootSpectrogram.css';
 
 type Chord = {start: number; end: number; symbol: string};
@@ -53,7 +54,7 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
     });
   }, [selectedId, doc.source.fingerprint,minTime,maxTime]);
 
-  async function generate() {
+  async function generate(forceRefresh = false) {
     cancel(); const ticket = generation.current, abort = new AbortController(); controller.current = abort;
     setState('loading'); setMessage('正在讀取原曲…');
     const endpoint = `${api}/api/v1/jobs/${encodeURIComponent(doc.source.job_id)}`;
@@ -75,17 +76,17 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
       // A changed source or unavailable snapshot suppresses the chord layer.
       const original = await readOriginal();
       if (ticket !== generation.current) return;
-      const response = await fetch(audioUrl??`${endpoint}/root-practice/audio?fingerprint=${doc.source.fingerprint}`, {signal: abort.signal});
-      if (!response.ok) throw Error(response.status === 409 ? '來源已變動，請重新開啟這首歌。' : '原曲音訊目前無法取得；仍可查看下方根音工作稿。');
-      if (Number(response.headers.get('Content-Length')) > 160_000_000) throw Error('音檔太大，請先分析較短片段。');
-      const bytes = await response.arrayBuffer();
+      const slice = await loadSpectrumAudio({
+        url: audioUrl ?? `${endpoint}/root-practice/audio?fingerprint=${doc.source.fingerprint}`,
+        sourceDuration: doc.source.duration,
+        minTime,
+        maxTime,
+        focused: !!focusRange,
+        forceRefresh,
+        signal: abort.signal,
+        onPreparingDecode: () => { if (ticket === generation.current) setMessage('正在準備低頻音訊…'); },
+      });
       if (ticket !== generation.current) return;
-      if (bytes.byteLength > 160_000_000) throw Error('音檔太大，請先分析較短片段。');
-      setMessage('正在準備低頻音訊…');
-      const decoder = new OfflineAudioContext(2, 1, SPECTRUM_RATE);
-      const buffer = await decoder.decodeAudioData(bytes);
-      if (ticket !== generation.current) return;
-      if (Math.abs(buffer.duration - doc.source.duration) > .15) throw Error('音訊長度與工作稿不符，請重新載入歌曲。');
       // Fetch the ORIGINAL score. Never label a transposed/edited work score as audio evidence.
       const current = await readOriginal();
       if (ticket !== generation.current) return;
@@ -94,18 +95,17 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         setChords(current.chords.filter(c => c && typeof c.symbol === 'string' && Number.isFinite(c.start + c.end) && c.start >= 0 && c.end > c.start && c.end <= doc.source.duration + .01));
       } else { setChords([]); chordMessage = ' 原分析來源無法核對，已隱藏和弦層。'; }
       if (ticket !== generation.current) return;
-      const first=Math.floor(minTime*buffer.sampleRate),last=Math.min(buffer.length,Math.ceil(maxTime*buffer.sampleRate));
-      const channels = Array.from({length: Math.min(2, buffer.numberOfChannels)}, (_, i) => buffer.getChannelData(i).slice(first,last));
+      const {channels, rate, offset} = slice;
       const task = new Worker(new URL('./rootSpectrum.worker.ts', import.meta.url), {type: 'module'}); worker.current = task;
       task.onmessage = event => {
         if (ticket !== generation.current) return;
         if (event.data.error) { setState('error'); setMessage('頻譜計算失敗，請重試。'); task.terminate(); worker.current = null; }
         else if (event.data.result) {
-          setDataOffset(first/buffer.sampleRate); setData(event.data.result); setState('ready'); setMessage('低頻圖已就緒。' + chordMessage); task.terminate(); worker.current = null;
+          setDataOffset(offset); setData(event.data.result); setState('ready'); setMessage('低頻圖已就緒。' + chordMessage); task.terminate(); worker.current = null;
         } else setMessage(`正在繪製低頻圖… ${Math.round(event.data.progress * 100)}%`);
       };
       task.onerror = () => { if (ticket === generation.current) { setState('error'); setMessage('頻譜計算中斷，請重試。'); task.terminate(); worker.current = null; } };
-      task.postMessage({channels, rate: buffer.sampleRate}, channels.map(c => c.buffer));
+      task.postMessage({channels, rate}, channels.map(c => c.buffer));
     } catch (error) {
       if (ticket !== generation.current) return;
       setState('error'); setMessage(error instanceof Error ? error.message : '無法讀取音訊，請重試。');
@@ -163,7 +163,7 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
     {open && <>
       <p className="rs-explain">上圖看頻率能量，下圖看和聲判斷。亮線可能是基音、泛音或鼓聲，不會自動變成根音答案。</p>
       <div className="rs-actions">
-        {state !== 'loading' ? <button className="root-primary" onClick={() => void generate()}>{data ? '重新產生低頻圖' : '產生低頻圖'}</button> : <button onClick={() => {cancel(); setState(data ? 'ready' : 'idle'); setMessage('已取消，工作稿未變更。');}}>取消產生</button>}
+        {state !== 'loading' ? <button className="root-primary" onClick={() => void generate(!!data)}>{data ? '重新產生低頻圖' : '產生低頻圖'}</button> : <button onClick={() => {cancel(); setState(data ? 'ready' : 'idle'); setMessage('已取消，工作稿未變更。');}}>取消產生</button>}
         <span role="status" aria-label="頻譜狀態">{message || '音訊只在此瀏覽器繪圖，不上傳到其他服務。'}</span>
       </div>
       <div className="rs-actions" aria-label="圖表縮放">
