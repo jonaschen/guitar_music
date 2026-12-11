@@ -87,7 +87,7 @@ gcloud compute ssh guitarscribe-personal --project=hanana-491223 --zone=asia-eas
 
 每次接手先做只讀狀態查核；每次發布前後做備份與版本／人工稿核對；需要檢查容量或帳務時再讀相應資料，不為例行查核開啟VM。這是接手流程，不是已設定的代理排程。
 
-11-23 21:48台北，私人桶backups共1,282,941,367 bytes，releases共4,272,649,990 bytes；正式驗證期間VM可用31,347,773,440 bytes、disk_low=false。這是一次基準，不是容量承諾。狀態API低於3 GiB會標記disk_low；先查新增來源、模型／包、備份暫存及未完成還原，保留使用者稿和可用回退證據。
+11-23 21:48台北，私人桶backups共1,282,941,367 bytes，releases共4,272,649,990 bytes；正式驗證期間VM可用31,347,773,440 bytes、disk_low=false。12-11經PO授權執行 `PBI-OPT-03`：確認VM `guitarscribe-release` 指向 `releases/2026-11-20-v3` 後，移除未引用之重複初始包 `releases/2026-11-20-v2/*`（釋放2,133,297,986 bytes），私人桶backups為1,623,673,527 bytes、releases降至2,141,365,255 bytes（總桶容量降至3.76 GB），並為Artifact Registry `guitarscribe` 套用保留最新3版（及刪除逾7天被取代舊版）之cleanup policy。這是一次基準，不是容量承諾。狀態API低於3 GiB會標記disk_low；先查新增來源、模型／包、備份暫存及未完成還原，保留使用者稿和可用回退證據。
 
 ```sh
 gcloud storage du --summarize \

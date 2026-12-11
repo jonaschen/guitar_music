@@ -31,15 +31,42 @@ PO 可隨時依日常抓歌練習痛點新增、調整順序或拆解以下項�
 
 | 優先序 / ID | 使用者故事（User Story） | 架構與 SOLID 設計重點 | DoR 狀態 | 狀態 |
 | :--- | :--- | :--- | :--- | :--- |
+| **PBI-06**<br>*(PO 新增核心故事)* | **低頻頻譜下方「我的和弦」填寫與小節邊界調整暨全工作室連動生效**<br>身為抓歌練習者，我希望在低頻頻譜下方的「我的和弦」時間軸直接填寫／修改和弦並調整小節邊界；若動到段落首尾邊界，前後相鄰段落能自動配合伸縮，且套用後整個工作室（低頻圖、歌曲結構、段落和弦、主工作譜／級數／Capo／按法圖）看到的小節邊界與和弦選擇能安全且同時生效。 | - **SRP/ISP**：抽離頻譜下方可互動元件 `SpectrogramChordBarTrack`（小節格線顯示、直接填寫和弦／`N.C.`／待聽、小節線拖曳與 ±10 ms／游標對齊微調）及純函式 `AdjacentBoundaryPlanner`（段落首尾邊界移動時自動連動前後段落伸縮、維持 `[0, duration]` 零縫隙零重疊與最小安全段長）。<br>- **DIP/OCP（全工作室原子同步）**：保留 `jobs.sqlite3` 原始 AI 分析唯讀參考不變；新增後端協調服務 `StudioHarmonyTimingSyncService`，以跨層 CAS 版本鎖（同時核對 `structure_version`、`chord_version`、工作譜 `revision_id`）一次性原子更新 `song-structure.sqlite3`（鄰段連動）、`chord-practice.sqlite3`（人工和弦與區段邊界）、`root-practice.sqlite3` 對拍格線錨點與工作室主譜 `guitarscribe.sqlite3` revision（`beats` 小節分界 + 已採用 `chords`），任一層衝突則全數回退並保留草稿，支援完整歷史與 Undo。 | `Ready`（含下方 §2.1 驗收條件與 TDD 切片） | `backlog` |
 | **PBI-OPT-01**<br>*(效能／省錢候選)* | **練習完立即休息（`POST /cloud/stop`）與互動感知閒置停機**<br>身為練習者與付費者，我希望抓歌結束時能一鍵讓雲端工作室備份並立即關機結算秒數，且開著分頁未操作時不會無限續命到 2 小時硬上限。 | - **SRP/DIP**：Gateway 與 VM 端新增受 CSRF／Basic Auth 保護且檢查 `active_analysis == False` 與備份完成之安全停機端點；`cloud_toolbar.js` 僅於實際互動或播放時送 `visible` 續命。<br>- **效益**：消除每次練習後 30–38 分鐘空轉，預估節省 **25%–40% VM 運算費**。 | `Ready` | `backlog` |
 | **PBI-OPT-02**<br>*(效能／I/O 候選)* | **音檔 SHA-256 `stat` 快取與歌曲清單索引加速**<br>身為練習者，我希望切換與儲存段落結構／和弦、或載入雲端歌曲庫時能毫秒級回應，不再因每次 API 重讀 58 MB 音檔而等待 0.6–2.0 秒。 | - **SRP/OCP**：`source_and_audio_for_job` 依 `(st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns)` 快取 `audio_sha256`（保留雙次 `stat` 一致性檢查）；`/backend/cloud/library` 建立輕量索引避免全表 JSON 反序列化。<br>- **效益**：JSON API 延遲由 **534–612 ms 降至 <15 ms（約 40 倍加速）**，大幅降低 `pd-standard` 磁碟 I/O 競爭。 | `Ready` | `backlog` |
-| **PBI-OPT-03**<br>*(儲存省錢候選)* | **GCS 未引用歷史初始發布包清理與 Image 保留策略**<br>身為專案擁有者，我希望清除未被任何 VM metadata 或回退清單引用的重複大型初始發布包，並限制 Artifact Registry 舊 image 數量以長保免費額度內。 | - **安全邊界**：保留 `bootstrap_release`（`2026-11-20-v3`）、目前與上一版 `app-only` release 及全部 `backups/`；僅在 PO 明確核准清單後移除未引用之 `releases/2026-11-20-v2`（**2.13 GB / 1.99 GiB，立減 Bucket 36.2% 容量**）。 | `Ready`（待 PO 核准刪除清單） | `backlog` |
+| **PBI-OPT-03**<br>*(2026-12-11 已完成)* | **GCS 未引用歷史初始發布包清理與 Image 保留策略**<br>身為專案擁有者，我希望清除未被任何 VM metadata 或回退清單引用的重複大型初始發布包，並限制 Artifact Registry 舊 image 數量以長保免費額度內。 | - **已執行驗證**：保留 `bootstrap_release`（`2026-11-20-v3`）、`2026-12-10-v1`、`2026-11-23-v9` 與全部 `backups/`（`1,623,673,527` bytes 一字未動）；經 PO 授權刪除 `releases/2026-11-20-v2/*`（釋放 **`2,133,297,986` bytes / 2.13 GB，Bucket 由 5.90 GB 降至 3.76 GB，減少 36.2%**），並於 Artifact Registry `guitarscribe` 啟用 `keepCount=3` + `>7d` 自動清理策略。 | `Done` | `done` |
 | **PBI-OPT-04**<br>*(流量／體驗候選)* | **全曲根音練習低頻降取樣串流（11,025 Hz 單聲道／低頻專用流）**<br>身為練習者，我希望進入全曲根音低頻圖時也能像鎖定段落一樣快速載入，不必每次下載完整 58 MB 雙聲道 44.1 kHz WAV。 | - **OCP/ISP**：擴充音訊端點或快取衍生低頻 WAV（搭配 HTTP Range），與原曲高音質播放分離。<br>- **效益**：全曲低頻圖傳輸量由 **~58 MB 降至 ~3.5 MB（減少 ~94% Egress）**。 | `Ready` | `backlog` |
 | **PBI-01**<br>*(原 P1)* | **Stage 快取與拍點／和弦單層重算**<br>身為練習者，我希望在來源音檔不變時能重用已完成階段快取並單獨重算拍點或和弦候選分支，而不必每次重跑全部耗時模型，且不覆寫原分析與我的人工稿。 | - **SRP/OCP**：獨立 `StageCacheKey`（音訊 SHA + 裁切 + engine/model 版本 + 參數）與 `StageCacheStore`。<br>- **資料保護**：缺檔／損毀／取消必 cache miss，未完成取消不得留髒快取；新候選存獨立分支，不重啟自動旋律。 | `Ready`（開始前細化單一切片範圍） | `backlog` |
 | **PBI-02**<br>*(原 P2)* | **任意和弦指型套用範圍選擇**<br>身為練習者，我希望為某顆和弦換按法時，能明確選擇套用到「僅此次出現」「目前所選段落」或「全曲同名同低音和弦」，並先看到影響數量、支援 Undo 與重開保留。 | - **SRP/ISP**：純函式 `FingeringScopePlanner` 計算受影響區間與排除條件（不同 slash 低音、手動鎖定保護）。<br>- **OCP**：輸出不可變 patch 接回既有 `SongScore` revision / Undo 流程，不塞入 `App.tsx`。 | `Ready` | `backlog` |
 | **PBI-03**<br>*(原 P3)* | **全層統一 TempoMap 與有限變速漂移**<br>身為練習者，我希望針對有弱起（pickup）、不完整小節或局部微幅變速的錄音，能透過統一的時間映射對齊小節與秒數，而不破壞現有手動拍格與已保存練習稿。 | - **LSP/SRP**：先定義單一版本化 `TempoMap` 純領域模型與秒數單調不變條件，涵蓋 pickup、局部 anchors、短和弦與裁切；採漸進式 adapter，不一次硬換全部既有時間層。 | `Needs Refinement`（須先固定單一版本時間契約） | `backlog` |
 | **PBI-04**<br>*(原 P4)* | **通用錯誤標註與固定環境資源 Baseline**<br>身為維護者與練習者，我希望能標記特定錄音區間的分析錯誤類別（與核准真值分開），並在固定環境下記錄各 stage CPU/RAM 與耗時基準。 | - **SRP**：錯誤標記獨立 sidecar/table 綁定錄音範圍與原始版本，不當作已核准參考真值；資源量測與業務邏輯解耦。 | `Needs Refinement` | `backlog` |
 | **PBI-05**<br>*(原 P5)* | **次要閱譜與伴奏擴充**<br>包含超長全曲列表虛擬化、完整 Nashville 出版譜格式，或錄音 onset 驅動之刷奏型建議（保留現有選段級數與手動刷奏模板）。 | - **OCP/ISP**：視圖層虛擬化與格式轉換器獨立於播放時鐘與保存模型之外。 | `Needs Refinement` | `backlog` |
+
+### 2.1 `PBI-06` 詳細驗收規格（Given / When / Then）與架構師 TDD 切片規劃
+
+- **為什麼現況需要跨層重構（架構盤點結論）**：
+  1. 現況 `RootSpectrogram.tsx` 下方的「我的和弦」（`rs-working-chords`）僅供點擊選取 A–B 回聽範圍，無法在軌道上直接編輯和弦或調整小節分界線。
+  2. 現況 `BarTimingEditor`（`retimeBars`）強制鎖死段落首尾（`"段落首尾固定，避免改到其他段落"`），且 `SectionChordPractice`（`chord-practice.sqlite3`）與主工作譜（`ChordSongPage` / `guitarscribe.sqlite3` revisions）、歌曲結構（`song-structure.sqlite3`）各自獨立，導致在低頻圖旁寫完的和弦與對好的小節不會同步反映到整個工作室。
+- **Acceptance Criteria（驗收條件）**：
+  1. **AC-1（頻譜下方直接填寫和弦與調整小節線）**：
+     - **Given** 使用者在低頻頻譜下方檢視「我的和弦」時間軸
+     - **When** 點選小節／和弦格填寫和弦（如 `C`、`Am7`、`G/B`、`N.C.` 或清空為待聽），或拖曳／微調（±10 ms、以目前游標位置設定）小節邊界線
+     - **Then** 頻譜上的拍線／小節線與「我的和弦」區塊即時預覽對齊，原曲回聽維持預設零合成音，且「原分析和弦」軌道維持原始唯讀參考不被改寫。
+  2. **AC-2（動到段落首尾邊界時，前後段落安全配合伸縮）**：
+     - **Given** 使用者調整的小節邊界正好位於目前段落的起點（與前一段交界）或終點（與後一段交界）
+     - **When** 預覽並確認套用邊界調整
+     - **Then** 前一段的 `end` 或後一段的 `start` 自動配合移動相同秒數，全曲段落維持 `[0, duration]` 連續無縫隙、無重疊；若移動幅度會壓縮相鄰段落低於最小安全長度（如 `< 0.2s`）或覆蓋鄰段已確認和弦區段，系統明確提示影響範圍並阻擋非法壓縮，絕不靜默吞掉鄰段已確認的人工和弦。
+  3. **AC-3（全工作室小節邊界與和弦選擇同時生效）**：
+     - **Given** 使用者在低頻頻譜下方完成和弦填寫與小節邊界調整並按下安全套用
+     - **When** 切換至工作室內任一視圖（包含主工作譜 `ChordSongPage`、歌曲結構頁 `SongStructurePage`、根音／低頻視覺化 `RootPractice`、相對級數／調性面板、Capo 建議與和弦按法圖、以及手機唯讀介紹頁）
+     - **Then** 所有視圖看到的小節分界秒數、段落交界與已選和弦**立即且一致生效**（重整頁面後依然一致保留）。
+  4. **AC-4（跨層 CAS 原子保護與 Undo／回退安全）**：
+     - **Given** 另一分頁同時修改了結構、和弦或工作譜版本，或寫入中途發生驗證錯誤
+     - **When** 送出套用請求
+     - **Then** 後端 `StudioHarmonyTimingSyncService` 以 All-or-Nothing 原子方式拒絕部分寫入（不會出現「結構改了但主譜或和弦沒改」的不一致狀態），前端完整保留未存草稿；成功套用後各層皆留存歷史紀錄並支援 Undo 復原。
+- **建議 TDD 垂直交付切片（Vertical Slices）**：
+  - **Slice 6A（領域模型與後端跨層原子同步引擎）**：實作 `AdjacentBoundaryPlanner` + `StudioHarmonyTimingSyncService`（串聯 `song-structure`、`chord-practice`、`root-practice` 格線與 `revisions` 工作譜 `beats`/`chords` 投影、CAS 衝突回退與 Undo 測試）。
+  - **Slice 6B（低頻頻譜下方 `SpectrogramChordBarTrack` 互動編輯與全工作室跨頁 E2E 驗證）**：在 `RootSpectrogram` 下方整合小節線拖曳／游標微調、直接填寫和弦、鄰段連動預覽提示，並以 Playwright E2E 驗證套用後主工作譜、結構頁與 Capo／級數視圖同步更新。
 
 ---
 
