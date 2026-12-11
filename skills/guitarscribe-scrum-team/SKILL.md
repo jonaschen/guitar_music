@@ -47,7 +47,14 @@ description: >-
 python3 skills/guitarscribe-scrum-team/scripts/scrum_preflight.py --repo "$PWD"
 ```
 
-若涉及雲端狀態、網站可用性、備份或部署，搭配執行 `python3 skills/guitarscribe-autopilot/scripts/cloud_status.py --repo "$PWD"`（唯讀、不自動喚醒 VM）。
+若涉及雲端狀態、網站可用性、備份、部署或效能／成本巡檢，搭配執行：
+
+```bash
+python3 skills/guitarscribe-autopilot/scripts/cloud_status.py --repo "$PWD"
+python3 skills/guitarscribe-scrum-team/scripts/perf_cost_monitor.py --repo "$PWD"
+```
+
+（兩者皆為純唯讀、不自動喚醒 VM、不輸出任何憑證或私人歌曲識別資訊。）
 
 ### Step 1：Backlog Refinement & Sprint Planning（與 PO 對齊）
 - 讀取 [Scrum 儀式、故事規格與 DoR/DoD](references/scrum-and-dod.md)。

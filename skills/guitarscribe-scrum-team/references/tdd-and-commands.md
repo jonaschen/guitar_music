@@ -31,9 +31,10 @@
 ### A. 技能與提交前安全預檢
 ```bash
 # 在 Git 根目錄
-python3 -m unittest skills/guitarscribe-scrum-team/scripts/test_scrum_preflight.py -v
+python3 -m unittest discover -s skills/guitarscribe-scrum-team/scripts -p 'test_*.py' -v
 python3 -m unittest skills/guitarscribe-autopilot/scripts/test_cloud_status.py -v
 python3 skills/guitarscribe-scrum-team/scripts/scrum_preflight.py --repo "$PWD" --require-safe-stage
+python3 skills/guitarscribe-scrum-team/scripts/perf_cost_monitor.py --repo "$PWD"
 ```
 
 ### B. 後端單元與 API 測試（`guitarscribe/backend`）
