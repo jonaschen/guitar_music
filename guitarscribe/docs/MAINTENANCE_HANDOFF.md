@@ -1,18 +1,16 @@
 # GuitarScribe 維護與交接入口
 
-這是下一個 session 的起點；最後整理日期：2026-11-23。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**新版v9已部署，備份還原與停機結算完成；兩小時本機持續操作測試已通過（412次循環）。** 完整證據見 [11-23發布紀錄](Cloud_Update_2026-11-23.md) 及 [驗證JSON](evaluation/cloud-update-2026-11-23.json)。
+這是下一個 session 的起點；最後整理日期：2026-12-11。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**Sprint 1 新版 `2026-12-10-v1`（App `cb5a5a8`）與新版 Cloud Run Gateway（`guitarscribe-00006-r4s`／1Gi RAM）已部署，完整備份、真曲唯讀驗證與停機結算完成。** 完整證據見 [Sprint 1 驗證JSON](evaluation/cloud-update-2026-12-10-sprint1.json)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)，以及上一輪 [11-23發布紀錄](Cloud_Update_2026-11-23.md)。
 
 ## 現用版本摘要
 
-- app：`1de9ee21255a560138b250fa0ec97aff81e444fc`，`releases/2026-11-23-v9`；正式程式完整CI成功。文件提交可能較新，不能把文件HEAD誤當線上app commit。
-- 前版：v5／`f269caa`，程式與manifest保留在VM `releases/2026-11-23-v9/previous`。
-- 25首歌、6份既有DB及144個原檔保持；唯一新增schema為空retry表。280個安裝檔案與包SHA一致。
-- 最近實證備份：11-23 21:22:29台北完成、150檔，manifest `backups/manifests/20261123T132105Z-47337d37f482436a8cce20bcff7d349a.json`；generation／SHA見發布紀錄。已還原到新目錄並逐表逐檔核對，未覆蓋正式work。
-- 11-23 21:26:49查核：VM休息、可喚醒，帳本使用8520秒／剩135480秒；為當次歷史狀態，不是費用帳單。
-- 長測：2小時／412次編輯、保存、原曲回聽與重開通過；測試固定bcd04c1網頁版本，後加級數／Capo另有CI與真API證據。第一輪5秒保存逾時、最終寫入成功的證據與原因未知一併保留，見 [持續操作紀錄](evaluation/practice-soak-2026-11-23.json)。
-- 本輪CI：後端1483＋3 skip、infra116、前端358＋7 skip、WebKit20＋學習5＋真API恢復／Capo4；跳過原因、長測界線與未知見發布紀錄。
-
-最後交接只讀查核為11-23 22:07:17台北：仍正常休息、可喚醒、帳本數字未變。本輪R1–R9已收尾；後續真實工程與外部證據見文末，並非所有歷史規劃都已完成。
+- app：`cb5a5a8b46bf64462309854674fc33c240b868f0`，`releases/2026-12-10-v1`（SHA256 `98abdd119383c2286cb004d655c0fed0ff9cd6efb07b1e79af874e44224a9851`）。文件提交可能較新，不能把文件HEAD誤當線上app commit。
+- 前版 app：`releases/2026-11-23-v9`／`1de9ee2`，程式與manifest保留在VM `/srv/guitarscribe/releases/2026-12-10-v1/previous`。
+- Cloud Run Gateway：`guitarscribe-00006-r4s`，image `asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:fed46c46892ee6db613b8874b049245a2f3c6ad84d3bc4300f149c2fac187e74`（前版 digest `sha256:eca76750...` 保留），記憶體 `1Gi`、固定 64 KiB 串流區塊背壓保護；專用內網 `guitarscribe-private` 防火牆 `guitarscribe-gateway-to-vm` 同時涵蓋 `sourceTags: guitarscribe-gateway` 與 `sourceRanges: 10.88.0.0/24`，防止容器熱替換斷連。
+- 26首歌（含新增《梁靜茹 – 愛久見人心》及結構稿）、6份DB及163個原檔（共169備份檔）100%保持；本輪零schema變更。
+- 最近實證備份：2026-12-11 20:27:03台北（`12:27:03Z`）完成、169檔，manifest `backups/manifests/20261211T122507Z-5dee060a3bb04ef6bb8b1bc25fc77263.json`（generation `1796992022711688`、SHA256 `187847895094c882ab7a5b6b94122e0676de9bf0a4b20cd2e7e275655c01d241`）。先前11-23亦完成異地新目錄逐表逐檔還原驗證。
+- 2026-12-11 20:31:37台北（`12:31:37Z`）查核：VM `TERMINATED`、休息可喚醒（`state=stopped`、`can_wake=true`），31天滾動帳本使用 `29,860` 秒／剩 `114,140` 秒；為當次歷史狀態，不是費用帳單。
+- Sprint 1 實跑測試與線上驗證：Gateway容器內完整56項（0 skip，含Hypercorn `h2c` >32 MiB上傳／下載）、本機infra 113＋5 skip、技能預檢6項、前端build、低頻區段載入單元5項、段落和弦Chromium 15項、WebKit手機與練習21項、真FastAPI整合1項、根音練習50項全過；正式雲端《愛久見人心》鎖定15秒段產生低頻圖實測以 HTTP 206 Range 僅傳 `2.88 MB`（較整首 `59.87 MB` 減少 **95.2%**），0寫入、0錯誤。長測基準仍見11-23 [持續操作紀錄](evaluation/practice-soak-2026-11-23.json)。
 
 ## 先掌握產品與工作狀態
 
@@ -133,7 +131,7 @@ gcloud storage du --summarize \
 | --- | --- | --- |
 | 上傳、進度、取消／重試 | `api.py`、`services/jobs.py`、`analyzers/worker.py`、`core/pipeline.py` | `App.tsx`、`AnalysisProgress.tsx` |
 | 歌曲結構與候選工作 | `song_structure_api.py`、`services/song_structure.py`、`services/structure_analysis_jobs.py` | `SongStructurePage.tsx`、`StructureAnalysisPanel.tsx`、`useSongStructure.ts` |
-| 根音／低頻與沿用 | `root_practice_api.py`、`services/root_practice.py` | `RootPractice.tsx`、`RootSpectrogram.tsx`、`useRootPractice.ts` |
+| 根音／低頻與沿用 | `root_practice_api.py`、`services/root_practice.py` | `RootPractice.tsx`、`RootSpectrogram.tsx`、`spectrumAudioLoader.ts`、`useRootPractice.ts` |
 | 鎖定段落、完整和弦及沿用 | `chord_practice_api.py`、`services/chord_practice.py` | `SectionChordPractice.tsx`、`useChordPractice.ts`、`ChordReusePanel.tsx` |
 | 主音／調式、級數與組成音 | `learning_practice_api.py`、`services/learning_practice.py` | `TonalHypothesisPanel.tsx`、`ChordDegreeView.tsx`、`chordTheory.ts` |
 | Capo、轉調及指型 | `services/capo.py`及`api.py`相關route | `CapoAdvice.tsx`、`ChordFingerings.tsx`、`App.tsx`的retuneScore |

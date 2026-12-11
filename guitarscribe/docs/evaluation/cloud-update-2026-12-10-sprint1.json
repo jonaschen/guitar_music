@@ -1,0 +1,94 @@
+{
+  "sprint": "Sprint 1",
+  "completed_at": "2026-12-11T12:31:37.640924+00:00",
+  "app_release": "releases/2026-12-10-v1",
+  "app_commit": "cb5a5a8b46bf64462309854674fc33c240b868f0",
+  "app_sha256": "98abdd119383c2286cb004d655c0fed0ff9cd6efb07b1e79af874e44224a9851",
+  "app_bytes": 2012352,
+  "previous_app_release": "releases/2026-11-23-v9",
+  "previous_app_commit": "1de9ee21255a560138b250fa0ec97aff81e444fc",
+  "previous_code_on_vm": "/srv/guitarscribe/releases/2026-12-10-v1/previous",
+  "gateway": {
+    "service": "guitarscribe",
+    "revision": "guitarscribe-00006-r4s",
+    "image": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:fed46c46892ee6db613b8874b049245a2f3c6ad84d3bc4300f149c2fac187e74",
+    "previous_image": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:eca767503c1112f14fb6a3b36ae65d3005dc8ac1e12c112f06502316767edddd",
+    "memory": "1Gi",
+    "stream_chunk_bytes": 65536,
+    "vpc_firewall": {
+      "rule": "guitarscribe-gateway-to-vm",
+      "network": "guitarscribe-private",
+      "source_tags": ["guitarscribe-gateway"],
+      "source_ranges": ["10.88.0.0/24"],
+      "target_tags": ["guitarscribe-vm"],
+      "allowed_tcp_ports": ["5273"]
+    }
+  },
+  "workspace_preservation": {
+    "songs_count": 26,
+    "databases": 6,
+    "files": 163,
+    "total_backed_up_files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "keep_songs": true
+  },
+  "backups": {
+    "incident_recovery_pre_fix": {
+      "manifest": "backups/manifests/20261210T120120Z-8549faecc5544c86aadd096786ea60f5.json",
+      "generation": "1796904259104838",
+      "manifest_sha256": "0182c285ab594efc6af0ec9d7160256147c8fbfdaa22ce9148bbe6bde51a199b",
+      "files": 169
+    },
+    "pre_release": {
+      "manifest": "backups/manifests/20261211T121806Z-3f6734bf807548df872a6470fd297dbe.json",
+      "generation": "1796991669109859",
+      "manifest_sha256": "bfe40ffcfce57c0c9e9626747adaae161b4a58a384000f7ef158b0ee7a0fd5ec",
+      "files": 169
+    },
+    "post_release": {
+      "manifest": "backups/manifests/20261211T122507Z-5dee060a3bb04ef6bb8b1bc25fc77263.json",
+      "generation": "1796992022711688",
+      "manifest_sha256": "187847895094c882ab7a5b6b94122e0676de9bf0a4b20cd2e7e275655c01d241",
+      "files": 169,
+      "new_blobs": 0,
+      "new_bytes": 0
+    }
+  },
+  "tests_executed": {
+    "scrum_and_cloud_skill_unit": {"passed": 6, "skipped": 0},
+    "infra_on_demand_host": {"passed": 113, "skipped": 5, "skip_reason": "optional hypercorn/google.api_core not in backend host venv"},
+    "gateway_container_full": {"passed": 56, "skipped": 0, "note": "all hypercorn h2c >32MiB upload/download and GCS CAS tests executed with 0 skips"},
+    "frontend_build_and_tsc": {"passed": true},
+    "spectrum_audio_loader_unit": {"passed": 5, "skipped": 0},
+    "section_chords_chromium": {"passed": 15, "skipped": 0},
+    "webkit_mobile_and_practice": {"passed": 21, "skipped": 0},
+    "section_chords_fullstack_api": {"passed": 1, "skipped": 0},
+    "root_practice_chromium": {"passed": 50, "skipped": 0}
+  },
+  "live_cloud_verification": {
+    "anonymous_http": 401,
+    "live_bundle": "index-DbRX1H76.js",
+    "tested_job_id": "442e9e2faa2e485ea8ac66842ece303e",
+    "tested_section_seconds": [0, 15],
+    "audio_responses": [
+      {"status": 206, "content_range": "bytes 0-4095/59871310", "bytes": 4096},
+      {"status": 206, "content_range": "bytes 78-2881037/59871310", "bytes": 2880960}
+    ],
+    "total_audio_bytes_transferred": 2885056,
+    "full_wav_bytes": 59871310,
+    "bandwidth_reduction_percent": 95.2,
+    "write_attempts": 0,
+    "page_errors": 0,
+    "post_shutdown_state": {
+      "vm_status": "TERMINATED",
+      "gateway_state": "stopped",
+      "can_wake": true,
+      "used_seconds": 29860,
+      "remaining_seconds": 114140
+    }
+  },
+  "boundaries": [
+    "Engineering and live read-only cloud tests do not replace independent human music annotations (Q1), physical iPhone Safari verification (Q2), or Cloud Billing actual TWD invoice inspection."
+  ]
+}

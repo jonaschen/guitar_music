@@ -1,5 +1,7 @@
 # Codex 自主開發工作表
 
+**2026-12-11 Sprint 1 雲端串流韌性與低頻區段 Range 載入已發布：** [維護交接](MAINTENANCE_HANDOFF.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)、[Sprint 1 驗證證據](evaluation/cloud-update-2026-12-10-sprint1.json)。針對《愛久見人心》（58 MB WAV）連續產生低頻圖觸發 Cloud Run 512 MiB OOM 與 Direct VPC `sourceTags` 熱替換斷連：已升 Cloud Run 至 `1Gi`、補齊專用子網 `10.88.0.0/24` 防火牆規則，並依 SOLID + TDD 完成 Gateway 64 KiB 串流區塊背壓（`guitarscribe-00006-r4s`／容器內 56 項 0 skip 通過）與前端鎖定段落 WAV HTTP 206 Range 裁切載入＋防 detach 快取（`releases/2026-12-10-v1`／`cb5a5a8`，單元 5、段落和弦 15、WebKit 21、真 API 1、根音 50 通過）。雲端真曲鎖定 15 秒段實測僅傳 2.88 MB（減 95.2%），26 首歌／6 DB／163 原檔不變，最終備份 `20261211T122507Z` 與停機結算通過。
+
 **2026-11-23 接續入口：** [維護交接](MAINTENANCE_HANDOFF.md)、[全部故事與待辦盤點](Backlog_Review_2026-11-23.md)。v9／1de9ee2已發布：上傳恢復、取消／資源修復、級數閱讀與完整Capo路徑；完整CI、雲端實曲唯讀、備份還原及停機結算通過。[發布證據](Cloud_Update_2026-11-23.md)。兩小時／412次隔離操作通過，第一輪延遲及測試版本界線完整保留；歷史ready／待聽不自動重啟，剩餘真實工程已列於交接。
 
 **2026-11-21 雲端維護與學習工具已部署並完成驗證：** guitarscribe-autopilot 已有唯讀巡檢／排錯／備份／純程式更新流程。完整和弦沿用、下載失敗改上傳、全曲／局部調性假設、組成音參考聲、錄音音級能量、根音／交界變動重聽提示已完成工程並上雲端；以 f269caa 為目前 app。9053368 遠端CI：1461後端、351前端、20＋4 WebKit通過（保留既有skip）；10分鐘持續操作通過。正式三首歌唯讀及專用fixture保存／衝突／沿用／撤銷／清理通過，6個原有DB不變。最新工作表見 [剩餘故事](Remaining_Stories_2026-11-21.md)，交付見 [本次改版](Cloud_Update_2026-11-21.md)。最終f269caa完整CI亦通過；08:44完整備份成功，08:50已停止並結算，本次維護1666秒。獨立音樂真值、實體手機、實際月帳單保留未知；不重開旋律或多人分享。

@@ -1,18 +1,27 @@
 # GuitarScribe Scrum Product & Sprint Backlog
 
-- **最後更新**：2026-12-09
+- **最後更新**：2026-12-11
 - **Product Owner (PO)**：使用者（Jonas）
 - **Scrum 開發團隊（含架構師）**：AI Agent（使用 `$guitarscribe-scrum-team` 技能，遵循 Scrum + SOLID + Red-Green-Refactor TDD）
-- **線上基準版本**：`releases/2026-11-23-v9`（App commit `1de9ee21255a560138b250fa0ec97aff81e444fc`；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md)）
+- **線上基準版本**：`releases/2026-12-10-v1`（App commit `cb5a5a8b46bf64462309854674fc33c240b868f0`，Cloud Run Gateway `guitarscribe-00006-r4s` / `1Gi` RAM；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md) 與 [Sprint 1 驗證證據](../evaluation/cloud-update-2026-12-10-sprint1.json)）
 
 ---
 
-## 1. 目前 Sprint 狀態（Sprint 1 — 待 Sprint Planning 拍板）
+## 1. 已完成 Sprint 摘要（Sprint 1 — `Done`，待 Sprint 2 Planning）
 
-- **狀態**：`Planning`（等待 PO 選定或確認 Sprint 1 Goal）
-- **已完成基礎建設（Sprint 0 / Tooling）**：
-  - 建立專案專屬技能 `skills/guitarscribe-scrum-team/`（含角色契約、SOLID 架構規範、Scrum DoR/DoD、TDD 手冊，以及經 TDD 驗證之 `scrum_preflight.py` 安全預檢工具）。
-  - 設定 `.agents/skills.json` 與本機環境安裝連結，完成唯讀雲端巡檢（入口 Ready、VM 正常休息 `can_wake=true`、最近完整可還原備份 `20261123T132105Z`）。
+- **Sprint 1 Goal（已達成並上線驗證）**：根治大音檔（如 58 MB WAV）連續產生低頻圖導致 Cloud Run Gateway OOM 崩潰及後續 Direct VPC 斷連卡在 `preparing` / `503` 的問題，確保雲端抓歌長時間切換段落穩定無阻。
+- **Sprint 1 交付明細（SOLID + Red-Green-Refactor TDD）**：
+  - **`S1-01`（線上緊急恢復與專用內網韌性）— `done`**：
+    - 確認 `guitarscribe-private`（`10.88.0.0/24`）無其他服務共用，於 `guitarscribe-gateway-to-vm` 補齊 `sourceRanges: 10.88.0.0/24`（保留 `sourceTags: guitarscribe-gateway` 與 Basic Auth），消除容器熱替換後 tag 路由失效斷連。
+    - 將 Cloud Run `guitarscribe` 記憶體上限提升至 `1Gi`（保留 `--use-http2` / `h2c`）。
+  - **`S1-02`（Gateway 固定 64 KiB 區塊串流背壓保護）— `done`**：
+    - `gateway.py` 新增可驗證 `STREAM_CHUNK_BYTES = 65536`（`Settings.stream_chunk_bytes`），以零拷貝 `memoryview` 切分上游大型回應區塊，避免 Python `h2` 單次巨型 buffer 切片放大記憶體，同時保持小區塊零延遲串流。
+    - TDD 先紅後綠，並於新版 Gateway 容器內實跑全部 56 項 `test_gateway.py`（0 skip，含 Hypercorn `h2c` >32 MiB 上傳與 34 MiB 下載測試），部署為 `guitarscribe-00006-r4s`（`sha256:fed46c46...`）。
+  - **`S1-03`（低頻圖音訊 HTTP Range 區段裁切與安全快取）— `done`**：
+    - 依 **SRP / OCP / DIP** 抽離獨立模組 `frontend/src/spectrumAudioLoader.ts`（純函式 RIFF/WAVE chunk 解析器 `parseLinearWavHeader`、原樣保留 `fmt ` 之 `buildWavClip`、5 ms 重取樣保護邊界、防 Web Worker Transferable detach 損毀之 40 MiB 上限 LRU `SpectrumAudioCache`，以及非 WAV 自動回退全檔載入）。
+    - TDD 先確認單元與瀏覽器 E2E 失敗（Red），實作後通過 5 項單元、15 項 Chromium 段落和弦、21 項 WebKit、1 項真 FastAPI 整合與 50 項根音練習回歸（Green）。
+    - 正式站 `releases/2026-12-10-v1` 部署後於《梁靜茹 – 愛久見人心》（59.87 MB WAV）鎖定 15 秒段落唯讀實測：透過兩次 HTTP `206` Range 僅傳送 **2.88 MB（減少 95.2% 流量）** 完成低頻圖繪製，6 份 DB 與 163 原檔零變動；已完成最終備份 `20261211T122507Z`、停機休息與帳本結算（`state=stopped`, `can_wake=true`）。
+- **Sprint 0 / Tooling**：Commit `dd5f59b`，建立 `skills/guitarscribe-scrum-team/`、`.agents/skills.json` 與 `scrum_preflight.py`。
 
 ---
 

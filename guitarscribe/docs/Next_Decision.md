@@ -1,5 +1,7 @@
 # Codex：最新檢查點與下一個決策
 
+**2026-12-11 Sprint 1 雲端大音檔串流與低頻區段 Range 載入已上線收尾：** 見 [維護交接](MAINTENANCE_HANDOFF.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md) 與 [驗證 JSON](evaluation/cloud-update-2026-12-10-sprint1.json)。已啟用 `$guitarscribe-scrum-team`（PO＋Scrum 開發與架構團隊），完成 Cloud Run `1Gi`＋64 KiB 串流背壓保護（`guitarscribe-00006-r4s`）、`guitarscribe-private` 內網重連保護及鎖定段落低頻圖 HTTP 206 Range 區段載入與快取（`releases/2026-12-10-v1`／`cb5a5a8`）。26 首歌與人工稿完整保持，更新後備份 `20261211T122507Z` 與停機結算完成；後續從 Scrum 看板 `PBI-01`～`PBI-05` 或 PO 新需求選入 Sprint 2。
+
 **2026-11-23 接續入口：** [維護交接](MAINTENANCE_HANDOFF.md)、[全部故事與待辦盤點](Backlog_Review_2026-11-23.md)。v9／1de9ee2已發布：上傳恢復、取消／資源修復、級數閱讀與完整Capo路徑；完整CI、雲端實曲唯讀、備份還原及停機結算通過。[發布證據](Cloud_Update_2026-11-23.md)。兩小時／412次隔離操作通過，第一輪延遲及測試版本界線完整保留；歷史ready／待聽不自動重啟，剩餘真實工程已列於交接。
 
 **2026-11-21 使用者確認練習版本可用，授權接續全部剩餘故事：** 已擴充 guitarscribe-autopilot 為開發與個人雲端維護 skill，含不自動開機的狀態工具、故障分層、備份還原與保留最新雲端稿的發布流程；格式驗證、3項工具安全測試與真雲端唯讀查核通過。使用者暫離，工程持續。最新工作排序與分工改以 [剩餘故事](Remaining_Stories_2026-11-21.md) 為準；M2全套CI修復進行中，programmer-session後端、主session前端／workflow／skill；只有主session部署。保留目前可用主線，不重開已停止旋律／多人分享。
