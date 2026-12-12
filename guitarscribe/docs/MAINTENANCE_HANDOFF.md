@@ -1,6 +1,6 @@
 # GuitarScribe 維護與交接入口
 
-這是下一個 session 的起點；最後整理日期：2026-12-12。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**Sprint 2 新版 `2026-12-12-v2`（App `4191a0c`）與新版 Cloud Run Gateway（`guitarscribe-00007-lkf`／支援停機前強制備份之 `POST /cloud/stop`）已部署上線，完整備份、快取延遲實測、隔離 fixture 全工作室同步驗證與一鍵備份停機結算皆已完成。** 完整證據見 [Sprint 2 驗證JSON](evaluation/cloud-update-2026-12-12-sprint2.json)、[Sprint 1 驗證JSON](evaluation/cloud-update-2026-12-10-sprint1.json)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)，以及 [11-23發布紀錄](Cloud_Update_2026-11-23.md)。
+這是下一個 session 的起點；最後整理日期：2026-12-13。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**Sprint 2 新版 `2026-12-12-v2`（App `4191a0c`）與新版 Cloud Run Gateway（`guitarscribe-00007-lkf`／支援停機前強制備份之 `POST /cloud/stop`）已部署上線，完整備份、快取延遲實測、隔離 fixture 全工作室同步驗證與一鍵備份停機結算皆已完成。** 跨 session 工作模式（Scrum + SOLID + TDD）與 Sprint 0–2 完整紀錄請見 [Scrum 工作紀錄與接手手冊](scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)、[Sprint 2 驗證JSON](evaluation/cloud-update-2026-12-12-sprint2.json)、[Sprint 1 驗證JSON](evaluation/cloud-update-2026-12-10-sprint1.json)，以及 [11-23發布紀錄](Cloud_Update_2026-11-23.md)。
 
 ## 現用版本摘要
 
@@ -180,7 +180,7 @@ GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python GUIT
 6. 暫停backup timer，停止應用user service，僅交換app/site，啟動服務。KEEP_SONGS=true、既有runtime／environment／protocol／work保留；30秒健康檢查失敗便退回舊程式。必須恢復backup timer。
 7. 驗證匿名401／登入成功、歌曲清單、原音訊Range、至少一首正式歌唯讀、版本／草稿保護。資料比較以既有table rows與檔案為準，記錄預期schema新增；寫入只用所有權marker的臨時fixture。
 8. 更新`app-release-manifest.json`與repo `deployment.json`，記錄實際部署app commit、包SHA、前版保留路徑、CI和備份。正式工作不能被本機快照回灌。
-9. 完成驗證／完整備份後，確認沒有使用者活動或分析，才經IAP在自行喚醒的VM執行 `sudo systemctl poweroff`，再由 `/cloud/status` 核對停止及帳本結算。現用入口只有喚醒／狀態，沒有 `/cloud/stop` API；一般使用者關閉頁面後由閒置規則休息。不要刪磁碟來省錢。
+9. 完成驗證後，確認沒有使用者活動或分析，可直接由已認證入口取得 `/cloud/csrf` 並呼叫 `POST /cloud/stop`（自動於VM完成停機前不可變備份再優雅關機），或完成手動備份後經IAP執行 `sudo systemctl poweroff`，再由 `/cloud/status` 核對停止及帳本結算。使用者日常練習結束可按頁面上方「備份並休息」立即關機，關閉分頁或無互動時亦由閒置規則自動休息。不要刪磁碟來省錢。
 
 **回退**：核對當下工作安全窗口，停止user service，把目前app/site移到保留目錄，再把本次release的`previous/app`、`previous/site`移回並啟動；只退程式，保留work和新schema。核對health、版本、原稿與backup timer後更新deployment紀錄。不可用初始personal-work.tar.gz回復人工進度。
 
@@ -206,7 +206,7 @@ GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python GUIT
 
 Q1代表性歌曲的獨立標註、Q2實體手機Safari／真實網路、實際月帳單屬外部證據；與上述工程分開。旋律、多人公開分享、ASR、演奏評分與PDF擴充維持停止／未納入範圍。
 
-接手提示可直接使用：「使用 `$guitarscribe-autopilot`，先讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`，核對Git、雲端版本與備份，再從最新故事盤點接續。保留雲端人工稿，工程自行驗證，不要求我先完成測試。」
+接手提示可直接使用：「請啟用 `$guitarscribe-scrum-team` 技能，先讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`、`guitarscribe/docs/scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md` 與 `guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md`，核對 Git、雲端版本與備份，再與我對齊下一個 Sprint 或依授權持續推進。保留雲端人工稿，嚴守 SOLID 與 TDD。」
 
 ## 換電腦或 session 的必要條件
 

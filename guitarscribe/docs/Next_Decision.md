@@ -1,5 +1,7 @@
 # Codex：最新檢查點與下一個決策
 
+**2026-12-13 Sprint 2 已上線收尾並完成跨 Session 接手文件：** 見 [維護交接](MAINTENANCE_HANDOFF.md)、[Scrum 工作紀錄與接手手冊](scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md) 與 [Sprint 2 驗證 JSON](evaluation/cloud-update-2026-12-12-sprint2.json)。線上基準已更新為 `releases/2026-12-12-v2`（`4191a0c`）與 Gateway `guitarscribe-00007-lkf`（完成 `PBI-06` 低頻頻譜下方和弦／小節邊界編輯暨全工作室連動同步、`PBI-OPT-01` 一鍵備份並休息與互動感知續命、`PBI-OPT-02` SHA-256 與歌曲庫快取、`PBI-OPT-03` GCS 2.13 GB 冷備份清理與 `perf_cost_monitor.py` 唯讀成本巡檢）。26 首歌與 6 份 DB 完好，停機備份 `20261212T230418Z` 與帳本結算完成（`state=stopped`、`can_wake=true`）；Sprint 3 可由 `PBI-OPT-04`、`PBI-01`、`PBI-02` 或 PO 新需求接續。
+
 **2026-12-11 Sprint 1 雲端大音檔串流與低頻區段 Range 載入已上線收尾：** 見 [維護交接](MAINTENANCE_HANDOFF.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md) 與 [驗證 JSON](evaluation/cloud-update-2026-12-10-sprint1.json)。已啟用 `$guitarscribe-scrum-team`（PO＋Scrum 開發與架構團隊），完成 Cloud Run `1Gi`＋64 KiB 串流背壓保護（`guitarscribe-00006-r4s`）、`guitarscribe-private` 內網重連保護及鎖定段落低頻圖 HTTP 206 Range 區段載入與快取（`releases/2026-12-10-v1`／`cb5a5a8`）。26 首歌與人工稿完整保持，更新後備份 `20261211T122507Z` 與停機結算完成；後續從 Scrum 看板 `PBI-01`～`PBI-05` 或 PO 新需求選入 Sprint 2。
 
 **2026-11-23 接續入口：** [維護交接](MAINTENANCE_HANDOFF.md)、[全部故事與待辦盤點](Backlog_Review_2026-11-23.md)。v9／1de9ee2已發布：上傳恢復、取消／資源修復、級數閱讀與完整Capo路徑；完整CI、雲端實曲唯讀、備份還原及停機結算通過。[發布證據](Cloud_Update_2026-11-23.md)。兩小時／412次隔離操作通過，第一輪延遲及測試版本界線完整保留；歷史ready／待聽不自動重啟，剩餘真實工程已列於交接。
