@@ -8,6 +8,7 @@ import {RootStructureNav,type PracticeSection} from './RootStructureNav';
 import {RootSpectrogram} from './RootSpectrogram';
 import {regridRoots,subdivideRootBar,rootSegmentLabel} from './rootMetricalSegments';
 import type {RootGrid} from './rootPracticeGrid';
+import type {StudioBar,StudioStateSnapshot} from './studioHarmonyTiming';
 import {useRootPractice} from './useRootPractice';
 import {ROOT_NAMES,mergeRootSegment,parseRootDocument,rootStamp,rootText,splitRootSegment,type RootDocument} from './rootPracticeDocument';
 import {RootPracticeAudio,type RootAudioMode} from './rootPracticeAudio';
@@ -38,6 +39,8 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
   const [metronomeActive,setMetronomeActive]=useState(false);
   const [archives,setArchives]=useState<Array<{version:number;document:RootDocument}>>([]);
   const [historyNotice,setHistoryNotice]=useState('');
+  const [studioChords,setStudioChords]=useState<Array<{start:number;end:number;symbol:string|null}>|undefined>(undefined);
+  const [studioBars,setStudioBars]=useState<StudioBar[]|undefined>(undefined);
   const planRequest=useRef<AbortController|null>(null),planPanel=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(plan)planPanel.current?.scrollIntoView({block:'nearest'});},[plan]);
   const gridChanged=doc?.schema_version!==2||JSON.stringify(doc.grid)!==JSON.stringify(gridSettings);
@@ -49,6 +52,20 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
   const setMetronome=useCallback((grid:RootGrid|null)=>{player.metronome(grid);setMetronomeActive(!!grid);},[player]);
   const index=Math.max(0,doc?.segments.findIndex(s=>s.id===selected)??0),segment=doc?.segments[index];
   const endpoint=`${api}/api/v1/jobs/${encodeURIComponent(job)}`;
+  useEffect(()=>{
+    const controller=new AbortController();
+    void(async()=>{
+      try{
+        const r=await fetch(`${endpoint}/studio-state`,{signal:controller.signal});
+        if(!r.ok)return;
+        const st=(await r.json()) as StudioStateSnapshot;
+        if(controller.signal.aborted||st.job_id!==job)return;
+        if(Array.isArray(st.chord_practice?.segments))setStudioChords(st.chord_practice.segments);
+        if(Array.isArray(st.bars)&&st.bars.length)setStudioBars(st.bars);
+      }catch{/* Optional studio overlay. */}
+    })();
+    return()=>controller.abort();
+  },[endpoint,job]);
   const range={start:rangeStart.trim()?Number(rangeStart):NaN,end:rangeEnd.trim()?Number(rangeEnd):NaN};
   const rangeValid=!!doc&&Number.isFinite(range.start+range.end)&&range.start>=0&&range.end<=doc.source.duration&&range.end-range.start>=.08;
   useEffect(()=>{
@@ -272,7 +289,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
       </section>
       {doc.grid&&gridChanged?<div role="alert" aria-label="拍格需要確認" className="root-problem">拍格已改動，採用前請預覽並套用分段。<button onClick={()=>{showTools(true);toolsPanel.current?.scrollIntoView({block:'nearest'});}}>調整並套用拍格</button></div>:null}
       <div className="root-workspace">
-      <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
+      <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} workingChords={studioChords} studioBars={studioBars} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
         onSeek={seekVisual} onRange={(start,end)=>editRange(String(start),String(end))}
         onPlay={playVisualRange} onPause={()=>player.stop()} onUseSelectedRange={()=>{if(segment)editRange(String(segment.start),String(segment.end));}} selectedId={selected} playbackControls={toolsOpen}/>
       <section className="root-listen" aria-label="當段聽辨">

@@ -1,13 +1,30 @@
 # GuitarScribe Scrum Product & Sprint Backlog
 
-- **最後更新**：2026-12-11
+- **最後更新**：2026-12-12
 - **Product Owner (PO)**：使用者（Jonas）
 - **Scrum 開發團隊（含架構師）**：AI Agent（使用 `$guitarscribe-scrum-team` 技能，遵循 Scrum + SOLID + Red-Green-Refactor TDD）
-- **線上基準版本**：`releases/2026-12-10-v1`（App commit `cb5a5a8b46bf64462309854674fc33c240b868f0`，Cloud Run Gateway `guitarscribe-00006-r4s` / `1Gi` RAM；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md) 與 [Sprint 1 驗證證據](../evaluation/cloud-update-2026-12-10-sprint1.json)）
+- **線上基準版本**：`releases/2026-12-10-v1`（App commit `cb5a5a8b46bf64462309854674fc33c240b868f0`，Cloud Run Gateway `guitarscribe-00006-r4s` / `1Gi` RAM；Sprint 2 增量已在本機隔離環境完成全套 TDD 驗證並提交，待 PO 指示後依 `APP_RELEASE_RUNBOOK.md` 部署上雲）
 
 ---
 
-## 1. 已完成 Sprint 摘要（Sprint 1 — `Done`，待 Sprint 2 Planning）
+## 1. 已完成 Sprint 摘要
+
+### Sprint 2 — `Done (Local Verified; Ready for Cloud Release)`
+- **Sprint 2 Goal（本機隔離環境已完整達成）**：
+  1. 打通低頻頻譜下方「我的和弦」直接填寫和弦與小節邊界調整，支援前後相鄰段落邊界自動配合伸縮，並讓調整結果安全原子套用到整個工作室（結構、低頻圖、主工作譜／級數／Capo／按法圖同時生效，`PBI-06`）。
+  2. 消除後端每次讀寫重讀 58 MB 音檔雜湊與全表反序列化歌曲庫的 I/O 瓶頸（`PBI-OPT-02`），並補齊停機前強制備份保護的一鍵「備份並休息」（`POST /cloud/stop`）與互動感知閒置續命（`PBI-OPT-01`），加上已完成之無引用冷備份清理（`PBI-OPT-03`）。
+- **Sprint 2 交付明細（SOLID + Red-Green-Refactor TDD）**：
+  - **`PBI-06`（低頻頻譜「我的和弦」填寫、小節邊界調整、前後段落配合與全工作室連動生效）— `done (local)`**：
+    - **Slice 6A（後端領域與跨層原子同步）**：新增 `backend/app/services/studio_sync.py` 與 `backend/app/studio_sync_api.py`（`GET /studio-state`、`POST /studio-sync`、`POST /studio-sync/undo`）。包含純函式 `plan_adjacent_section_bounds`（前後段落交界自動配合伸縮與最小段長保護）、`apply_section_chords_with_neighbor_guard`（保留原分析 `original_symbol` 切點相容性並攔截未授權覆蓋鄰段已確認和弦）、`project_studio_score`（小節分界投影至 `SongScore.beats` 並合併同小節使用者和弦至 `SongScore.chords`，`jobs.sqlite3` 原始分析 100% 唯讀不變）與惰性建表 `StudioSyncStore`（All-or-Nothing 跨層 CAS 與 Undo）。
+    - **Slice 6B（前端頻譜下方互動編輯與全工作室視圖串聯）**：新增純函式模組 `frontend/src/studioHarmonyTiming.ts` 與元件 `frontend/src/SpectrogramChordBarEditor.tsx`，嵌入 `RootSpectrogram.tsx`「我的和弦」正下方並於頻譜疊加小節格線；串聯 `SectionChordPractice.tsx`、`useChordPractice.ts`、`App.tsx`（`ChordSongPage` 主譜）、`RootPractice.tsx` 與 `MobileDemoPage.tsx`，並新增真 FastAPI 測試伺服器 `serve_studio_sync_fixture.py` 與跨視圖 E2E `studio-sync-fullstack.spec.ts`（含 390px 窄螢幕無溢位驗證）。
+  - **`PBI-OPT-02`（音檔 SHA-256 `stat` 快取與歌曲庫簽章快取）— `done (local)`**：
+    - `services/song_structure.py` 以 `(resolved_path, st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns)` 與 50 ms 檔案成熟度門檻快取 `audio_sha256`（保留雙次 `stat` 一致性檢查）；`infra/on_demand/host_activity.py` 以 SQLite 主檔＋`-wal`/`-shm`/`-journal` 簽章快取 `song_library()` 並回傳防禦性複本。
+  - **`PBI-OPT-01`（停機前強制備份保護之 `POST /cloud/stop` 與互動感知閒置續命）— `done (local)`**：
+    - `host_activity.py` 新增 `/cloud/prepare-stop`（阻擋執行中分析 `409`、執行停機前備份失敗則拒絕停機 `503`、成功寫入 `stop-requested`）；`gateway.py` 新增 `GET /cloud/csrf`、`POST /cloud/stop`、`Controller.stop()` 與 `/cloud`「備份並休息」按鈕（注意：正式部署 Gateway 時須同步為單一 VM 範圍之 `roles/guitarscribeWake` 補上 `compute.instances.stop` 權限）；`cloud_toolbar.js` 新增「備份並休息」按鈕並改為僅在播放音訊或近 5 分鐘有實際互動時才發送 `visible` 心跳。
+  - **`PBI-OPT-03`（線上 GCS 未引用初始包清理與 Artifact Registry 保留策略）— `done (live cloud)`**：已釋放 `2.13 GB`（Bucket `-36.2%`）並設定保留最新 3 版 image。
+  - **Sprint 2 實跑自動化驗證證據**：後端 `1,491 passed`（0 failed）、雲端維運 `118 passed, 5 skipped`（0 failed）、前端正式建置通過、Playwright E2E（Chromium + WebKit + Pixel 7 + 真 FastAPI 全端同步）`140 passed`（0 failed）、技能巡檢腳本 `8 passed`，合計 **1,757 項測試通過、0 失敗**。
+
+### Sprint 1 — `Done (Deployed Live)`
 
 - **Sprint 1 Goal（已達成並上線驗證）**：根治大音檔（如 58 MB WAV）連續產生低頻圖導致 Cloud Run Gateway OOM 崩潰及後續 Direct VPC 斷連卡在 `preparing` / `503` 的問題，確保雲端抓歌長時間切換段落穩定無阻。
 - **Sprint 1 交付明細（SOLID + Red-Green-Refactor TDD）**：
@@ -31,9 +48,9 @@ PO 可隨時依日常抓歌練習痛點新增、調整順序或拆解以下項�
 
 | 優先序 / ID | 使用者故事（User Story） | 架構與 SOLID 設計重點 | DoR 狀態 | 狀態 |
 | :--- | :--- | :--- | :--- | :--- |
-| **PBI-06**<br>*(PO 新增核心故事)* | **低頻頻譜下方「我的和弦」填寫與小節邊界調整暨全工作室連動生效**<br>身為抓歌練習者，我希望在低頻頻譜下方的「我的和弦」時間軸直接填寫／修改和弦並調整小節邊界；若動到段落首尾邊界，前後相鄰段落能自動配合伸縮，且套用後整個工作室（低頻圖、歌曲結構、段落和弦、主工作譜／級數／Capo／按法圖）看到的小節邊界與和弦選擇能安全且同時生效。 | - **SRP/ISP**：抽離頻譜下方可互動元件 `SpectrogramChordBarTrack`（小節格線顯示、直接填寫和弦／`N.C.`／待聽、小節線拖曳與 ±10 ms／游標對齊微調）及純函式 `AdjacentBoundaryPlanner`（段落首尾邊界移動時自動連動前後段落伸縮、維持 `[0, duration]` 零縫隙零重疊與最小安全段長）。<br>- **DIP/OCP（全工作室原子同步）**：保留 `jobs.sqlite3` 原始 AI 分析唯讀參考不變；新增後端協調服務 `StudioHarmonyTimingSyncService`，以跨層 CAS 版本鎖（同時核對 `structure_version`、`chord_version`、工作譜 `revision_id`）一次性原子更新 `song-structure.sqlite3`（鄰段連動）、`chord-practice.sqlite3`（人工和弦與區段邊界）、`root-practice.sqlite3` 對拍格線錨點與工作室主譜 `guitarscribe.sqlite3` revision（`beats` 小節分界 + 已採用 `chords`），任一層衝突則全數回退並保留草稿，支援完整歷史與 Undo。 | `Ready`（含下方 §2.1 驗收條件與 TDD 切片） | `backlog` |
-| **PBI-OPT-01**<br>*(效能／省錢候選)* | **練習完立即休息（`POST /cloud/stop`）與互動感知閒置停機**<br>身為練習者與付費者，我希望抓歌結束時能一鍵讓雲端工作室備份並立即關機結算秒數，且開著分頁未操作時不會無限續命到 2 小時硬上限。 | - **SRP/DIP**：Gateway 與 VM 端新增受 CSRF／Basic Auth 保護且檢查 `active_analysis == False` 與備份完成之安全停機端點；`cloud_toolbar.js` 僅於實際互動或播放時送 `visible` 續命。<br>- **效益**：消除每次練習後 30–38 分鐘空轉，預估節省 **25%–40% VM 運算費**。 | `Ready` | `backlog` |
-| **PBI-OPT-02**<br>*(效能／I/O 候選)* | **音檔 SHA-256 `stat` 快取與歌曲清單索引加速**<br>身為練習者，我希望切換與儲存段落結構／和弦、或載入雲端歌曲庫時能毫秒級回應，不再因每次 API 重讀 58 MB 音檔而等待 0.6–2.0 秒。 | - **SRP/OCP**：`source_and_audio_for_job` 依 `(st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns)` 快取 `audio_sha256`（保留雙次 `stat` 一致性檢查）；`/backend/cloud/library` 建立輕量索引避免全表 JSON 反序列化。<br>- **效益**：JSON API 延遲由 **534–612 ms 降至 <15 ms（約 40 倍加速）**，大幅降低 `pd-standard` 磁碟 I/O 競爭。 | `Ready` | `backlog` |
+| **PBI-06**<br>*(Sprint 2 已完成本機驗證)* | **低頻頻譜下方「我的和弦」填寫與小節邊界調整暨全工作室連動生效**<br>身為抓歌練習者，我希望在低頻頻譜下方的「我的和弦」時間軸直接填寫／修改和弦並調整小節邊界；若動到段落首尾邊界，前後相鄰段落能自動配合伸縮，且套用後整個工作室（低頻圖、歌曲結構、段落和弦、主工作譜／級數／Capo／按法圖）看到的小節邊界與和弦選擇能安全且同時生效。 | - 已實作 `studio_sync.py`、`studio_sync_api.py`、`studioHarmonyTiming.ts`、`SpectrogramChordBarEditor.tsx` 並串聯全工作室視圖，通過後端與真 FastAPI 跨頁 Playwright E2E 驗證。 | `Done (Local)` | `ready_for_release` |
+| **PBI-OPT-01**<br>*(Sprint 2 已完成本機驗證)* | **練習完立即休息（`POST /cloud/stop`）與互動感知閒置停機**<br>身為練習者與付費者，我希望抓歌結束時能一鍵讓雲端工作室備份並立即關機結算秒數，且開著分頁未操作時不會無限續命到 2 小時硬上限。 | - 已實作 `host_activity.py` `prepare_stop`、`gateway.py` `/cloud/stop` + `/cloud/csrf` 與 `cloud_toolbar.js` 互動感知續命；待部署時一併為單一 VM 之 `roles/guitarscribeWake` 加入 `compute.instances.stop`。 | `Done (Local)` | `ready_for_release` |
+| **PBI-OPT-02**<br>*(Sprint 2 已完成本機驗證)* | **音檔 SHA-256 `stat` 快取與歌曲清單索引加速**<br>身為練習者，我希望切換與儲存段落結構／和弦、或載入雲端歌曲庫時能毫秒級回應，不再因每次 API 重讀 58 MB 音檔而等待 0.6–2.0 秒。 | - 已實作 `song_structure.py` 成熟音檔 `stat` SHA-256 快取與 `host_activity.py` SQLite 家族簽章快取。 | `Done (Local)` | `ready_for_release` |
 | **PBI-OPT-03**<br>*(2026-12-11 已完成)* | **GCS 未引用歷史初始發布包清理與 Image 保留策略**<br>身為專案擁有者，我希望清除未被任何 VM metadata 或回退清單引用的重複大型初始發布包，並限制 Artifact Registry 舊 image 數量以長保免費額度內。 | - **已執行驗證**：保留 `bootstrap_release`（`2026-11-20-v3`）、`2026-12-10-v1`、`2026-11-23-v9` 與全部 `backups/`（`1,623,673,527` bytes 一字未動）；經 PO 授權刪除 `releases/2026-11-20-v2/*`（釋放 **`2,133,297,986` bytes / 2.13 GB，Bucket 由 5.90 GB 降至 3.76 GB，減少 36.2%**），並於 Artifact Registry `guitarscribe` 啟用 `keepCount=3` + `>7d` 自動清理策略。 | `Done` | `done` |
 | **PBI-OPT-04**<br>*(流量／體驗候選)* | **全曲根音練習低頻降取樣串流（11,025 Hz 單聲道／低頻專用流）**<br>身為練習者，我希望進入全曲根音低頻圖時也能像鎖定段落一樣快速載入，不必每次下載完整 58 MB 雙聲道 44.1 kHz WAV。 | - **OCP/ISP**：擴充音訊端點或快取衍生低頻 WAV（搭配 HTTP Range），與原曲高音質播放分離。<br>- **效益**：全曲低頻圖傳輸量由 **~58 MB 降至 ~3.5 MB（減少 ~94% Egress）**。 | `Ready` | `backlog` |
 | **PBI-01**<br>*(原 P1)* | **Stage 快取與拍點／和弦單層重算**<br>身為練習者，我希望在來源音檔不變時能重用已完成階段快取並單獨重算拍點或和弦候選分支，而不必每次重跑全部耗時模型，且不覆寫原分析與我的人工稿。 | - **SRP/OCP**：獨立 `StageCacheKey`（音訊 SHA + 裁切 + engine/model 版本 + 參數）與 `StageCacheStore`。<br>- **資料保護**：缺檔／損毀／取消必 cache miss，未完成取消不得留髒快取；新候選存獨立分支，不重啟自動旋律。 | `Ready`（開始前細化單一切片範圍） | `backlog` |

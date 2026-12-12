@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {parseStructure,type StructureDocument} from './songStructureDocument';
 import {parseChordPractice,sameSource,restoreChordScope,type ChordPracticeDocument,type ChordLock} from './chordPracticeDocument';
+import type {StudioStateSnapshot} from './studioHarmonyTiming';
 const canonical=(v:unknown):string=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);
 export function useChordPractice(api:string,job:string){
  const endpoint=`${api}/api/v1/jobs/${encodeURIComponent(job)}`,key=`guitarscribe.chords.draft.v1.${job}`;
@@ -82,6 +83,10 @@ export function useChordPractice(api:string,job:string){
   }finally{s.busy=false;s.external=false;if(s.alive){setBusy(false);setReuseBusy(false);setTick(t=>t+1);}}
  }
  return {document,structure,lock,message,blocked,busy,reuseBusy,version:state.current.version,structureVersion:state.current.structureVersion,mutateReuse,synced:!!document&&canonical(document)===state.current.saved,selectLock,unlock,update,undo:()=>travel(true),redo:()=>travel(false),canUndo:!!undo.current.length,canRedo:!!redo.current.length,
+  applyStudioSnapshot:(snapshot:StudioStateSnapshot)=>{const s=state.current;if(!snapshot.structure)return;const doc=parseChordPractice(JSON.stringify(snapshot.chord_practice),snapshot.chord_practice.source),str=parseStructure(JSON.stringify(snapshot.structure),snapshot.chord_practice.source);
+   s.document=doc;s.version=snapshot.chord_version;s.structure=str;s.structureVersion=snapshot.structure_version;s.saved=canonical(doc);clearDraft();undo.current=[];redo.current=[];
+   if(s.lock){const sec=str.sections.find(x=>x.id===s.lock!.section_id);if(sec){const nextLock={section_id:sec.id,name:sec.display_label,start:sec.start,end:sec.end,structure_version:snapshot.structure_version};s.lock=nextLock;setLock(nextLock);}}
+   setStructure(str);setDocument(doc);setMessage('已保存');setTick(t=>t+1);},
   retry:()=>{if(state.current.hard||!state.current.document){setReload(r=>r+1);return;}state.current.blocked=false;setBlocked(false);setTick(t=>t+1);},
   loadLatest:()=>{if(state.current.busy)return;clearDraft();setReload(r=>r+1);},rawDraft:()=>readDraft()??JSON.stringify(state.current.document)};
 }

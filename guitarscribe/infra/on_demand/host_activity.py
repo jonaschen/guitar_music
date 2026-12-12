@@ -1,20 +1,58 @@
 """Cloud VM wrapper; local installations continue using app.web directly."""
+from collections import OrderedDict
 import json
 import fcntl
 import math
 import os
 import sqlite3
 import shutil
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
 
+_LIBRARY_CACHE_MAX = 16
+_LIBRARY_MATURITY_NS = 50_000_000
+_LIBRARY_LOCK = threading.Lock()
+_LIBRARY_CACHE: OrderedDict[tuple, list[dict]] = OrderedDict()
+
+
+def _sqlite_family_signature(db_path: Path, now_ns: int) -> tuple[tuple, bool]:
+    entries = []
+    mature = True
+    for suffix in ('', '-wal', '-shm', '-journal'):
+        candidate = Path(str(db_path) + suffix)
+        try:
+            st = candidate.stat()
+        except FileNotFoundError:
+            entries.append((suffix, None))
+            continue
+        if now_ns - max(st.st_mtime_ns, st.st_ctime_ns) < _LIBRARY_MATURITY_NS:
+            mature = False
+        entries.append((suffix, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+    return tuple(entries), mature
+
+
 def song_library(work):
     work = Path(work)
+    jobs_db = work / 'jobs/jobs.sqlite3'
+    if not jobs_db.is_file():
+        return []
+    rev_db = work / 'revisions/guitarscribe.sqlite3'
+    now_ns = time.time_ns()
+    jobs_sig, jobs_mature = _sqlite_family_signature(jobs_db, now_ns)
+    rev_sig, rev_mature = _sqlite_family_signature(rev_db, now_ns)
+    cache_key = (str(work.resolve()), jobs_sig, rev_sig)
+    if jobs_mature and rev_mature:
+        with _LIBRARY_LOCK:
+            cached = _LIBRARY_CACHE.get(cache_key)
+            if cached is not None:
+                _LIBRARY_CACHE.move_to_end(cache_key)
+                return [dict(item) for item in cached]
+
     revisions = {}
-    path = work / 'revisions/guitarscribe.sqlite3'
-    if path.is_file():
-        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+    if rev_db.is_file():
+        with closing(sqlite3.connect(rev_db.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             for revision, payload in db.execute('SELECT id,payload FROM revisions ORDER BY created_at DESC'):
                 score = json.loads(payload)
                 params = score.get('provenance', {}).get('parameters', {}) or {}
@@ -23,16 +61,24 @@ def song_library(work):
                     job = next((e.get('source_job_id') for e in score.get('melody_edits', []) if e.get('source_job_id')), None)
                 if job and job not in revisions:
                     revisions[job] = revision
-    path = work / 'jobs/jobs.sqlite3'
-    if not path.is_file():
-        return []
     songs = []
-    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+    with closing(sqlite3.connect(jobs_db.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         for (payload,) in db.execute('SELECT payload FROM jobs ORDER BY updated_at DESC'):
             job = json.loads(payload)
             if job.get('status') == 'completed' and job.get('score'):
                 songs.append(dict(job_id=job['id'], title=job['score']['song'].get('title') or '未命名歌曲',
                                   revision_id=revisions.get(job['id'])))
+
+    after_ns = time.time_ns()
+    jobs_after, jobs_after_mature = _sqlite_family_signature(jobs_db, after_ns)
+    rev_after, rev_after_mature = _sqlite_family_signature(rev_db, after_ns)
+    after_key = (str(work.resolve()), jobs_after, rev_after)
+    if after_key == cache_key and jobs_after_mature and rev_after_mature:
+        with _LIBRARY_LOCK:
+            _LIBRARY_CACHE[after_key] = [dict(item) for item in songs]
+            _LIBRARY_CACHE.move_to_end(after_key)
+            while len(_LIBRARY_CACHE) > _LIBRARY_CACHE_MAX:
+                _LIBRARY_CACHE.popitem(last=False)
     return songs
 
 
@@ -43,11 +89,81 @@ def analysis_request(method, path):
 
 
 def user_activity(method, path):
-    if path == '/backend/health':
+    if path in ('/backend/health', '/backend/cloud/prepare-stop'):
         return False
     if method not in ('GET', 'HEAD', 'OPTIONS'):
         return True
     return path in ('/', '/index.html') or '/audio' in path
+
+
+class StopBlockedError(Exception):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def _default_backup_runner(work: Path) -> bool:
+    import subprocess
+    import sys
+    import urllib.request
+
+    bucket = os.environ.get('GUITARSCRIBE_BACKUP_BUCKET', '').strip()
+    if not bucket:
+        try:
+            req = urllib.request.Request(
+                'http://metadata.google.internal/computeMetadata/v1/instance/attributes/guitarscribe-bucket',
+                headers={'Metadata-Flavor': 'Google'},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                bucket = resp.read().decode().strip()
+        except OSError:
+            return False
+    if not bucket or not all(c.isalnum() or c in '.-_' for c in bucket):
+        return False
+    backup_script = Path(__file__).with_name('backup_work.py')
+    if not backup_script.is_file():
+        return False
+    temp_root = os.environ.get('GUITARSCRIBE_BACKUP_TEMP_ROOT', '/srv/guitarscribe/backup-tmp')
+    status_file = os.environ.get('GUITARSCRIBE_BACKUP_STATUS_FILE', '/srv/guitarscribe/maintenance/backup-status.json')
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(backup_script),
+                'backup',
+                '--work',
+                str(work),
+                '--bucket',
+                bucket,
+                '--temp-root',
+                temp_root,
+                '--status-file',
+                status_file,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=150,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def prepare_stop(work, stop_marker, *, backup_runner=None):
+    work = Path(work)
+    stop_marker = Path(stop_marker)
+    if active_analysis(work):
+        raise StopBlockedError(409, '目前仍有分析工作正在執行，請等待完成或取消後再休息。')
+    runner = _default_backup_runner if backup_runner is None else backup_runner
+    if not runner(work):
+        raise StopBlockedError(503, '停機前備份尚未完成，主機保持開啟以保護您的練習稿。')
+    if active_analysis(work):
+        raise StopBlockedError(409, '目前仍有分析工作正在執行，請等待完成或取消後再休息。')
+    stop_marker.parent.mkdir(parents=True, exist_ok=True)
+    stop_marker.write_text(f'{time.time():.6f}\n')
+    return {'ok': True, 'ready_to_stop': True}
 
 
 def active_analysis(work):
@@ -75,13 +191,15 @@ def active_analysis(work):
     return False
 
 
-def recover_boot_state(work, boot_id):
+def recover_boot_state(work, boot_id, *, stop_marker=None):
     """A new kernel boot cannot retain any previous analysis process or scope."""
     work = Path(work)
     marker = work / '.cloud-boot-id'
     previous = marker.read_text().strip() if marker.exists() else None
     if previous == boot_id:
         return False
+    if stop_marker is not None:
+        Path(stop_marker).unlink(missing_ok=True)
     for state in work.glob('structure-analysis/*/state.json'):
         with (state.parent / '.state.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -146,7 +264,9 @@ def create_app():
     from app.web import create_app as web_app
     work = Path(os.environ['GUITARSCRIBE_WORK_DIR'])
     work.mkdir(parents=True, exist_ok=True)
-    recover_boot_state(work, Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+    activity = Path(os.environ.get('GUITARSCRIBE_ACTIVITY_FILE', '/run/guitarscribe/activity'))
+    stop_marker = Path(os.environ.get('GUITARSCRIBE_STOP_FILE', str(activity.with_name('stop-requested'))))
+    recover_boot_state(work, Path('/proc/sys/kernel/random/boot_id').read_text().strip(), stop_marker=stop_marker)
     # Reuse existing interrupted-job recovery, before idle checks/backup timers.
     from app.api import get_job_service
     from app.song_structure_api import get_structure_analysis_jobs
@@ -154,7 +274,6 @@ def create_app():
     manager = get_structure_analysis_jobs()
     for state in manager.root.glob('*/state.json'):
         manager._recover(state.parent)
-    activity = Path(os.environ.get('GUITARSCRIBE_ACTIVITY_FILE', '/run/guitarscribe/activity'))
 
     @api.get('/cloud/library')
     def library():
@@ -168,8 +287,18 @@ def create_app():
     def heartbeat(request: Request):
         if request.headers.get('x-guitarscribe-activity') != 'visible':
             raise HTTPException(403)
+        stop_marker.unlink(missing_ok=True)
         activity.touch()
         return {'ok': True}
+
+    @api.post('/cloud/prepare-stop')
+    def request_prepare_stop(request: Request):
+        if request.headers.get('x-guitarscribe-control') != 'prepare-stop':
+            raise HTTPException(403)
+        try:
+            return prepare_stop(work, stop_marker)
+        except StopBlockedError as exc:
+            raise HTTPException(exc.status, exc.detail) from exc
 
     # Cloud routes remain behind the existing authentication gate.
     app = web_app()
@@ -194,14 +323,19 @@ def create_app():
     return wrapped
 
 
-def idle_due(work, activity, *, now=None, uptime=None, idle_seconds=1800):
+def idle_due(work, activity, *, now=None, uptime=None, idle_seconds=1800, stop_marker=None):
     now = time.time() if now is None else now
     uptime = float(Path('/proc/uptime').read_text().split()[0]) if uptime is None else uptime
+    if active_analysis(work):
+        return False
+    marker = Path(activity).with_name('stop-requested') if stop_marker is None else Path(stop_marker)
+    if marker.is_file():
+        return True
     try:
         last = Path(activity).stat().st_mtime
     except FileNotFoundError:
         return False
-    return uptime > idle_seconds and now - last > idle_seconds and not active_analysis(work)
+    return uptime > idle_seconds and now - last > idle_seconds
 
 
 if __name__ == '__main__':

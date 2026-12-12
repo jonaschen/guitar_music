@@ -43,6 +43,7 @@ from .root_practice_api import create_root_router
 from .song_structure_api import create_song_structure_router
 from .chord_practice_api import create_chord_practice_router
 from .learning_practice_api import create_learning_router
+from .studio_sync_api import create_studio_sync_router
 
 
 class TransposeScoreRequest(BaseModel):
@@ -233,6 +234,7 @@ app.include_router(create_root_router(get_job_service))
 app.include_router(create_song_structure_router(get_job_service))
 app.include_router(create_chord_practice_router(get_job_service))
 app.include_router(create_learning_router(get_job_service))
+app.include_router(create_studio_sync_router(get_job_service, get_revision_store))
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"], summary="Check service health")

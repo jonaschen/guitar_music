@@ -79,3 +79,76 @@ def test_new_boot_recovers_only_operational_state_and_never_reuses_old_pid(tmp_p
     state.write_text('{"state":"running"}')
     assert not host.recover_boot_state(tmp_path, 'new-boot')
     assert json.loads(state.read_text())['state'] == 'running'
+
+
+def test_song_library_caches_unchanged_databases_and_invalidates_on_new_revision(tmp_path, monkeypatch):
+    import time
+
+    jobs = tmp_path / 'jobs'; jobs.mkdir()
+    revisions = tmp_path / 'revisions'; revisions.mkdir()
+    with sqlite3.connect(jobs / 'jobs.sqlite3') as db:
+        db.execute('CREATE TABLE jobs(payload TEXT, updated_at TEXT)')
+        db.execute('INSERT INTO jobs VALUES (?,?)', (json.dumps(dict(id='song', status='completed', score={'song': {'title': '快取歌'}})), '2026-12-11'))
+    score = json.dumps({'provenance': {'parameters': {'analysis_source_job_id': 'song'}}})
+    with sqlite3.connect(revisions / 'guitarscribe.sqlite3') as db:
+        db.execute('CREATE TABLE revisions(id TEXT,payload TEXT,created_at TEXT)')
+        db.execute('INSERT INTO revisions VALUES (?,?,?)', ('rev-1', score, '2026-12-11T01:00:00Z'))
+
+    time.sleep(0.06)
+    connect_calls = 0
+    real_connect = sqlite3.connect
+
+    def counting_connect(*args, **kwargs):
+        nonlocal connect_calls
+        connect_calls += 1
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(host.sqlite3, 'connect', counting_connect)
+    first = host.song_library(tmp_path)
+    assert first == [dict(job_id='song', title='快取歌', revision_id='rev-1')]
+    assert connect_calls == 2
+
+    first[0]['title'] = 'mutated-by-caller'
+    second = host.song_library(tmp_path)
+    assert second == [dict(job_id='song', title='快取歌', revision_id='rev-1')]
+    assert connect_calls == 2
+
+    with real_connect(revisions / 'guitarscribe.sqlite3') as db:
+        db.execute('INSERT INTO revisions VALUES (?,?,?)', ('rev-2', score, '2026-12-11T02:00:00Z'))
+    third = host.song_library(tmp_path)
+    assert third == [dict(job_id='song', title='快取歌', revision_id='rev-2')]
+
+
+def test_prepare_stop_blocks_on_active_analysis_or_failed_backup_and_marks_stop_when_backed_up(tmp_path):
+    import pytest
+
+    stop_marker = tmp_path / 'stop-requested'
+    activity = tmp_path / 'activity'
+    activity.touch()
+    jobs = tmp_path / 'jobs'; jobs.mkdir()
+    with sqlite3.connect(jobs / 'jobs.sqlite3') as db:
+        db.execute('CREATE TABLE jobs(payload TEXT)')
+        db.execute('INSERT INTO jobs VALUES (?)', (json.dumps({'status': 'chord_analysis'}),))
+
+    backups = []
+    with pytest.raises(host.StopBlockedError) as busy_err:
+        host.prepare_stop(tmp_path, stop_marker, backup_runner=lambda w: backups.append(w) or True)
+    assert busy_err.value.status == 409
+    assert not backups and not stop_marker.exists()
+
+    with sqlite3.connect(jobs / 'jobs.sqlite3') as db:
+        db.execute('UPDATE jobs SET payload=?', (json.dumps({'status': 'completed'}),))
+
+    with pytest.raises(host.StopBlockedError) as backup_err:
+        host.prepare_stop(tmp_path, stop_marker, backup_runner=lambda w: False)
+    assert backup_err.value.status == 503
+    assert not stop_marker.exists()
+
+    result = host.prepare_stop(tmp_path, stop_marker, backup_runner=lambda w: backups.append(w) or True)
+    assert result == {'ok': True, 'ready_to_stop': True}
+    assert len(backups) == 1 and stop_marker.is_file()
+    assert not host.user_activity('POST', '/backend/cloud/prepare-stop')
+    assert host.idle_due(tmp_path, activity, now=120, uptime=60, stop_marker=stop_marker)
+
+    assert host.recover_boot_state(tmp_path, 'fresh-kernel-boot', stop_marker=stop_marker)
+    assert not stop_marker.exists()

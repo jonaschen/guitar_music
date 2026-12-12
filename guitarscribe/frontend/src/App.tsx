@@ -558,8 +558,28 @@ export function App() {
         setAnalysisJob(job);
         setError("");
         if (job.status === "completed" && job.score) {
-          replaceScore(scoreFromJob(job));
-          restoreWorkingJob(job.id);
+          let studioSynced: { revision_id: string; working_score: SongScore } | null = null;
+          try {
+            const sr = await fetch(`${API_BASE}/api/v1/jobs/${encodeURIComponent(job.id)}/studio-state`);
+            if (sr.ok) {
+              const st = await sr.json();
+              if (typeof st?.revision_id === "string" && st.revision_id && st?.working_score?.song) {
+                studioSynced = { revision_id: st.revision_id, working_score: st.working_score as SongScore };
+              }
+            }
+          } catch { /* Fallback to original job score when studio-state is unavailable. */ }
+          if (obsolete()) return;
+          if (studioSynced) {
+            replaceScore(studioSynced.working_score);
+            cleanScoreRef.current = studioSynced.working_score;
+            setSavedSnapshot({ id: studioSynced.revision_id, score: studioSynced.working_score });
+            setWorkingJobId(job.id);
+            setRevisionId(studioSynced.revision_id);
+            setSaveStatus(`Loaded studio synced revision ${studioSynced.revision_id}.`);
+          } else {
+            replaceScore(scoreFromJob(job));
+            restoreWorkingJob(job.id);
+          }
           setAudioUrl(`${API_BASE}/api/v1/jobs/${job.id}/audio`);
           setStatus("ready");
         } else if (job.status === "completed") {

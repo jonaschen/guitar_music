@@ -3,11 +3,14 @@
 The document itself is the export/import format. Server versions belong only to
 snapshots: importing an old document is a new compare-and-swap save.
 """
+from collections import OrderedDict
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import threading
+import time
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -124,6 +127,49 @@ class StructureConflict(Exception):
     """The saved version or source changed; the caller must retain its draft."""
 
 
+_AUDIO_CACHE_MAX = 256
+_AUDIO_MATURITY_NS = 50_000_000
+_AUDIO_CACHE_LOCK = threading.Lock()
+_AUDIO_SHA256_CACHE: OrderedDict[tuple[str, int, int, int, int, int], str] = OrderedDict()
+
+
+def _audio_stat_key(resolved: str, st) -> tuple[str, int, int, int, int, int]:
+    return (resolved, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _cached_or_computed_audio_sha256(path: Path) -> str:
+    resolved = str(path.resolve())
+    before = path.stat()
+    key = _audio_stat_key(resolved, before)
+    mature = time.time_ns() - max(before.st_mtime_ns, before.st_ctime_ns) >= _AUDIO_MATURITY_NS
+    if mature:
+        with _AUDIO_CACHE_LOCK:
+            cached = _AUDIO_SHA256_CACHE.get(key)
+            if cached is not None:
+                _AUDIO_SHA256_CACHE.move_to_end(key)
+        if cached is not None:
+            after = path.stat()
+            if _audio_stat_key(resolved, after) == key:
+                return cached
+
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    after = path.stat()
+    after_key = _audio_stat_key(resolved, after)
+    if key != after_key:
+        raise StructureConflict('Source audio changed while reading')
+    hexdigest = digest.hexdigest()
+    if time.time_ns() - max(after.st_mtime_ns, after.st_ctime_ns) >= _AUDIO_MATURITY_NS:
+        with _AUDIO_CACHE_LOCK:
+            _AUDIO_SHA256_CACHE[after_key] = hexdigest
+            _AUDIO_SHA256_CACHE.move_to_end(after_key)
+            while len(_AUDIO_SHA256_CACHE) > _AUDIO_CACHE_MAX:
+                _AUDIO_SHA256_CACHE.popitem(last=False)
+    return hexdigest
+
+
 def source_and_audio_for_job(job, directory: Path) -> tuple[StructureSource, Path]:
     """Hash the same local audio selected for root-practice playback.
 
@@ -139,16 +185,8 @@ def source_and_audio_for_job(job, directory: Path) -> tuple[StructureSource, Pat
     if len(paths) != 1:
         raise StructureConflict('Source audio is ambiguous')
     path = paths[0]
-    before = path.stat()
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        while chunk := stream.read(1024 * 1024):
-            digest.update(chunk)
-    after = path.stat()
-    if (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
-            after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
-        raise StructureConflict('Source audio changed while reading')
-    return StructureSource(**root_source.model_dump(), audio_sha256=digest.hexdigest()), path
+    audio_sha256 = _cached_or_computed_audio_sha256(path)
+    return StructureSource(**root_source.model_dump(), audio_sha256=audio_sha256), path
 
 
 def source_for_job(job, directory: Path) -> StructureSource:

@@ -60,6 +60,12 @@ class FakeCompute:
         if self.lose_response:
             raise TimeoutError('response lost after start')
 
+    def stop(self, request_id):
+        self.calls.append(('stop', request_id))
+        self.instance = replace(self.instance, status='STOPPING')
+        if self.lose_response:
+            raise TimeoutError('response lost after stop')
+
 
 @pytest.fixture
 def control():
@@ -242,7 +248,7 @@ def test_failed_settlement_write_keeps_reservation(control):
 
 class FakeController:
     def __init__(self, state='stopped'):
-        self.state = state; self.starts = 0; self.reads = 0
+        self.state = state; self.starts = 0; self.stops = 0; self.reads = 0
         self.stop_at = 1_800_000_000.
 
     def status(self):
@@ -252,6 +258,10 @@ class FakeController:
 
     def wake(self):
         self.starts += 1; self.state = 'starting'
+        return self.status()
+
+    def stop(self):
+        self.stops += 1; self.state = 'stopping'
         return self.status()
 
 
@@ -711,3 +721,69 @@ async def test_live_hypercorn_h2c_streams_large_audio_download_in_bounded_frames
             writer.close(); await writer.wait_closed()
         shutdown.set()
         await asyncio.wait_for(serving, 5)
+
+
+def test_controller_stop_requires_running_session_and_settles_unused_seconds_on_termination(control):
+    s = control
+    assert s.controller.stop()['state'] == 'stopped'
+    assert not s.compute.calls
+
+    s.controller.wake()
+    assert running(s)['state'] == 'running'
+    stopping_view = s.controller.stop()
+    assert stopping_view['state'] == 'stopping'
+    assert stopping_view['can_wake'] is False
+    assert any(isinstance(c, tuple) and c[0] == 'stop' for c in s.compute.calls)
+    settled_view = stopped(s, seconds=600)
+    assert settled_view['state'] == 'stopped'
+    assert settled_view['used_seconds'] == 665
+
+
+@pytest.mark.asyncio
+async def test_cloud_stop_enforces_csrf_verifies_upstream_backup_and_aborts_on_busy_analysis(web):
+    web.controller.state = 'running'
+    prepare_status = [409]
+    prepare_calls = []
+
+    def handler(request):
+        if request.url.path == '/backend/cloud/prepare-stop':
+            prepare_calls.append(request)
+            if prepare_status[0] == 409:
+                return httpx.Response(409, json={'detail': '目前仍有分析工作正在執行，請等待完成或取消後再休息。'})
+            if prepare_status[0] == 503:
+                return httpx.Response(503, json={'detail': '停機前備份尚未完成，主機保持開啟以保護您的練習稿。'})
+            return httpx.Response(200, json={'ok': True, 'ready_to_stop': True})
+        return httpx.Response(200, json={'status': 'ok'})
+
+    web.app.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with client(web) as c:
+        csrf_res = await c.get('/cloud/csrf')
+        assert csrf_res.status_code == 200 and csrf_res.headers['cache-control'] == 'no-store'
+        token = csrf_res.json()['csrf_token']
+
+        assert (await c.post('/cloud/stop', headers={'Origin': 'https://music.test'})).status_code == 403
+        assert (await c.post('/cloud/stop', headers={'Origin': 'https://evil.test', 'X-CSRF-Token': token})).status_code == 403
+        assert not prepare_calls and web.controller.stops == 0
+
+        busy = await c.post('/cloud/stop', headers={'Origin': 'https://music.test', 'X-CSRF-Token': token})
+        assert busy.status_code == 409 and '分析工作' in busy.json()['detail']
+        assert len(prepare_calls) == 1 and web.controller.stops == 0
+        assert prepare_calls[0].headers['x-guitarscribe-control'] == 'prepare-stop'
+
+        prepare_status[0] = 503
+        no_backup = await c.post('/cloud/stop', headers={'Origin': 'https://music.test', 'X-CSRF-Token': token})
+        assert no_backup.status_code == 503 and '備份' in no_backup.json()['detail']
+        assert web.controller.stops == 0
+
+        prepare_status[0] = 200
+        ok = await c.post('/cloud/stop', headers={'Origin': 'https://music.test', 'X-CSRF-Token': token})
+        assert ok.status_code == 202 and ok.json()['state'] == 'stopping'
+        assert web.controller.stops == 1
+
+
+def test_cloud_toolbar_gates_activity_on_interaction_and_exposes_backup_and_rest():
+    toolbar = Path(__file__).with_name('cloud_toolbar.js').read_text(encoding='utf-8')
+    assert '/cloud/stop' in toolbar
+    assert '/cloud/csrf' in toolbar
+    assert '備份並休息' in toolbar
+    assert 'lastActiveAt' in toolbar

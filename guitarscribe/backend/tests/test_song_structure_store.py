@@ -331,3 +331,37 @@ async def test_structure_audio_requires_both_valid_digests(api_setup):
         for key in params:
             assert (await c.get(URL + '/audio', params={**params, key: 'bad'})).status_code == 422
             assert (await c.get(URL + '/audio', params={**params, key: '0' * 64})).status_code == 409
+
+
+def test_source_for_job_caches_mature_audio_sha256_and_invalidates_on_same_size_edit(api_setup, monkeypatch):
+    import time
+    from pathlib import Path
+
+    audio_path = (api_setup.directory / 'analysis-source.wav').resolve()
+    original_bytes = audio_path.read_bytes()
+    time.sleep(0.06)
+
+    open_calls = 0
+    real_open = Path.open
+
+    def counting_open(self, mode='r', *args, **kwargs):
+        nonlocal open_calls
+        if self.resolve() == audio_path and 'r' in mode:
+            open_calls += 1
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', counting_open)
+
+    first = source_for_job(api_setup.job, api_setup.directory)
+    second = source_for_job(api_setup.job, api_setup.directory)
+    third = source_for_job(api_setup.job, api_setup.directory)
+    assert first.audio_sha256 == second.audio_sha256 == third.audio_sha256
+    assert open_calls == 1
+
+    replacement = bytes((b ^ 0xFF) for b in original_bytes)
+    assert len(replacement) == len(original_bytes)
+    audio_path.write_bytes(replacement)
+    updated = source_for_job(api_setup.job, api_setup.directory)
+    assert updated.audio_sha256 != first.audio_sha256
+    assert updated.audio_sha256 == hashlib.sha256(replacement).hexdigest()
+    assert open_calls == 2

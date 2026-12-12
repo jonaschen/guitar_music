@@ -10,15 +10,29 @@
   list.textContent = '正在載入歌曲…'; menu.append(list);
   const clock = document.createElement('span'); clock.setAttribute('role', 'status'); clock.textContent = '個人雲端';
   const control = document.createElement('a'); control.href = '/cloud'; control.target = '_blank'; control.rel = 'noopener'; control.textContent = '使用狀態';
+  const restButton = document.createElement('button');
+  restButton.type = 'button';
+  restButton.textContent = '備份並休息';
+  restButton.hidden = true;
+  restButton.style.cssText = 'background:#244c43;color:white;border:0;border-radius:6px;padding:4px 10px;font:13px system-ui;cursor:pointer';
   const maintenance = document.createElement('details');
   const maintenanceTitle = document.createElement('summary'); maintenanceTitle.textContent = '保存與備份';
   const backupState = document.createElement('span'); backupState.setAttribute('aria-label', '雲端備份狀態');
   backupState.setAttribute('role','status'); backupState.textContent = '正在查詢備份…';
   const backupInfo = document.createElement('p');
-  const distinction = document.createElement('p'); distinction.textContent = '「已保存」表示進度已寫入主機；備份會另外定期保存到私人儲存空間，分析中可能延後。';
+  const distinction = document.createElement('p'); distinction.textContent = '「已保存」表示進度已寫入主機；備份會另外定期保存到私人儲存空間，分析中可能延後。練習結束可按「備份並休息」立即備份並關機省下時數。';
   maintenance.append(maintenanceTitle, backupInfo, distinction);
   maintenance.style.cssText = 'max-width:100%;flex-basis:100%';
-  bar.append(menu, clock, control, backupState, maintenance); document.body.prepend(bar);
+  bar.append(menu, clock, control, restButton, backupState, maintenance); document.body.prepend(bar);
+
+  const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
+  let lastActiveAt = Date.now();
+  const markActive = () => { lastActiveAt = Date.now(); };
+  for (const evt of ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input', 'change']) {
+    window.addEventListener(evt, markActive, {passive: true, capture: true});
+  }
+  const mediaPlaying = () => Array.from(document.querySelectorAll('audio,video')).some(el => !el.paused && !el.ended);
+
   fetch('/backend/cloud/library').then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => {
     list.replaceChildren();
     if (!data.songs.length) list.textContent = '尚無歌曲，可在原畫面加入。';
@@ -34,6 +48,7 @@
       row.append(title, visual, score); list.append(row);
     }
   }).catch(() => { list.textContent = '歌曲清單暫時無法載入，請重新整理；目前頁面可繼續使用。'; });
+
   async function updateBackup() {
     try {
       const response = await fetch('/backend/cloud/maintenance', {cache:'no-store'});
@@ -53,6 +68,31 @@
       backupInfo.textContent = '請保留目前頁面的草稿，稍後會再次查詢。';
     }
   }
+
+  restButton.addEventListener('click', async () => {
+    if (!window.confirm('請先確認所有開啟分頁皆已顯示「已保存」。確定現在備份並讓雲端主機休息關機嗎？')) return;
+    restButton.disabled = true;
+    clock.textContent = '正在執行停機前備份並關閉雲端主機…';
+    try {
+      const csrfRes = await fetch('/cloud/csrf', {cache:'no-store'});
+      if (!csrfRes.ok) throw Error('無法取得安全憑證，請重新整理後再試。');
+      const {csrf_token} = await csrfRes.json();
+      const stopRes = await fetch('/cloud/stop', {
+        method: 'POST',
+        headers: {'X-CSRF-Token': csrf_token},
+        cache: 'no-store',
+      });
+      const payload = await stopRes.json().catch(() => ({}));
+      if (!stopRes.ok) throw Error(payload.detail || '停機前備份尚未完成，主機保持開啟。');
+      restButton.hidden = true;
+      backupState.textContent = '已完成停機前備份';
+      clock.textContent = '雲端主機正在休息關機，未使用時數將自動退還';
+    } catch (err) {
+      clock.textContent = err instanceof Error ? err.message : '暫時無法關閉主機，請稍後再試。';
+      restButton.disabled = false;
+    }
+  });
+
   let updating = false;
   async function update() {
     if (document.visibilityState !== 'visible' || updating) return;
@@ -60,18 +100,32 @@
     try {
       const r = await fetch('/cloud/status', {cache:'no-store'}); if (!r.ok) return;
       const state = await r.json();
-      if (state.stop_at) {
+      const isRunning = state.state === 'running';
+      restButton.hidden = !isRunning;
+      if (isRunning) restButton.disabled = false;
+      if (state.stop_at && isRunning) {
         const minutes = Math.max(0, Math.floor((state.stop_at * 1000 - Date.now()) / 60000));
         clock.textContent = minutes < 15 ? `本輪剩 ${minutes} 分鐘，請確認已保存` : `本輪剩約 ${minutes} 分鐘`;
-      } else clock.textContent = '雲端主機已休息，可從使用狀態重新啟動';
-      if (state.state === 'running') {
-        await Promise.all([updateBackup(), fetch('/backend/cloud/activity', {
-          method:'POST', headers:{'X-GuitarScribe-Activity':'visible'}, cache:'no-store'
-        })]);
+      } else if (state.state === 'stopping') {
+        clock.textContent = '雲端主機正在保存並休息…';
+      } else {
+        clock.textContent = '雲端主機已休息，可從使用狀態重新啟動';
+      }
+      if (isRunning) {
+        const tasks = [updateBackup()];
+        if (mediaPlaying() || Date.now() - lastActiveAt < ACTIVE_WINDOW_MS) {
+          tasks.push(fetch('/backend/cloud/activity', {
+            method:'POST', headers:{'X-GuitarScribe-Activity':'visible'}, cache:'no-store'
+          }));
+        }
+        await Promise.all(tasks);
       } else backupState.textContent = '主機休息中，啟動後可查備份狀態';
     } catch { clock.textContent = '連線暫時中斷，請保留目前頁面的草稿'; }
     finally { updating = false; }
   }
   update(); setInterval(update, 60000);
-  document.addEventListener('visibilitychange', update);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') markActive();
+    update();
+  });
 })();

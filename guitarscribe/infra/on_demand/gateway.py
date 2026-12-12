@@ -152,6 +152,12 @@ class GoogleCompute:
             response.raise_for_status()
         # The operation is asynchronous. Subsequent describe calls establish state.
 
+    def stop(self, request_id):
+        with self.session_factory() as session:
+            response = session.post(self.url + '/stop', params={'requestId': request_id},
+                                    json={}, timeout=20)
+            response.raise_for_status()
+
 
 class Controller:
     def __init__(self, ledger, compute, *, resource: str, internal_ip: str,
@@ -303,6 +309,34 @@ class Controller:
     def wake(self):
         return self._update(True)
 
+    def stop(self):
+        for _ in range(8):
+            now = self.clock()
+            instance = self.compute.describe()
+            self._safe_instance(instance)
+            try:
+                old, generation = self.ledger.read()
+                document = self._validate(old, instance)
+                active = self._reconcile(document, instance, now)
+                view = self._view(document, instance, now)
+                if document != old:
+                    self.ledger.compare_and_swap(generation, document)
+            except LedgerConflict:
+                continue
+            if instance.status in ('TERMINATED', 'STOPPING', 'PENDING_STOP'):
+                return view
+            if instance.status != 'RUNNING' or not active:
+                raise ControlError('主機正在切換狀態，請稍後查看。', 409)
+            try:
+                self.compute.stop(str(uuid4()))
+            except Exception:
+                raise ControlError('停機指令尚未確認，主機狀態稍後會自動同步。') from None
+            view = dict(view)
+            view['state'] = 'stopping'
+            view['can_wake'] = False
+            return view
+        raise ControlError('用量紀錄正忙碌，請稍後再試。')
+
 
 class RateLimiter:
     """Bounded, instance-local burst protection; the external ledger enforces cost."""
@@ -443,10 +477,10 @@ button{background:#244c43;color:white;border:0;border-radius:.5rem;padding:.7rem
 button:disabled{opacity:.5;cursor:wait}a{color:#244c43}p{overflow-wrap:anywhere}</style>
 <main><p>GuitarScribe · 私人工作室</p><h1>繼續聽歌與整理想法</h1>
 <p id="state" role="status">MESSAGE</p><p id="quota"></p>
-<button id="wake" disabled>啟動工作室</button> <a id="open" href="/" hidden>進入原本介面</a>
-<p>每次最多使用兩小時，閒置時會提早休息。啟動後請稍候；離開前記得保存工作稿。</p>
+<button id="wake" disabled>啟動工作室</button> <a id="open" href="/" hidden>進入原本介面</a> <button id="stop" hidden>備份並休息</button>
+<p>每次最多使用兩小時，閒置時會提早休息；練習結束也可按「備份並休息」立即關機省下時數。</p>
 <p><a href="/cloud">重新整理狀態</a></p></main><script nonce="NONCE">
-const csrf=TOKEN, button=document.querySelector('#wake'), label=document.querySelector('#state');
+const csrf=TOKEN, button=document.querySelector('#wake'), stopBtn=document.querySelector('#stop'), label=document.querySelector('#state');
 let polling=false,remainingPolls=24;
 async function refresh(){if(polling)return;polling=true;try{
  const r=await fetch('/cloud/status',{cache:'no-store'}),s=await r.json();
@@ -457,12 +491,18 @@ async function refresh(){if(polling)return;polling=true;try{
  label.textContent=names[s.state]||'正在確認狀態。';
  document.querySelector('#quota').textContent='近31天已使用或預留 '+(s.used_seconds/3600).toFixed(1)+' / 40 小時';
  button.disabled=!s.can_wake;document.querySelector('#open').hidden=s.state!=='running';
+ stopBtn.hidden=s.state!=='running';stopBtn.disabled=s.state!=='running';
  if(['starting','preparing','checking','stopping'].includes(s.state)&&remainingPolls-->0)setTimeout(refresh,5000);
- }catch(e){label.textContent=e.message;button.disabled=true;}finally{polling=false;}}
+ }catch(e){label.textContent=e.message;button.disabled=true;stopBtn.disabled=true;}finally{polling=false;}}
 button.addEventListener('click',async()=>{button.disabled=true;remainingPolls=24;label.textContent='正在啟動…';try{
  const r=await fetch('/cloud/wake',{method:'POST',headers:{'X-CSRF-Token':csrf}}),s=await r.json();
  if(!r.ok)throw Error(s.detail||'啟動未確認，請查看狀態。');await refresh();
- }catch(e){label.textContent=e.message;setTimeout(refresh,5000);}});refresh();
+ }catch(e){label.textContent=e.message;setTimeout(refresh,5000);}});
+stopBtn.addEventListener('click',async()=>{if(!confirm('請確認所有開啟分頁皆已顯示「已保存」。確定立即備份並關閉雲端主機嗎？'))return;
+ stopBtn.disabled=true;remainingPolls=24;label.textContent='正在執行停機前完整備份並關閉主機…';try{
+ const r=await fetch('/cloud/stop',{method:'POST',headers:{'X-CSRF-Token':csrf}}),s=await r.json();
+ if(!r.ok)throw Error(s.detail||'暫時無法休息，主機保持開啟。');await refresh();
+ }catch(e){label.textContent=e.message;stopBtn.disabled=false;setTimeout(refresh,5000);}});refresh();
 </script></html>'''.replace('NONCE', nonce).replace('TOKEN', token).replace('MESSAGE', html.escape(message or '正在確認工作室狀態…'))
         return HTMLResponse(body, status_code=status, headers={
             'Content-Security-Policy': f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -541,6 +581,10 @@ button.addEventListener('click',async()=>{button.disabled=true;remainingPolls=24
                 if not self.controls.allow('owner'):
                     raise ControlError('請稍候再查看。', 429)
                 return await JSONResponse(await self._ready_status())(scope, receive, safe_send)
+            if path == '/cloud/csrf' and method == 'GET':
+                if not self.controls.allow('owner'):
+                    raise ControlError('請稍候再查看。', 429)
+                return await JSONResponse({'csrf_token': self.csrf_token()})(scope, receive, safe_send)
             if path == '/cloud/wake' and method == 'POST':
                 if not self.valid_csrf(headers.get(b'x-csrf-token', b'').decode('latin1')):
                     raise ControlError('啟動頁已過期，請重新整理後再試。', 403)
@@ -548,6 +592,42 @@ button.addEventListener('click',async()=>{button.disabled=true;remainingPolls=24
                     raise ControlError('請稍候再試。', 429)
                 self.status_cache = None
                 view = await asyncio.to_thread(self.controller.wake)
+                self.status_cache = None
+                return await JSONResponse(view, 202)(scope, receive, safe_send)
+            if path == '/cloud/stop' and method == 'POST':
+                if not self.valid_csrf(headers.get(b'x-csrf-token', b'').decode('latin1')):
+                    raise ControlError('操作憑證已過期，請重新整理後再試。', 403)
+                if not self.wakes.allow('owner'):
+                    raise ControlError('請稍候再試。', 429)
+                current = await self._status(fresh=True)
+                if current['state'] in ('stopped', 'stopping'):
+                    return await JSONResponse(current, 200)(scope, receive, safe_send)
+                if current['state'] != 'running':
+                    raise ControlError('主機正在切換狀態，請稍後查看。', 409)
+                assert self.client is not None, 'Gateway lifespan has not started'
+                try:
+                    prep = await self.client.post(
+                        self.settings.backend_url.rstrip('/') + '/backend/cloud/prepare-stop',
+                        headers={
+                            'Authorization': self.backend_auth.decode(),
+                            'X-GuitarScribe-Control': 'prepare-stop',
+                        },
+                        follow_redirects=False,
+                        timeout=httpx.Timeout(180, connect=5),
+                    )
+                except httpx.HTTPError:
+                    raise ControlError('停機前備份尚未完成，主機保持開啟以保護您的練習稿。', 503) from None
+                if prep.status_code != 200:
+                    detail = '停機前備份尚未完成，主機保持開啟以保護您的練習稿。'
+                    try:
+                        parsed = prep.json()
+                        if isinstance(parsed, dict) and isinstance(parsed.get('detail'), str) and parsed['detail'].strip():
+                            detail = parsed['detail']
+                    except ValueError:
+                        pass
+                    raise ControlError(detail, prep.status_code if prep.status_code in (409, 503) else 503)
+                self.status_cache = None
+                view = await asyncio.to_thread(self.controller.stop)
                 self.status_cache = None
                 return await JSONResponse(view, 202)(scope, receive, safe_send)
             if path == '/cloud' or path.startswith('/cloud/'):

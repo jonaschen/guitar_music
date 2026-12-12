@@ -14,3 +14,27 @@
 .root-spectrum .rs-range-values{display:flex;flex-wrap:wrap;gap:8px 18px;font-variant-numeric:tabular-nums}.root-spectrum .rs-range-values output{font-weight:700}
 .root-spectrum .rs-boundary{position:absolute;top:4px;z-index:5;pointer-events:none;background:#fff;color:#142440;padding:2px 5px;font-size:12px;font-weight:700;white-space:nowrap}
 .root-spectrum .rs-boundary-b{top:30px;transform:translateX(-100%)}
+.root-spectrum .rs-bar-marker{position:absolute;top:0;bottom:0;border-left:2px dashed #185a9d88;z-index:2;pointer-events:none}
+.root-spectrum .rs-studio-editor{margin:12px 12px 18px 52px;padding:14px;border:1px solid #b5cdd2;border-left:4px solid #267b85;border-radius:6px;background:#f4faf9;max-width:100%;box-sizing:border-box}
+.root-spectrum .rs-studio-editor h4{margin:0 0 4px;font-size:16px;color:#164c50}
+.root-spectrum .rs-studio-cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:10px;margin:10px 0}
+.root-spectrum .rs-studio-cell{background:#fff;border:1px solid #c6d7db;border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.root-spectrum .rs-studio-cell-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
+.root-spectrum .rs-studio-cell input{width:100%;min-width:0;box-sizing:border-box}
+.root-spectrum .rs-studio-cell-actions{display:flex;flex-wrap:wrap;gap:6px}
+.root-spectrum .rs-studio-cell-actions button{padding:4px 8px;min-height:34px;font-size:13px}
+.root-spectrum .rs-studio-boundaries{margin:10px 0;font-size:14px}
+.root-spectrum .rs-studio-boundaries summary{cursor:pointer;font-weight:600;padding:6px 0}
+.root-spectrum .rs-studio-boundary-list{display:grid;gap:8px;margin-top:8px}
+.root-spectrum .rs-studio-boundary-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;background:#fff;border:1px solid #d5e2e5;border-radius:6px}
+.root-spectrum .rs-studio-boundary-label{flex:1 1 180px;min-width:0;display:flex;flex-direction:column}
+.root-spectrum .rs-studio-boundary-label small{color:#526477;font-size:12px}
+.root-spectrum .rs-studio-boundary-row input{width:110px;max-width:100%;min-height:38px}
+.root-spectrum .rs-studio-boundary-btns{display:flex;flex-wrap:wrap;gap:6px}
+.root-spectrum .rs-studio-boundary-btns button{padding:4px 8px;min-height:36px;font-size:13px}
+.root-spectrum .rs-studio-coupling{padding:10px 12px;background:#e5f3f5;border-left:3px solid #185a9d;color:#14385c;font-size:14px;border-radius:4px}
+.root-spectrum .rs-studio-override-check{display:flex;align-items:flex-start;gap:8px;margin:10px 0;padding:10px;background:#fff3df;border-left:3px solid #b46c22;font-size:14px}
+.root-spectrum .rs-studio-submit{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.root-spectrum .rs-studio-error{padding:10px 12px;background:#fff3df;border-left:3px solid #b46c22;color:#5c3409}
+.root-spectrum .rs-studio-status{padding:10px 12px;background:#e6f5ec;border-left:3px solid #246b45;color:#17472d}
+@media(max-width:600px){.root-spectrum .rs-studio-editor{margin:10px 4px 14px 0;padding:10px}}

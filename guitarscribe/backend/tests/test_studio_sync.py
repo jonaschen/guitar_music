@@ -1,0 +1,376 @@
+"""TDD specification for PBI-06 Slice 6A: Studio-wide chord & bar boundary atomic sync."""
+from copy import deepcopy
+from types import SimpleNamespace
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.api import app, get_job_service, get_revision_store
+from app.chord_practice_api import get_chord_practice_store, get_chord_structure_path
+from app.models.jobs import JobStatus
+from app.models.score import SongScore
+from app.services.chord_practice import ChordPracticeStore, initial_document
+from app.services.revisions import RevisionStore
+from app.services.song_structure import SongStructureStore, source_for_job
+from app.song_structure_api import get_song_structure_store
+from app.studio_sync_api import get_studio_sync_store
+
+
+@pytest.fixture
+def studio_env(tmp_path):
+    audio_dir = tmp_path / 'jobs' / 'song'
+    audio_dir.mkdir(parents=True)
+    (audio_dir / 'analysis-source.wav').write_bytes(b'RIFF-test-studio-audio-payload')
+
+    score = SongScore.model_validate(
+        {
+            'song': {
+                'title': '測試練習曲',
+                'duration_seconds': 12.0,
+                'source_start_seconds': 0.0,
+            },
+            'analysis': {
+                'timing_status': 'metered',
+                'key': 'C',
+                'mode': 'major',
+                'bpm': 120.0,
+                'time_signature': '4/4',
+            },
+            'beats': [
+                # 6 bars of 2.0s each (4 beats per bar, 0.5s per beat): [0,2], [2,4], [4,6], [6,8], [8,10], [10,12]
+                *[
+                    {
+                        'time': round(bar * 2.0 + beat * 0.5, 4),
+                        'beat': beat + 1,
+                        'measure': bar + 1,
+                        'confidence': 0.9,
+                    }
+                    for bar in range(6)
+                    for beat in range(4)
+                ]
+            ],
+            'chords': [
+                {'id': 'orig-1', 'start': 0.0, 'end': 4.0, 'symbol': 'C'},
+                {'id': 'orig-2', 'start': 4.0, 'end': 8.0, 'symbol': 'Am'},
+                {'id': 'orig-3', 'start': 8.0, 'end': 12.0, 'symbol': 'G'},
+            ],
+        }
+    )
+    original_score_json = score.model_dump_json()
+    job = SimpleNamespace(
+        id='song',
+        score=score,
+        status=JobStatus.COMPLETED,
+        skip_seconds=0.0,
+        analysis_seconds=12.0,
+    )
+    source = source_for_job(job, audio_dir).model_dump(mode='json')
+
+    structure_store = SongStructureStore(tmp_path / 'song-structure.sqlite3')
+    structure_doc = {
+        'schema_version': 1,
+        'source': source,
+        'candidate_sha256': None,
+        'sections': [
+            {'id': 'intro', 'start': 0.0, 'end': 4.0, 'label': 'intro', 'display_label': '前奏'},
+            {'id': 'verse', 'start': 4.0, 'end': 8.0, 'label': 'verse', 'display_label': '主歌'},
+            {'id': 'chorus', 'start': 8.0, 'end': 12.0, 'label': 'chorus', 'display_label': '副歌'},
+        ],
+    }
+    structure_store.save('song', structure_doc, 0)
+
+    chord_store = ChordPracticeStore(tmp_path / 'chord-practice.sqlite3')
+    revision_store = RevisionStore(tmp_path / 'revisions')
+
+    from app.services.studio_sync import StudioSyncStore
+
+    sync_store = StudioSyncStore(tmp_path / 'studio-sync.sqlite3')
+
+    fake_job_service = SimpleNamespace(
+        get=lambda job_id: job if job_id == 'song' else (_ for _ in ()).throw(FileNotFoundError(job_id)),
+        store=SimpleNamespace(job_dir=lambda job_id: audio_dir),
+    )
+
+    app.dependency_overrides[get_job_service] = lambda: fake_job_service
+    app.dependency_overrides[get_song_structure_store] = lambda: structure_store
+    app.dependency_overrides[get_chord_structure_path] = lambda: structure_store.path
+    app.dependency_overrides[get_chord_practice_store] = lambda: chord_store
+    app.dependency_overrides[get_revision_store] = lambda: revision_store
+    app.dependency_overrides[get_studio_sync_store] = lambda: sync_store
+
+    try:
+        yield SimpleNamespace(
+            job=job,
+            original_score_json=original_score_json,
+            source=source,
+            structure_store=structure_store,
+            chord_store=chord_store,
+            revision_store=revision_store,
+            sync_store=sync_store,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_studio_state_exposes_initial_bars_structure_and_working_chords(studio_env):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
+        res = await c.get('/api/v1/jobs/song/studio-state')
+        assert res.status_code == 200
+        data = res.json()
+        assert data['job_id'] == 'song'
+        assert data['sync_version'] == 0
+        assert data['structure_version'] == 1
+        assert data['chord_version'] == 0
+        assert [(b['number'], b['start'], b['end']) for b in data['bars']] == [
+            (1, 0.0, 2.0),
+            (2, 2.0, 4.0),
+            (3, 4.0, 6.0),
+            (4, 6.0, 8.0),
+            (5, 8.0, 10.0),
+            (6, 10.0, 12.0),
+        ]
+
+
+@pytest.mark.asyncio
+async def test_studio_sync_couples_adjacent_sections_updates_bars_and_projects_score_across_studio(studio_env):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
+        initial = (await c.get('/api/v1/jobs/song/studio-state')).json()
+
+        # User locks 'verse' (originally 4.0..8.0, Bars 3 & 4) and:
+        # 1) Moves Bar 3 start (verse start!) from 4.0 -> 3.8s (couples intro.end -> 3.8s!)
+        # 2) Moves Bar 3/4 internal split from 6.0 -> 6.1s
+        # 3) Moves Bar 4 end (verse end!) from 8.0 -> 8.3s (couples chorus.start -> 8.3s!)
+        # 4) Sets Bar 3 chord to Fmaj7 and Bar 4 chord to G7!
+        new_bars = [
+            {'number': 1, 'start': 0.0, 'end': 2.0},
+            {'number': 2, 'start': 2.0, 'end': 3.8},
+            {'number': 3, 'start': 3.8, 'end': 6.1},
+            {'number': 4, 'start': 6.1, 'end': 8.3},
+            {'number': 5, 'start': 8.3, 'end': 10.0},
+            {'number': 6, 'start': 10.0, 'end': 12.0},
+        ]
+        payload = {
+            'expected_sync_version': initial['sync_version'],
+            'expected_structure_version': initial['structure_version'],
+            'expected_chord_version': initial['chord_version'],
+            'section_id': 'verse',
+            'new_section_start': 3.8,
+            'new_section_end': 8.3,
+            'bars': new_bars,
+            'section_chords': [
+                {'start': 3.8, 'end': 6.1, 'symbol': 'Fmaj7'},
+                {'start': 6.1, 'end': 8.3, 'symbol': 'G7'},
+            ],
+        }
+        res = await c.post('/api/v1/jobs/song/studio-sync', json=payload)
+        assert res.status_code == 200, res.text
+        synced = res.json()
+
+        # 1) Adjacent sections coupled automatically & continuously:
+        sections = synced['structure']['sections']
+        assert [(s['id'], s['start'], s['end']) for s in sections] == [
+            ('intro', 0.0, 3.8),
+            ('verse', 3.8, 8.3),
+            ('chorus', 8.3, 12.0),
+        ]
+        assert synced['structure_version'] == 2
+        assert synced['chord_version'] == 1
+        assert synced['sync_version'] == 1
+        assert synced['revision_id']
+
+        # 2) Chord-practice store reflects confirmed Fmaj7 & G7 while preserving original_symbol splits:
+        chord_snapshot = (await c.get('/api/v1/jobs/song/chord-practice')).json()
+        confirmed = [
+            (seg['start'], seg['end'], seg['symbol'], seg['original_symbol'])
+            for seg in chord_snapshot['document']['segments']
+            if seg['status'] == 'confirmed'
+        ]
+        assert confirmed == [
+            (3.8, 4.0, 'Fmaj7', 'C'),
+            (4.0, 6.1, 'Fmaj7', 'Am'),
+            (6.1, 8.0, 'G7', 'Am'),
+            (8.0, 8.3, 'G7', 'G'),
+        ]
+
+        # 3) Main studio score revision coalesces user chords cleanly across old AI splits & updates downbeats:
+        rev_score = (await c.get(f"/revisions/{synced['revision_id']}")).json()
+        downbeats = [(b['measure'], b['time']) for b in rev_score['beats'] if b['beat'] == 1]
+        assert downbeats == [(1, 0.0), (2, 2.0), (3, 3.8), (4, 6.1), (5, 8.3), (6, 10.0)]
+        user_chords = [
+            (ch['start'], ch['end'], ch['symbol'])
+            for ch in rev_score['chords']
+            if ch['origin'] == 'user'
+        ]
+        assert user_chords == [(3.8, 6.1, 'Fmaj7'), (6.1, 8.3, 'G7')]
+
+        # 4) Original analysis in job.score remains 100% immutable!
+        assert studio_env.job.score.model_dump_json() == studio_env.original_score_json
+
+        # 5) Subsequent normal PUT /chord-practice on the shifted section [3.8, 8.3] stays 100% compatible:
+        put_res = await c.put(
+            '/api/v1/jobs/song/chord-practice',
+            json={
+                'expected_version': synced['chord_version'],
+                'structure_version': synced['structure_version'],
+                'section_id': 'verse',
+                'document': chord_snapshot['document'],
+            },
+        )
+        assert put_res.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_studio_sync_rejects_collapsed_bars_or_compressed_neighbor_sections_without_partial_writes(studio_env):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
+        st0 = (await c.get('/api/v1/jobs/song/studio-state')).json()
+
+        # Compressing 'intro' below 0.2s (moving 'verse' start to 0.15s) -> 422:
+        bad_neighbor = await c.post(
+            '/api/v1/jobs/song/studio-sync',
+            json={
+                'expected_sync_version': st0['sync_version'],
+                'expected_structure_version': st0['structure_version'],
+                'expected_chord_version': st0['chord_version'],
+                'section_id': 'verse',
+                'new_section_start': 0.15,
+                'new_section_end': 8.0,
+                'bars': [
+                    {'number': 1, 'start': 0.0, 'end': 0.15},
+                    {'number': 2, 'start': 0.15, 'end': 4.0},
+                    {'number': 3, 'start': 4.0, 'end': 6.0},
+                    {'number': 4, 'start': 6.0, 'end': 8.0},
+                    {'number': 5, 'start': 8.0, 'end': 10.0},
+                    {'number': 6, 'start': 10.0, 'end': 12.0},
+                ],
+                'section_chords': [{'start': 0.15, 'end': 8.0, 'symbol': 'Am'}],
+            },
+        )
+        assert bad_neighbor.status_code == 422
+        assert not studio_env.sync_store.path.exists()
+        assert not studio_env.chord_store.path.exists()
+
+
+@pytest.mark.asyncio
+async def test_studio_sync_protects_neighbor_confirmed_chords_and_rejects_version_conflicts_atomically(studio_env):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
+        st0 = (await c.get('/api/v1/jobs/song/studio-state')).json()
+
+        # First confirm 'Cmaj7' in 'intro' [2.0, 4.0]:
+        res1 = await c.post(
+            '/api/v1/jobs/song/studio-sync',
+            json={
+                'expected_sync_version': st0['sync_version'],
+                'expected_structure_version': st0['structure_version'],
+                'expected_chord_version': st0['chord_version'],
+                'section_id': 'intro',
+                'new_section_start': 0.0,
+                'new_section_end': 4.0,
+                'bars': st0['bars'],
+                'section_chords': [
+                    {'start': 0.0, 'end': 2.0, 'symbol': None},
+                    {'start': 2.0, 'end': 4.0, 'symbol': 'Cmaj7'},
+                ],
+            },
+        )
+        assert res1.status_code == 200
+        st1 = res1.json()
+
+        # Stale version conflict must reject atomically without mutating ANY store:
+        conflict = await c.post(
+            '/api/v1/jobs/song/studio-sync',
+            json={
+                'expected_sync_version': st1['sync_version'],
+                'expected_structure_version': 1,
+                'expected_chord_version': 0,  # stale!
+                'section_id': 'verse',
+                'new_section_start': 4.0,
+                'new_section_end': 8.0,
+                'bars': st1['bars'],
+                'section_chords': [{'start': 4.0, 'end': 8.0, 'symbol': 'Dm7'}],
+            },
+        )
+        assert conflict.status_code == 409
+
+        # Attempting to pull 'verse' start back to 3.5s (overlapping intro's confirmed Cmaj7 [2.0, 4.0])
+        # WITHOUT allow_neighbor_chord_override must warn/reject with 409 so neighbor work isn't silently eaten:
+        bars_overlap = [
+            {'number': 1, 'start': 0.0, 'end': 2.0},
+            {'number': 2, 'start': 2.0, 'end': 3.5},
+            {'number': 3, 'start': 3.5, 'end': 6.0},
+            {'number': 4, 'start': 6.0, 'end': 8.0},
+            {'number': 5, 'start': 8.0, 'end': 10.0},
+            {'number': 6, 'start': 10.0, 'end': 12.0},
+        ]
+        neighbor_guard = await c.post(
+            '/api/v1/jobs/song/studio-sync',
+            json={
+                'expected_sync_version': st1['sync_version'],
+                'expected_structure_version': st1['structure_version'],
+                'expected_chord_version': st1['chord_version'],
+                'section_id': 'verse',
+                'new_section_start': 3.5,
+                'new_section_end': 8.0,
+                'bars': bars_overlap,
+                'section_chords': [{'start': 3.5, 'end': 8.0, 'symbol': 'Dm7'}],
+                'allow_neighbor_chord_override': False,
+            },
+        )
+        assert neighbor_guard.status_code == 409
+        assert '相鄰段落已確認的和弦' in neighbor_guard.json()['detail']
+
+        # Verify intro's Cmaj7 [2.0, 4.0] and structure [0..4, 4..8, 8..12] are completely intact:
+        after = (await c.get('/api/v1/jobs/song/studio-state')).json()
+        assert after['structure_version'] == st1['structure_version']
+        assert after['chord_version'] == st1['chord_version']
+        assert [(s['id'], s['start'], s['end']) for s in after['structure']['sections']] == [
+            ('intro', 0.0, 4.0),
+            ('verse', 4.0, 8.0),
+            ('chorus', 8.0, 12.0),
+        ]
+
+        # With explicit allow_neighbor_chord_override=True, intro's [2.0, 3.5] stays Cmaj7 and [3.5, 8.0] becomes Dm7,
+        # AND undo restores the previous state across all stores!
+        approved = await c.post(
+            '/api/v1/jobs/song/studio-sync',
+            json={
+                'expected_sync_version': st1['sync_version'],
+                'expected_structure_version': st1['structure_version'],
+                'expected_chord_version': st1['chord_version'],
+                'section_id': 'verse',
+                'new_section_start': 3.5,
+                'new_section_end': 8.0,
+                'bars': bars_overlap,
+                'section_chords': [{'start': 3.5, 'end': 8.0, 'symbol': 'Dm7'}],
+                'allow_neighbor_chord_override': True,
+            },
+        )
+        assert approved.status_code == 200
+        st2 = approved.json()
+        assert [(s['id'], s['start'], s['end']) for s in st2['structure']['sections']] == [
+            ('intro', 0.0, 3.5),
+            ('verse', 3.5, 8.0),
+            ('chorus', 8.0, 12.0),
+        ]
+
+        undone = await c.post(
+            '/api/v1/jobs/song/studio-sync/undo',
+            json={
+                'expected_sync_version': st2['sync_version'],
+                'expected_structure_version': st2['structure_version'],
+                'expected_chord_version': st2['chord_version'],
+            },
+        )
+        assert undone.status_code == 200
+        restored = undone.json()
+        assert [(s['id'], s['start'], s['end']) for s in restored['structure']['sections']] == [
+            ('intro', 0.0, 4.0),
+            ('verse', 4.0, 8.0),
+            ('chorus', 8.0, 12.0),
+        ]
+        confirmed_after_undo = [
+            (seg['start'], seg['end'], seg['symbol'])
+            for seg in restored['chord_practice']['segments']
+            if seg['status'] == 'confirmed'
+        ]
+        assert confirmed_after_undo == [(2.0, 4.0, 'Cmaj7')]

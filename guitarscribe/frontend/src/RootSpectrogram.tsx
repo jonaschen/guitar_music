@@ -1,14 +1,15 @@
-import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
+import {useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode} from 'react';
 import {ROOT_NAMES, rootStamp, type RootDocument} from './rootPracticeDocument';
 import {rootGridBeats, type RootGrid} from './rootPracticeGrid';
 import {SPECTRUM_LOW_MIDI, SPECTRUM_HIGH_MIDI, spectrumColor, type SpectrumData} from './rootSpectrum';
 import {loadSpectrumAudio} from './spectrumAudioLoader';
+import type {StudioBar} from './studioHarmonyTiming';
 import './rootSpectrogram.css';
 
 type Chord = {start: number; end: number; symbol: string};
 type Range = {start: number; end: number};
 type Props = {
-  document: RootDocument; api: string; audioUrl?:string; initialOpen?:boolean; presentation?:boolean; focusRange?:Range; workingChords?:Array<Range&{symbol:string|null}>; position: number; playing: boolean; range: Range; grid: RootGrid | null;
+  document: RootDocument; api: string; audioUrl?:string; initialOpen?:boolean; presentation?:boolean; focusRange?:Range; workingChords?:Array<Range&{symbol:string|null}>; studioBars?:StudioBar[]; studioEditor?:ReactNode; position: number; playing: boolean; range: Range; grid: RootGrid | null;
   onSeek: (time: number) => void; onRange: (start: number, end: number) => void;
   onPlay: (start: number, end: number) => void; onPause: () => void;
   onUseSelectedRange: () => void; selectedId: string; playbackControls: boolean;
@@ -16,7 +17,7 @@ type Props = {
 const noteName = (midi: number) => ROOT_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
-export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, presentation=false, focusRange, workingChords, position, playing, range, grid, onSeek, onRange, onPlay, onPause, onUseSelectedRange, selectedId, playbackControls}: Props) {
+export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, presentation=false, focusRange, workingChords, studioBars, studioEditor, position, playing, range, grid, onSeek, onRange, onPlay, onPause, onUseSelectedRange, selectedId, playbackControls}: Props) {
   const minTime=focusRange?.start??0,maxTime=focusRange?.end??doc.source.duration;
   const [dataOffset,setDataOffset]=useState(minTime);
   const [open, setOpen] = useState(() => initialOpen??new URLSearchParams(location.search).get('visual') === '1');
@@ -151,8 +152,21 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
       midi: Math.round(SPECTRUM_HIGH_MIDI - clamp((event.clientY - box.top) / box.height, 0, 1) * (SPECTRUM_HIGH_MIDI - SPECTRUM_LOW_MIDI))};
   }
   const visibleChords = chords.filter(c => c.start < view.end && c.end > view.start);
+  const coalescedWorkingChords: Array<Range & {symbol: string}> = [];
+  if (workingChords) {
+    for (const item of workingChords) {
+      if (item.symbol === null) continue;
+      const prev = coalescedWorkingChords[coalescedWorkingChords.length - 1];
+      if (prev && prev.symbol === item.symbol && Math.abs(prev.end - item.start) <= 1e-5) {
+        coalescedWorkingChords[coalescedWorkingChords.length - 1] = {...prev, end: item.end};
+      } else {
+        coalescedWorkingChords.push({start: item.start, end: item.end, symbol: item.symbol});
+      }
+    }
+  }
   const visibleRoots = doc.segments.filter(s => s.start < view.end && s.end > view.start);
-  const beats = grid && length < 90 ? rootGridBeats(grid, view.start, view.end) : [];
+  const visibleStudioBars = studioBars && length <= 90 ? studioBars.filter(b => b.start > view.start && b.start < view.end) : [];
+  const beats = !studioBars && grid && length < 90 ? rootGridBeats(grid, view.start, view.end) : [];
   const ticks = Array.from({length: 5}, (_, i) => view.start + length * i / 4);
   const currentChord = chords.find(c => position >= c.start && position < c.end);
   const currentRoot = doc.segments.find(s => position >= s.start && position < s.end);
@@ -196,6 +210,7 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         <canvas ref={canvas} width="1400" height="360" aria-label="原曲低頻能量圖" data-ready={!!data}/>
         {!data && <div className="rs-empty">{state === 'loading' ? '正在準備低頻圖…' : '按「產生低頻圖」查看原曲'}</div>}
         {[28, 36, 40, 48, 52, 60, 64].map(m => <div className="rs-note-line" key={m} style={{top: `${(64 - m) / 36 * 100}%`}}><span>{noteName(m)}</span></div>)}
+        {visibleStudioBars.map(b => <i className="rs-beat strong" key={`sbar-${b.number}-${b.start}`} title={`Bar ${b.number} (${rootStamp(b.start)})`} style={{left: `${left(b.start)}%`}}/>)}
         {beats.map(b => <i className={b.strong ? 'rs-beat strong' : 'rs-beat'} key={b.time} style={{left: `${left(b.time)}%`}}/>)}
         {shownRange && shownRange.start < view.end && shownRange.end > view.start && <div className="rs-selection" style={percent(shownRange.start, shownRange.end)}/>}
         {shownRange && <>
@@ -211,7 +226,8 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         {visibleChords.length ? visibleChords.map((c, i) => <button key={i} title={`${c.symbol} ${rootStamp(c.start)}–${rootStamp(c.end)}`} aria-label={`查看和弦 ${c.symbol} ${rootStamp(c.start)}`} style={percent(c.start, c.end)} onClick={() => {onRange(Math.max(c.start,minTime), Math.min(c.end,maxTime)); onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>) : <span className="rs-no-chords">{data ? '此範圍沒有原分析和弦' : '產生低頻圖時一併讀取'}</span>}
         {cursor}
       </div>
-      {workingChords?<><h3 className="rs-lane-title">我的和弦 <small>已採用的聽辨稿；空白仍待聽</small></h3><div className="rs-plot rs-chords rs-working-chords" aria-label="我的和弦時間軸">{workingChords.filter(c=>c.start<view.end&&c.end>view.start&&c.symbol!==null).map((c,i)=><button key={i} style={percent(c.start,c.end)} aria-label={`查看我的和弦 ${c.symbol} ${rootStamp(c.start)}`} onClick={()=>{onRange(Math.max(c.start,minTime),Math.min(c.end,maxTime));onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>)}{cursor}</div></>:null}
+      {workingChords?<><h3 className="rs-lane-title">我的和弦 <small>已採用的聽辨稿；空白仍待聽</small></h3><div className="rs-plot rs-chords rs-working-chords" aria-label="我的和弦時間軸">{visibleStudioBars.map(b => <i className="rs-bar-marker" key={`wbar-${b.number}-${b.start}`} title={`Bar ${b.number}`} style={{left: `${left(b.start)}%`}}/>)}{coalescedWorkingChords.filter(c=>c.start<view.end&&c.end>view.start).map((c,i)=><button key={i} style={percent(c.start,c.end)} aria-label={`查看我的和弦 ${c.symbol} ${rootStamp(c.start)}`} onClick={()=>{onRange(Math.max(c.start,minTime),Math.min(c.end,maxTime));onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>)}{cursor}</div></>:null}
+      {studioEditor}
       <h3 className="rs-lane-title">我的根音行進 <small>只畫已採用音級；沒有原曲八度資訊</small></h3>
       <div className="rs-plot rs-roots" aria-label="已採用根音音級圖">
         {[...ROOT_NAMES].reverse().map((name, i) => <div className="rs-root-line" key={name} style={{top: `${i / 12 * 100}%`}}><span>{name}</span></div>)}
