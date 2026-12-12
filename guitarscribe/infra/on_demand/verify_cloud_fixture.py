@@ -78,8 +78,13 @@ def clean():
     from host_activity import active_analysis
     assert not active_analysis(WORK), 'Wait for analysis before cleaning verification data'
     from app.services.jobs import JobStore
-    job = JobStore(WORK / 'jobs').load(identifier)
-    assert job.score.song.title == 'Cloud persistence verification (temporary)'
+    job_store = JobStore(WORK / 'jobs')
+    if (WORK / 'jobs' / identifier).exists():
+        try:
+            job = job_store.load(identifier)
+            assert job.score.song.title == 'Cloud persistence verification (temporary)'
+        except FileNotFoundError:
+            pass
     for name, tables, key in [
         ('chord-practice.sqlite3', ['chord_practice', 'chord_practice_history', 'chord_context', 'chord_reuse_ledger'], 'job_id'),
         ('root-practice.sqlite3', ['root_practice', 'root_practice_history', 'root_reuse_ledger'], 'job_id'),
@@ -120,15 +125,22 @@ def clean():
                         owned_score_ids.add(score_id)
             if owned_score_ids and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone():
                 for sid in owned_score_ids:
-                    still_used = db.execute('SELECT count(*) FROM revisions WHERE score_id=?', (sid,)).fetchone()[0]
-                    if still_used == 0:
-                        db.execute('DELETE FROM scores WHERE id=?', (sid,))
+                    db.execute('DELETE FROM revisions WHERE score_id=?', (sid,))
+                    db.execute('DELETE FROM scores WHERE id=?', (sid,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisions'").fetchone():
+                for rev_id, score_id, payload in db.execute('SELECT id, score_id, payload FROM revisions').fetchall():
+                    parsed = json.loads(payload)
+                    if ((parsed.get('song') or {}).get('title')) == 'Cloud persistence verification (temporary)':
+                        db.execute('DELETE FROM revisions WHERE score_id=?', (score_id,))
+                        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone():
+                            db.execute('DELETE FROM scores WHERE id=?', (score_id,))
             rev_count = db.execute('SELECT count(*) FROM revisions').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisions'").fetchone() else 0
             score_count = db.execute('SELECT count(*) FROM scores').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone() else 0
             empty_rev = rev_count == 0 and score_count == 0
         if 'revisions/guitarscribe.sqlite3' not in state['baseline'] and empty_rev:
             for suffix in ('', '-wal', '-shm'): Path(str(rev_path) + suffix).unlink(missing_ok=True)
-    shutil.rmtree(WORK / 'jobs' / identifier)
+    if (WORK / 'jobs' / identifier).exists():
+        shutil.rmtree(WORK / 'jobs' / identifier)
     candidate = WORK / 'structure-analysis' / hashlib.sha256(identifier.encode()).hexdigest()
     if candidate.exists(): shutil.rmtree(candidate)
     assert db_hashes() == state['baseline'], 'Existing user databases changed during verification; inspect without overwriting'

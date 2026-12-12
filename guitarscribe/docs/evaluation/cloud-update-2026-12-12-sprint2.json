@@ -1,0 +1,114 @@
+{
+  "sprint": "Sprint 2",
+  "completed_at": "2026-12-12T23:06:42.796308+00:00",
+  "app_release": "releases/2026-12-12-v2",
+  "app_commit": "4191a0c4b6022203aeb6176f17aa94cf800041fe",
+  "app_sha256": "4203bb1f6ce0832a64d44614812d00f8187fd99e9c7f515526cf191deba003ec",
+  "app_bytes": 2039432,
+  "previous_app_release": "releases/2026-12-10-v1",
+  "previous_app_commit": "cb5a5a8b46bf64462309854674fc33c240b868f0",
+  "previous_code_on_vm": "/srv/guitarscribe/releases/2026-12-12-v2/previous",
+  "remote_ci": {
+    "github_actions_run_id": 4898416,
+    "commit": "4191a0c4b6022203aeb6176f17aa94cf800041fe",
+    "status": "success",
+    "jobs_passed": [
+      "Private cloud gateway and backup tests",
+      "Backend tests",
+      "Frontend build and E2E"
+    ]
+  },
+  "gateway": {
+    "service": "guitarscribe",
+    "revision": "guitarscribe-00007-lkf",
+    "image": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:e06df1e9e427e2673847dcae4e6554fc4333c6d7ab47ad31720b3225b7874aab",
+    "previous_image": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:fed46c46892ee6db613b8874b049245a2f3c6ad84d3bc4300f149c2fac187e74",
+    "memory": "1Gi",
+    "stream_chunk_bytes": 65536,
+    "single_vm_iam_role": {
+      "role": "projects/hanana-491223/roles/guitarscribeWake",
+      "bound_resource": "instances/guitarscribe-personal",
+      "included_permissions": [
+        "compute.instances.get",
+        "compute.instances.start",
+        "compute.instances.stop"
+      ]
+    }
+  },
+  "storage_optimization": {
+    "deleted_unreferenced_release": "releases/2026-11-20-v2",
+    "bytes_reclaimed": 2133297986,
+    "protected_bootstrap_release": "releases/2026-11-20-v3",
+    "artifact_registry_cleanup_policy": {
+      "repository": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe",
+      "keep_recent_versions": 3,
+      "delete_superseded_older_than_seconds": 604800
+    }
+  },
+  "workspace_preservation": {
+    "songs_count": 26,
+    "databases": 6,
+    "files": 163,
+    "total_backed_up_files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "keep_songs": true
+  },
+  "backups": {
+    "pre_release": {
+      "manifest": "backups/manifests/20261212T141753Z-486cfdad35e34c84b92a8cbcf7dcc9ed.json",
+      "generation": "1797085224057493",
+      "manifest_sha256": "c5bf05d61d466fa5c9b0e8230f616b85941c191cbd57cd99ab0da2bfbc3c167b",
+      "files": 169
+    },
+    "post_release_via_cloud_stop": {
+      "manifest": "backups/manifests/20261212T230418Z-f404a069a75c40f9894c9a62b7e1b512.json",
+      "generation": "1797116748898521",
+      "manifest_sha256": "9267b7f724ac5ccb716fe4df94ac0f75404bb23123884ce05cfd2398e6e679ea",
+      "files": 169
+    }
+  },
+  "tests_executed": {
+    "scrum_and_perf_cost_skill_unit": {"passed": 8, "skipped": 0},
+    "backend_full_pytest": {"passed": 1492, "skipped": 0},
+    "gateway_container_full": {"passed": 59, "skipped": 0},
+    "infra_on_demand_container_full": {"passed": 123, "skipped": 0},
+    "frontend_build_and_tsc": {"passed": true},
+    "playwright_suites_local": {"passed": 140, "skipped": 0}
+  },
+  "live_cloud_verification": {
+    "anonymous_http": 401,
+    "live_bundle": "index-DMdVb-OO.js",
+    "cloud_toolbar_verified": true,
+    "latency_benchmarks_ms": {
+      "cloud_library_cold_vs_cached": [301.4, 53.9],
+      "chord_practice_cold_vs_cached": [1229.7, 75.6],
+      "song_structure_cold_vs_cached": [80.5, 65.5],
+      "audio_range_206_header_probe": 62.2,
+      "studio_sync_atomic_apply": 143.7
+    },
+    "disposable_fixture_studio_sync": {
+      "apply_and_neighbor_coupling": "passed",
+      "main_score_revision_projection": "passed",
+      "undo_restoration": "passed",
+      "cleaned": true,
+      "user_databases_unchanged": true,
+      "database_count": 6
+    },
+    "cloud_stop_and_settlement": {
+      "endpoint": "POST /cloud/stop",
+      "http_status": 202,
+      "pre_stop_backup_included": true,
+      "vm_status": "TERMINATED",
+      "gateway_state": "stopped",
+      "can_wake": true,
+      "used_seconds_before_settlement": 54550,
+      "used_seconds_after_settlement": 45918,
+      "refunded_reservation_seconds": 8632,
+      "remaining_seconds": 98082
+    }
+  },
+  "boundaries": [
+    "Engineering and live cloud verification do not replace independent human music annotations (EXT-Q1), physical iPhone Safari verification (EXT-Q2), or Cloud Billing actual TWD invoice inspection (EXT-BILL)."
+  ]
+}

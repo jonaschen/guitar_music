@@ -78,7 +78,7 @@ sudo python3 /tmp/guitarscribe-NEW/apply_app_release.py \
 - 正式歌不寫入。需要驗證保存時用 `verify_cloud_fixture.py` 的所有權marker流程；完成後清除自己建立的fixture，再比較原資料。新功能仍須先通過本機真API瀏覽器測試與CI。
 - 核對 `KEEP_SONGS=true`、backup timer運作、主機沒有新分析。再做完整備份並等待成功。若要證明可還原，用 `backup_work.py restore` 到新且不存在的目錄，核對manifest SHA與SQLite；不要覆蓋線上work。
 - 更新 `deployment.json` 的 app_release/app_commit/app_sha256/previous_app_release，以及交接文件和驗證JSON。保存CI連結、備份object/generation/SHA、原資料前後證據、失敗與界線。
-- 若VM是本次維護自行喚醒，確認沒有人接續操作／沒有分析／備份後，經IAP執行 `sudo systemctl poweroff`，再查 `/cloud/status` 核對停止與帳本結算。現用入口沒有 `/cloud/stop` API。若狀態改變，先保留工作，不能直接停機。
+- 若VM是本次維護自行喚醒，確認沒有人接續操作／沒有分析／備份後，可直接透過已認證入口取得 `/cloud/csrf` 並呼叫 `POST /cloud/stop`（自動在VM完成停機前備份再關機），或經IAP執行 `sudo systemctl poweroff`，再查 `/cloud/status` 核對停止與帳本結算。若狀態改變，先保留工作，不能直接停機。
 
 ## 手動回退／中途中斷
 

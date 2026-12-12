@@ -306,6 +306,15 @@ def test_verify_cloud_fixture_cleans_studio_sync_and_revisions_back_to_exact_bas
             }
         )
     )
+    # Also fork an undo revision without analysis_source_job_id in parameters (matching initial job.score undo):
+    rev_store.fork(
+        temp_rev,
+        SongScore.model_validate(
+            {
+                'song': {'title': 'Cloud persistence verification (temporary)', 'duration_seconds': 12.0},
+            }
+        ),
+    )
     sync_store.record_commit(
         seeded_id,
         expected_sync_version=0,
