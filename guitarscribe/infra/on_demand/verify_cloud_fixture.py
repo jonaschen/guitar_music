@@ -85,6 +85,7 @@ def clean():
         ('root-practice.sqlite3', ['root_practice', 'root_practice_history', 'root_reuse_ledger'], 'job_id'),
         ('song-structure.sqlite3', ['song_structure', 'song_structure_history'], 'job_id'),
         ('learning-practice.sqlite3', ['learning_practice', 'learning_history'], 'job_id'),
+        ('studio-sync.sqlite3', ['studio_sync_state', 'studio_sync_history'], 'job_id'),
         ('jobs/jobs.sqlite3', ['jobs'], 'id'),
     ]:
         path = WORK / name
@@ -102,8 +103,31 @@ def clean():
                         db.execute(f'DROP TABLE {table}')
             remaining = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
             empty = empty and all(table in tables and db.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0 for table in remaining)
-        if name not in state['baseline'] and name in ('chord-practice.sqlite3', 'learning-practice.sqlite3') and empty:
+        if name not in state['baseline'] and name in ('chord-practice.sqlite3', 'learning-practice.sqlite3', 'studio-sync.sqlite3') and empty:
             for suffix in ('', '-wal', '-shm'): Path(str(path) + suffix).unlink(missing_ok=True)
+    rev_path = WORK / 'revisions/guitarscribe.sqlite3'
+    if rev_path.exists():
+        empty_rev = False
+        with closing(sqlite3.connect(rev_path)) as db, db:
+            owned_score_ids = set()
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisions'").fetchone():
+                for rev_id, score_id, payload in db.execute('SELECT id, score_id, payload FROM revisions').fetchall():
+                    parsed = json.loads(payload)
+                    params = (parsed.get('provenance') or {}).get('parameters') or {}
+                    title = ((parsed.get('song') or {}).get('title')) or ''
+                    if params.get('analysis_source_job_id') == identifier and title == 'Cloud persistence verification (temporary)':
+                        db.execute('DELETE FROM revisions WHERE id=?', (rev_id,))
+                        owned_score_ids.add(score_id)
+            if owned_score_ids and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone():
+                for sid in owned_score_ids:
+                    still_used = db.execute('SELECT count(*) FROM revisions WHERE score_id=?', (sid,)).fetchone()[0]
+                    if still_used == 0:
+                        db.execute('DELETE FROM scores WHERE id=?', (sid,))
+            rev_count = db.execute('SELECT count(*) FROM revisions').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisions'").fetchone() else 0
+            score_count = db.execute('SELECT count(*) FROM scores').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone() else 0
+            empty_rev = rev_count == 0 and score_count == 0
+        if 'revisions/guitarscribe.sqlite3' not in state['baseline'] and empty_rev:
+            for suffix in ('', '-wal', '-shm'): Path(str(rev_path) + suffix).unlink(missing_ok=True)
     shutil.rmtree(WORK / 'jobs' / identifier)
     candidate = WORK / 'structure-analysis' / hashlib.sha256(identifier.encode()).hexdigest()
     if candidate.exists(): shutil.rmtree(candidate)
