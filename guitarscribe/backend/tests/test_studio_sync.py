@@ -251,6 +251,86 @@ async def test_studio_sync_rejects_collapsed_bars_or_compressed_neighbor_section
         assert not studio_env.chord_store.path.exists()
 
 
+def test_verify_cloud_fixture_cleans_studio_sync_and_revisions_back_to_exact_baseline(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+    from pathlib import Path
+    import sqlite3
+
+    from app.models.jobs import AnalysisJob
+    from app.services.jobs import JobStore
+    from app.services.root_practice import RootPracticeStore, initial_document as initial_root_doc
+    from app.services.studio_sync import StudioSyncStore
+
+    candidates = [
+        Path('/infra/on_demand/verify_cloud_fixture.py'),
+        Path(__file__).resolve().parents[2] / 'infra/on_demand/verify_cloud_fixture.py',
+    ]
+    fixture_path = next(p for p in candidates if p.is_file())
+    monkeypatch.syspath_prepend(str(fixture_path.parent))
+    spec = importlib.util.spec_from_file_location('verify_cloud_fixture', fixture_path)
+    fixture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixture)
+
+    root = tmp_path / 'srv'
+    work = root / 'work'
+    work.mkdir(parents=True)
+    monkeypatch.setattr(fixture, 'ROOT', root)
+    monkeypatch.setattr(fixture, 'WORK', work)
+    monkeypatch.setattr(fixture, 'MARKER', root / 'cloud-verification-fixture.json')
+
+    user_score = SongScore.model_validate({'song': {'title': 'Real user song', 'duration_seconds': 8.0}})
+    user_job = AnalysisJob(
+        id='real-user-song',
+        status=JobStatus.COMPLETED,
+        progress=100,
+        created_at='2026-01-01T00:00:00+00:00',
+        updated_at='2026-01-01T00:00:00+00:00',
+        score=user_score,
+    )
+    JobStore(work / 'jobs').save(user_job)
+    RootPracticeStore(work / 'root-practice.sqlite3').save('real-user-song', initial_root_doc(user_job), 0)
+    SongStructureStore(work / 'song-structure.sqlite3')
+    rev_store = RevisionStore(work / 'revisions')
+    rev_store.save(user_score, revision_id='user-rev-1')
+
+    fixture.seed()
+    seeded_id = json.loads(fixture.MARKER.read_text())['job_id']
+
+    sync_store = StudioSyncStore(work / 'studio-sync.sqlite3')
+    temp_rev = rev_store.save(
+        SongScore.model_validate(
+            {
+                'song': {'title': 'Cloud persistence verification (temporary)', 'duration_seconds': 12.0},
+                'provenance': {'parameters': {'analysis_source_job_id': seeded_id}},
+            }
+        )
+    )
+    sync_store.record_commit(
+        seeded_id,
+        expected_sync_version=0,
+        revision_id=temp_rev,
+        structure_version=1,
+        chord_version=1,
+        bars=[{'number': 1, 'start': 0.0, 'end': 12.0}],
+        source={'job_id': seeded_id},
+        history_entry={
+            'prev_structure_doc': {},
+            'prev_structure_version': 1,
+            'prev_chord_doc': None,
+            'prev_chord_version': 0,
+            'prev_bars': [],
+            'prev_revision_id': None,
+            'prev_score_json': '{}',
+        },
+    )
+    fixture.clean()
+    assert not (work / 'studio-sync.sqlite3').exists()
+    with sqlite3.connect(work / 'revisions/guitarscribe.sqlite3') as db:
+        ids = [r[0] for r in db.execute('SELECT id FROM revisions').fetchall()]
+    assert ids == ['user-rev-1']
+
+
 @pytest.mark.asyncio
 async def test_studio_sync_protects_neighbor_confirmed_chords_and_rejects_version_conflicts_atomically(studio_env):
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
