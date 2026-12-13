@@ -1,6 +1,6 @@
 # GuitarScribe Scrum Product & Sprint Backlog
 
-- **最後更新**：2026-12-12
+- **最後更新**：2026-12-13（Sprint 3 進行中）
 - **Product Owner (PO)**：使用者（Jonas）
 - **Scrum 開發團隊（含架構師）**：AI Agent（使用 `$guitarscribe-scrum-team` 技能，遵循 Scrum + SOLID + Red-Green-Refactor TDD）
 - **線上基準版本**：`releases/2026-12-12-v2`（App commit `4191a0c4b6022203aeb6176f17aa94cf800041fe`，Cloud Run Gateway `guitarscribe-00007-lkf` / `1Gi` RAM；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md) 與 [Sprint 2 驗證證據](../evaluation/cloud-update-2026-12-12-sprint2.json)）
@@ -8,6 +8,19 @@
 ---
 
 ## 1. 已完成 Sprint 摘要
+
+### Sprint 3 — `In Progress`（2026-12-13 起，PO 核准）
+- **Sprint 3 Goal**：先完成 `PBI-OPT-04`（全曲低頻圖專用降取樣串流），再完成 `PBI-02`（和弦指型套用範圍選擇）。
+- **`PBI-OPT-04` — `done (local)`，commit `a150e0e`，尚未部署**：
+  - 後端新增 `backend/app/services/spectrum_audio.py`（`SpectrumAudioCache`）與 `GET /api/v1/jobs/{id}/root-practice/audio/spectrum?fingerprint=`：以與 `/audio` 相同之 fingerprint 檢查，衍生 **11,025 Hz、16-bit PCM、保留至多兩聲道** 之低頻顯示專用 WAV（`FileResponse` 保留 HTTP Range）。
+  - **架構決策（修正原估）**：原 Backlog 寫「單聲道約 3.5 MB」有誤：單聲道實為原檔 1/8（約 7.3 MB），且單聲道相加會抵消左右反相低音，違反前端頻譜「各聲道功率平均」與既有 `preserves antiphase stereo` 不變條件。因此改為保留雙聲道，實得 **原檔 1/4**。
+  - **資料保護**：快取目錄位於 work 之外（`GUITARSCRIBE_SPECTRUM_CACHE_DIR`，預設系統暫存 `guitarscribe-spectrum-audio`；位於 work 內則拒絕），不進備份、可隨時重建；key 為格式版本＋取樣率＋來源路徑／stat 身分；暫存檔原子替換、解碼失敗不留殘檔、衍生期間來源變動回 409 且不快取；LRU 上限 12 份（約 175 MB 上限）。原曲播放、`jobs.sqlite3` 與各練習 DB 不變。
+  - **前端**：`RootSpectrogram` 未指定 `audioUrl`（全曲根音練習）時改讀衍生串流；`spectrumAudioLoader` 新增 `fallbackUrl`，衍生串流任何失敗（409 來源衝突與使用者取消除外）自動回退原曲，因此舊流程不會因衍生失敗而無法繪圖。鎖定段落／手機介紹頁傳入自有 `audioUrl`，行為不變。
+  - **實測**：5.5 分鐘 58.21 MB 立體聲 WAV → **14.55 MB（-75%）**；本機首次衍生 4.2 s、RSS 增約 60 MB，快取命中 < 1 ms。VM（e2-standard-2）實際耗時待部署後量測。
+  - **TDD 證據**：後端 `test_spectrum_audio.py` 9 項（含反相低音、快取重用、來源變動、失敗無殘檔、LRU、work 外目錄、API 200/206/409/404）先紅後綠；前端載入器單元 6 項、根音 E2E 52 項（含新 2 項：只下載衍生串流／衍生失敗回退原曲）通過；`npm run build` 通過；完整後端 `1,499 passed, 1 failed`，失敗項見下方發現事項（與本次無關）。
+  - **發現事項（新技術債候選，未處理）**：`tests/test_chord_reuse.py::test_two_apply_calls_only_commit_one_batch` 在完整套件高負載下一次失敗：`chord_practice.py` `BEGIN IMMEDIATE` 拋 `sqlite3.OperationalError: database is locked`（超過 SQLite 預設 5 s 等鎖）；單獨重跑 5/5 通過。代表極端併發套用時可能回 500 而非 409，建議另立 PBI 評估 busy timeout／衝突轉譯，不在本 PBI 範圍內修改。
+- **`PBI-02` — `next`**。
+
 
 ### Sprint 2 — `Done (Deployed Live)`
 - **Sprint 2 Goal（已部署上線並完成全端實證）**：
@@ -52,7 +65,7 @@ PO 可隨時依日常抓歌練習痛點新增、調整順序或拆解以下項�
 | **PBI-OPT-01**<br>*(2026-12-12 已上線)* | **練習完立即休息（`POST /cloud/stop`）與互動感知閒置停機**<br>身為練習者與付費者，我希望抓歌結束時能一鍵讓雲端工作室備份並立即關機結算秒數，且開著分頁未操作時不會無限續命到 2 小時硬上限。 | - 已部署於 `guitarscribe-00007-lkf` 與 `releases/2026-12-12-v2`；正式站實測 `POST /cloud/stop` 自動完成備份 `20261212T230418Z`、安全停機並即時退還 `8,632` 秒未用預留。 | `Done` | `done` |
 | **PBI-OPT-02**<br>*(2026-12-12 已上線)* | **音檔 SHA-256 `stat` 快取與歌曲清單索引加速**<br>身為練習者，我希望切換與儲存段落結構／和弦、或載入雲端歌曲庫時能毫秒級回應，不再因每次 API 重讀 58 MB 音檔而等待 0.6–2.0 秒。 | - 已部署於 `releases/2026-12-12-v2`；正式站唯讀實測 `/chord-practice` 快取後由 `1229.7 ms` 降至 `75.6 ms`、`/backend/cloud/library` 由 `301.4 ms` 降至 `53.9 ms`。 | `Done` | `done` |
 | **PBI-OPT-03**<br>*(2026-12-11 已完成)* | **GCS 未引用歷史初始發布包清理與 Image 保留策略**<br>身為專案擁有者，我希望清除未被任何 VM metadata 或回退清單引用的重複大型初始發布包，並限制 Artifact Registry 舊 image 數量以長保免費額度內。 | - **已執行驗證**：保留 `bootstrap_release`（`2026-11-20-v3`）、`2026-12-10-v1`、`2026-11-23-v9` 與全部 `backups/`（`1,623,673,527` bytes 一字未動）；經 PO 授權刪除 `releases/2026-11-20-v2/*`（釋放 **`2,133,297,986` bytes / 2.13 GB，Bucket 由 5.90 GB 降至 3.76 GB，減少 36.2%**），並於 Artifact Registry `guitarscribe` 啟用 `keepCount=3` + `>7d` 自動清理策略。 | `Done` | `done` |
-| **PBI-OPT-04**<br>*(流量／體驗候選)* | **全曲根音練習低頻降取樣串流（11,025 Hz 單聲道／低頻專用流）**<br>身為練習者，我希望進入全曲根音低頻圖時也能像鎖定段落一樣快速載入，不必每次下載完整 58 MB 雙聲道 44.1 kHz WAV。 | - **OCP/ISP**：擴充音訊端點或快取衍生低頻 WAV（搭配 HTTP Range），與原曲高音質播放分離。<br>- **效益**：全曲低頻圖傳輸量由 **~58 MB 降至 ~3.5 MB（減少 ~94% Egress）**。 | `Ready` | `backlog` |
+| **PBI-OPT-04**<br>*(Sprint 3，本機完成待部署)* | **全曲根音練習低頻降取樣串流（11,025 Hz 單聲道／低頻專用流）**<br>身為練習者，我希望進入全曲根音低頻圖時也能像鎖定段落一樣快速載入，不必每次下載完整 58 MB 雙聲道 44.1 kHz WAV。 | - **OCP/ISP**：擴充音訊端點或快取衍生低頻 WAV（搭配 HTTP Range），與原曲高音質播放分離。<br>- **效益**：全曲低頻圖傳輸量由 **~58 MB 降至 ~3.5 MB（減少 ~94% Egress）**。 | `Done` | `done (local, a150e0e；實測 -75%，修正原估)` |
 | **PBI-01**<br>*(原 P1)* | **Stage 快取與拍點／和弦單層重算**<br>身為練習者，我希望在來源音檔不變時能重用已完成階段快取並單獨重算拍點或和弦候選分支，而不必每次重跑全部耗時模型，且不覆寫原分析與我的人工稿。 | - **SRP/OCP**：獨立 `StageCacheKey`（音訊 SHA + 裁切 + engine/model 版本 + 參數）與 `StageCacheStore`。<br>- **資料保護**：缺檔／損毀／取消必 cache miss，未完成取消不得留髒快取；新候選存獨立分支，不重啟自動旋律。 | `Ready`（開始前細化單一切片範圍） | `backlog` |
 | **PBI-02**<br>*(原 P2)* | **任意和弦指型套用範圍選擇**<br>身為練習者，我希望為某顆和弦換按法時，能明確選擇套用到「僅此次出現」「目前所選段落」或「全曲同名同低音和弦」，並先看到影響數量、支援 Undo 與重開保留。 | - **SRP/ISP**：純函式 `FingeringScopePlanner` 計算受影響區間與排除條件（不同 slash 低音、手動鎖定保護）。<br>- **OCP**：輸出不可變 patch 接回既有 `SongScore` revision / Undo 流程，不塞入 `App.tsx`。 | `Ready` | `backlog` |
 | **PBI-03**<br>*(原 P3)* | **全層統一 TempoMap 與有限變速漂移**<br>身為練習者，我希望針對有弱起（pickup）、不完整小節或局部微幅變速的錄音，能透過統一的時間映射對齊小節與秒數，而不破壞現有手動拍格與已保存練習稿。 | - **LSP/SRP**：先定義單一版本化 `TempoMap` 純領域模型與秒數單調不變條件，涵蓋 pickup、局部 anchors、短和弦與裁切；採漸進式 adapter，不一次硬換全部既有時間層。 | `Needs Refinement`（須先固定單一版本時間契約） | `backlog` |
