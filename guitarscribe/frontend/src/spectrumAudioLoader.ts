@@ -240,6 +240,8 @@ export const sharedSpectrumAudioCache = new SpectrumAudioCache();
 
 export type LoadSpectrumAudioOptions = {
   url: string;
+  /** Original recording to use only if the derived display stream at `url` is unavailable. */
+  fallbackUrl?: string;
   sourceDuration: number;
   minTime: number;
   maxTime: number;
@@ -265,14 +267,12 @@ function parseTotalFromContentRange(value: string | null): number | null {
   return Number.isFinite(total) && total > 0 ? total : null;
 }
 
+/** The source changed; another URL for the same song must not be tried instead. */
+export class SpectrumSourceConflict extends Error {}
+
 function assertHttpOk(response: Response): void {
-  if (!response.ok) {
-    throw new Error(
-      response.status === 409
-        ? '來源已變動，請重新開啟這首歌。'
-        : '原曲音訊目前無法取得；仍可查看下方根音工作稿。',
-    );
-  }
+  if (response.status === 409) throw new SpectrumSourceConflict('來源已變動，請重新開啟這首歌。');
+  if (!response.ok) throw new Error('原曲音訊目前無法取得；仍可查看下方根音工作稿。');
 }
 
 function assertDurationMatches(actualDuration: number, expectedDuration: number): void {
@@ -290,6 +290,17 @@ function extractChannels(buffer: DecodedAudioLike, firstSample?: number, lastSam
 }
 
 export async function loadSpectrumAudio(options: LoadSpectrumAudioOptions): Promise<SpectrumAudioSlice> {
+  const {fallbackUrl, ...primary} = options;
+  if (!fallbackUrl) return loadFromUrl(primary);
+  try {
+    return await loadFromUrl(primary);
+  } catch (error) {
+    if (error instanceof SpectrumSourceConflict || options.signal?.aborted) throw error;
+    return loadFromUrl({...primary, url: fallbackUrl});
+  }
+}
+
+async function loadFromUrl(options: Omit<LoadSpectrumAudioOptions, 'fallbackUrl'>): Promise<SpectrumAudioSlice> {
   const {
     url,
     sourceDuration,

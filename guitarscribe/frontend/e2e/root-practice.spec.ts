@@ -920,3 +920,27 @@ test('a completed structure candidate is discoverable from the root page without
  await page.reload();const nav=page.getByRole('region',{name:'歌曲結構導覽'});
  await expect(nav).toContainText('已分析出 2 個歌曲大段');await expect(nav.getByRole('link',{name:'查看結構初稿'})).toBeVisible();expect(server.writes).toBe(0);
 });
+
+test('whole-song spectrum downloads the derived low-frequency stream instead of the full original recording',async({page})=>{
+  const server=await setup(page);
+  const urls:string[]=[];
+  page.on('request',request=>{if(request.url().includes('/root-practice/audio'))urls.push(new URL(request.url()).pathname.replace(/^.*(?=\/api\/v1\/)/,''));});
+  await page.route('**/api/v1/jobs/root-job/root-practice/audio/spectrum?*',r=>r.fulfill({body:wav(),contentType:'audio/wav'}));
+  await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
+  await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
+  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  expect(urls).toEqual(['/api/v1/jobs/root-job/root-practice/audio/spectrum']);
+  expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
+});
+
+test('whole-song spectrum falls back to the original recording when the derived stream is unavailable',async({page})=>{
+  const server=await setup(page);
+  const urls:string[]=[];
+  page.on('request',request=>{if(request.url().includes('/root-practice/audio'))urls.push(new URL(request.url()).pathname.replace(/^.*(?=\/api\/v1\/)/,''));});
+  await page.route('**/api/v1/jobs/root-job/root-practice/audio/spectrum?*',r=>r.fulfill({status:503,json:{detail:'unavailable'}}));
+  await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
+  await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
+  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  expect(urls).toEqual(['/api/v1/jobs/root-job/root-practice/audio/spectrum','/api/v1/jobs/root-job/root-practice/audio']);
+  expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
+});

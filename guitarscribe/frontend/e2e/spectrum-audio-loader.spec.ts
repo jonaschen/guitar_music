@@ -266,3 +266,46 @@ test('resampler guard margin preserves exact sample count even when WebKit drops
   expect(slice.channels[0].length / slice.rate).toBe(6);
   expect(slice.offset).toBe(4);
 });
+
+test('whole-song spectrum stream falls back to the original audio only when the derived stream is unavailable', async () => {
+  const mono = makePcm16Wav(4, 11025, 1);
+  const original = makePcm16Wav(4, 8000, 2);
+  const requests: string[] = [];
+  const respond = (primaryStatus: number) => async (url: string) => {
+    requests.push(url);
+    if (url === '/spectrum') {
+      return primaryStatus === 200
+        ? new Response(mono.slice(), {status: 200, headers: {'Content-Type': 'audio/wav'}})
+        : new Response('{}', {status: primaryStatus});
+    }
+    return new Response(original.slice(), {status: 200, headers: {'Content-Type': 'audio/wav'}});
+  };
+  const base = {sourceDuration: 4, minTime: 0, maxTime: 4, focused: false, forceRefresh: false, decodeFn: fakeDecodeWav};
+
+  const derived = await loadSpectrumAudio({...base, url: '/spectrum', fallbackUrl: '/original', fetchFn: respond(200), cache: new SpectrumAudioCache()});
+  expect(derived.rate).toBe(11025);
+  expect(derived.channels).toHaveLength(1);
+  expect(requests).toEqual(['/spectrum']);
+
+  requests.length = 0;
+  const fallback = await loadSpectrumAudio({...base, url: '/spectrum', fallbackUrl: '/original', fetchFn: respond(404), cache: new SpectrumAudioCache()});
+  expect(fallback.rate).toBe(8000);
+  expect(fallback.channels).toHaveLength(2);
+  expect(requests).toEqual(['/spectrum', '/original']);
+
+  requests.length = 0;
+  await expect(loadSpectrumAudio({...base, url: '/spectrum', fallbackUrl: '/original', fetchFn: respond(409), cache: new SpectrumAudioCache()}))
+    .rejects.toThrow('來源已變動');
+  expect(requests).toEqual(['/spectrum']);
+
+  requests.length = 0;
+  const abort = new AbortController();
+  const aborting = async (url: string) => {
+    requests.push(url);
+    abort.abort();
+    throw new DOMException('Aborted', 'AbortError');
+  };
+  await expect(loadSpectrumAudio({...base, url: '/spectrum', fallbackUrl: '/original', fetchFn: aborting, signal: abort.signal, cache: new SpectrumAudioCache()}))
+    .rejects.toThrow();
+  expect(requests).toEqual(['/spectrum']);
+});

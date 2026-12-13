@@ -78,7 +78,10 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
       const original = await readOriginal();
       if (ticket !== generation.current) return;
       const slice = await loadSpectrumAudio({
-        url: audioUrl ?? `${endpoint}/root-practice/audio?fingerprint=${doc.source.fingerprint}`,
+        // Without a caller-chosen source, read the derived 11,025 Hz stereo display stream
+        // (about 1/4 of the original transfer); playback still uses the original audio.
+        url: audioUrl ?? `${endpoint}/root-practice/audio/spectrum?fingerprint=${doc.source.fingerprint}`,
+        fallbackUrl: audioUrl ? undefined : `${endpoint}/root-practice/audio?fingerprint=${doc.source.fingerprint}`,
         sourceDuration: doc.source.duration,
         minTime,
         maxTime,

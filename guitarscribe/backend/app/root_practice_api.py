@@ -1,5 +1,6 @@
 """Routes kept separate from the existing score/editing API."""
 import asyncio
+import os
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ from .services.root_practice import RootPracticeStore, PracticeDocument, Practic
 from .services.root_candidate_jobs import RootCandidateJobs
 from .services.root_candidates import candidates_for_range
 from .services.root_segments import PracticeGrid, segmentation_plan
+from .services.spectrum_audio import SpectrumAudioCache, SpectrumSourceChanged, spectrum_cache_root
 from .root_reuse_api import create_reuse_router
 
 manager = RootCandidateJobs()
@@ -17,6 +19,14 @@ manager = RootCandidateJobs()
 
 def get_root_practice_store():
     return RootPracticeStore(Settings.from_env().work_dir / 'root-practice.sqlite3')
+
+
+_spectrum_caches: dict[str, SpectrumAudioCache] = {}
+
+
+def get_spectrum_audio_cache():
+    root = spectrum_cache_root(Settings.from_env().work_dir, os.environ.get('GUITARSCRIBE_SPECTRUM_CACHE_DIR'))
+    return _spectrum_caches.setdefault(str(root), SpectrumAudioCache(root))
 
 
 class CandidateRange(BaseModel):
@@ -57,6 +67,19 @@ def create_root_router(get_job_service):
         if fingerprint != source_for_job(job).fingerprint:
             raise HTTPException(409, '原曲來源已變動，不能與這份練習混用。請先下載備份。')
         return FileResponse(audio_for(job, service.store.job_dir(job_id)))
+
+    @router.get('/{job_id}/root-practice/audio/spectrum')
+    async def spectrum_audio(job_id: str, fingerprint: str, service=Depends(get_job_service),
+                             cache=Depends(get_spectrum_audio_cache)):
+        # Display-only derivative for the low-frequency view; playback keeps /audio.
+        job = job_for(job_id, service)
+        if fingerprint != source_for_job(job).fingerprint:
+            raise HTTPException(409, '原曲來源已變動，不能與這份練習混用。請先下載備份。')
+        try:
+            derived = await asyncio.to_thread(cache.derive, audio_for(job, service.store.job_dir(job_id)))
+        except SpectrumSourceChanged:
+            raise HTTPException(409, '原曲正在變動，請稍後重新產生低頻圖。')
+        return FileResponse(derived, media_type='audio/wav', headers={'Cache-Control': 'private, no-cache'})
 
     @router.get('/{job_id}/root-practice')
     async def read(job_id: str, service=Depends(get_job_service), store=Depends(get_root_practice_store)):
