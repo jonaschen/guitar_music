@@ -1,0 +1,109 @@
+{
+  "sprint": "Sprint 3",
+  "completed_at": "2026-12-13T03:24:00+00:00",
+  "app_release": "releases/2026-12-13-v1",
+  "app_commit": "fa9a48b2b314a07d0539d728c982be14b782e07d",
+  "app_sha256": "8ea0f3cdd74474d138ba734009083c174efb5a99a69df2dfbb461c7c662aa623",
+  "app_bytes": 2043536,
+  "previous_app_release": "releases/2026-12-12-v2",
+  "previous_app_commit": "4191a0c4b6022203aeb6176f17aa94cf800041fe",
+  "previous_code_on_vm": "/srv/guitarscribe/releases/2026-12-13-v1/previous",
+  "delivered": [
+    "PBI-OPT-04 derived 11,025 Hz stereo spectrum WAV (a150e0e)",
+    "PBI-02 fingering scope single/section/song (c44a0f8)",
+    "PBI-02 voicing panel in Traditional Chinese (fa9a48b, PO decision 2026-12-13)"
+  ],
+  "gateway_changed": false,
+  "remote_ci": {
+    "github_actions_run_id": 49059051607,
+    "commit": "fa9a48b2b314a07d0539d728c982be14b782e07d",
+    "status": "success",
+    "jobs_passed": [
+      "Private cloud gateway and backup tests",
+      "Backend tests",
+      "Frontend build and E2E"
+    ],
+    "earlier_sprint3_runs": {
+      "49044237149": "success",
+      "49045419143": "success"
+    }
+  },
+  "local_tests": {
+    "playwright_product_chord": {
+      "passed": 102,
+      "failed": 0
+    },
+    "playwright_ci_score_workspace": {
+      "passed": 11,
+      "failed": 0
+    },
+    "backend_full_at_a150e0e": {
+      "passed": 1499,
+      "failed": 1,
+      "failed_test": "tests/test_chord_reuse.py::test_two_apply_calls_only_commit_one_batch (sqlite database is locked under load; passes 5/5 isolated; tech-debt candidate)"
+    }
+  },
+  "workspace_preservation": {
+    "databases": 6,
+    "files": 163,
+    "total_backed_up_files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "keep_songs": true,
+    "post_verification_compare_with_workspace_after": "identical"
+  },
+  "backups": {
+    "pre_release": {
+      "manifest": "backups/manifests/20261213T031549Z-c13c72adaa0e4f6fa3627e3978c59c9a.json",
+      "generation": "1797131929004660",
+      "manifest_sha256": "114070e2b6fc3d597ce99fe9b541d2190bc8a080a1bb0296b7dad029fe5653e9",
+      "files": 169
+    },
+    "pre_stop": {
+      "manifest": "backups/manifests/20261213T032148Z-7ecbfb074e404d03aa8e16e4878bbea5.json",
+      "generation": "1797132168218816"
+    }
+  },
+  "live_cloud_verification": {
+    "anonymous_http": 401,
+    "live_bundle": "index-DCTJcjmR.js",
+    "bundle_has_chinese_voicing_panel": true,
+    "bundle_requests_spectrum_route": true,
+    "cloud_library": {
+      "http": 200,
+      "songs_count": 26
+    },
+    "read_only_songs_checked": 2,
+    "original_audio_range": "206 for both songs",
+    "spectrum_route": {
+      "first_download_bytes_vs_original": [
+        [
+          13751720,
+          59871310
+        ],
+        [
+          10552880,
+          45944398
+        ]
+      ],
+      "ratio": "~23%",
+      "range_206": true,
+      "bad_fingerprint": 409,
+      "cache_dir": "/tmp/guitarscribe-spectrum-audio (outside work, not backed up)"
+    },
+    "cloud_stop_and_settlement": {
+      "endpoint": "POST /cloud/stop",
+      "http_status": 202,
+      "vm_status": "TERMINATED",
+      "gateway_state": "stopped",
+      "can_wake": true,
+      "used_seconds_before_wake": 45918,
+      "used_seconds_after_settlement": 46567,
+      "remaining_seconds": 97433
+    }
+  },
+  "boundaries": [
+    "No real-phone acceptance of the new fingering-scope UI or Chinese panel yet (PO to try).",
+    "Engineering checks do not replace human music annotation, iPhone Safari verification, or actual billing review."
+  ]
+}

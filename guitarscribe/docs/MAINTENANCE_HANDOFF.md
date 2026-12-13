@@ -1,15 +1,16 @@
 # GuitarScribe 維護與交接入口
 
-這是下一個 session 的起點；最後整理日期：2026-12-13。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**Sprint 2 新版 `2026-12-12-v2`（App `4191a0c`）與新版 Cloud Run Gateway（`guitarscribe-00007-lkf`／支援停機前強制備份之 `POST /cloud/stop`）已部署上線，完整備份、快取延遲實測、隔離 fixture 全工作室同步驗證與一鍵備份停機結算皆已完成。** 跨 session 工作模式（Scrum + SOLID + TDD）與 Sprint 0–2 完整紀錄請見 [Scrum 工作紀錄與接手手冊](scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)、[Sprint 2 驗證JSON](evaluation/cloud-update-2026-12-12-sprint2.json)、[Sprint 1 驗證JSON](evaluation/cloud-update-2026-12-10-sprint1.json)，以及 [11-23發布紀錄](Cloud_Update_2026-11-23.md)。
+這是下一個 session 的起點；最後整理日期：2026-12-13。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。**Sprint 3 新版 `2026-12-13-v1`（App `fa9a48b`）已部署上線**：全曲低頻圖改下載 11,025 Hz 雙聲道衍生 WAV（`PBI-OPT-04`，正式站實測約原檔 23%）、換按法可選「只改這一次／目前段落／全曲同名同低音」並保護手動按法（`PBI-02`）、按法面板改為中文。Gateway 未變更（仍 `guitarscribe-00007-lkf`）。證據見 [Sprint 3 驗證JSON](evaluation/cloud-update-2026-12-13-sprint3.json)；跨 session 工作模式與 Sprint 0–2 紀錄請見 [Scrum 工作紀錄與接手手冊](scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md)、[Scrum 待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md)、[Sprint 2 驗證JSON](evaluation/cloud-update-2026-12-12-sprint2.json)、[Sprint 1 驗證JSON](evaluation/cloud-update-2026-12-10-sprint1.json)，以及 [11-23發布紀錄](Cloud_Update_2026-11-23.md)。
 
 ## 現用版本摘要
 
-- app：`4191a0c4b6022203aeb6176f17aa94cf800041fe`，`releases/2026-12-12-v2`（SHA256 `4203bb1f6ce0832a64d44614812d00f8187fd99e9c7f515526cf191deba003ec`）。文件提交可能較新，不能把文件HEAD誤當線上app commit。
-- 前版 app：`releases/2026-12-10-v1`／`cb5a5a8`，程式與manifest保留在VM `/srv/guitarscribe/releases/2026-12-12-v2/previous`。
+- app：`fa9a48b2b314a07d0539d728c982be14b782e07d`，`releases/2026-12-13-v1`（SHA256 `8ea0f3cdd74474d138ba734009083c174efb5a99a69df2dfbb461c7c662aa623`，遠端 CI run `49059051607` 全綠）。文件提交可能較新，不能把文件HEAD誤當線上app commit。
+- 前版 app：`releases/2026-12-12-v2`／`4191a0c`，程式與manifest保留在VM `/srv/guitarscribe/releases/2026-12-13-v1/previous`。
+- 低頻衍生 WAV 快取在 VM `/tmp/guitarscribe-spectrum-audio`（work 之外、不進備份、LRU 12 份；可由環境變數 `GUITARSCRIBE_SPECTRUM_CACHE_DIR` 改，工具拒絕位於 work 內的路徑）。
 - Cloud Run Gateway：`guitarscribe-00007-lkf`，image `asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:e06df1e9e427e2673847dcae4e6554fc4333c6d7ab47ad31720b3225b7874aab`（前版 digest `sha256:fed46c46...` 保留），記憶體 `1Gi`、64 KiB 串流區塊背壓保護；單一 VM 範圍之 `roles/guitarscribeWake` 已補上 `compute.instances.stop`，支援受 Origin + 簽章 CSRF 保護之 `POST /cloud/stop`（先由 VM `/backend/cloud/prepare-stop` 確認無分析並完成不可變備份，再優雅關機退還未用預留秒數）。
 - 26首歌、6份DB及163個原檔（共169備份檔）100%保持；新增之 `studio-sync.sqlite3` 採惰性建表（使用者首次執行跨層同步才建立），既有無同步歌曲零新增空檔。
-- 最近實證備份：2026-12-12 `23:05:48Z`（由線上 `POST /cloud/stop` 自動觸發完成、169檔），manifest `backups/manifests/20261212T230418Z-f404a069a75c40f9894c9a62b7e1b512.json`（generation `1797116748898521`、SHA256 `9267b7f724ac5ccb716fe4df94ac0f75404bb23123884ce05cfd2398e6e679ea`）。
-- 2026-12-12 `23:06:42Z` 查核：VM `TERMINATED`、休息可喚醒（`state=stopped`、`can_wake=true`），停機結算即時退還 `8,632` 秒未用預留，31天滾動帳本使用 `45,918` 秒／剩 `98,082` 秒；為當次歷史狀態，不是費用帳單。
+- 最近實證備份：2026-12-13 更新前 `20261213T031549Z`（169檔，generation `1797131929004660`，manifest SHA256 `114070e2b6fc3d597ce99fe9b541d2190bc8a080a1bb0296b7dad029fe5653e9`）；停機前 `POST /cloud/stop` 自動備份 `backups/manifests/20261213T032148Z-7ecbfb074e404d03aa8e16e4878bbea5.json`（generation `1797132168218816`）。
+- 2026-12-13 `03:24Z` 查核：VM `TERMINATED`、`state=stopped`、`can_wake=true`；本次維護使用約 649 秒，31天滾動帳本使用 `46,567` 秒／剩 `97,433` 秒；為當次歷史狀態，不是費用帳單。
 - Sprint 2 實跑測試與線上驗證：遠端 GitHub Actions CI `4898416`（`cloud-gateway` 123項0 skip、`backend` 1,492項、`frontend` 全套建置與 E2E）全綠；正式雲端唯讀實測 `/chord-practice` 快取後延遲由 `1229.7 ms` 降至 `75.6 ms`、`/backend/cloud/library` 由 `301.4 ms` 降至 `53.9 ms`；隔離所有權 fixture 實測 `POST /studio-sync`（前後段落交界連動＋主工作譜 revision 投影＋Undo）`143.7 ms` 通過並完整清除還原 6 份正式 DB 雜湊；`POST /cloud/stop` 自動完成備份與關機結算。長測基準仍見11-23 [持續操作紀錄](evaluation/practice-soak-2026-11-23.json)。
 
 ## 先掌握產品與工作狀態
