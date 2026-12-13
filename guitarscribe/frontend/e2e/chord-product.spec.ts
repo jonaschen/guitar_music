@@ -7,6 +7,7 @@ import {newLine} from '../src/worksheetDocument';
 import {removeChordSlice} from "../src/chordSlice";
 import {beatCoordinate, shiftByBeats, retimeChord} from "../src/chordTiming";
 import {test, expect} from '@playwright/test';
+import {applyFingeringPlan, parseStructureSections, planFingeringScope} from '../src/fingeringScope';
 const score = {
   schema_version:'1.0', song:{title:'Entry preview test',source_type:'local',duration_seconds:8},
   analysis:{key:'C',mode:'major',bpm:120,time_signature:'4/4',capo:0,confidence:1,warnings:[]},
@@ -1086,4 +1087,102 @@ test('analysis displays elapsed stage time rather than an invented completion pe
   await page.reload();await expect(panel).toContainText(/本階段已經過 1 分/);
   stage='queued';await expect(panel).toContainText('等待分析名額');
   await expect(panel).toContainText(/已等待 3 分/);
+});
+
+
+// PBI-02: choose how far a fingering change reaches.
+const scopeChord=(id:string,start:number,end:number,symbol:string,extra:any={})=>({id,start,end,symbol,shape_symbol:symbol,confidence:1,origin:'model',edited:false,voicing_id:null,available_voicings:[],...extra});
+const scopeChords=[
+  scopeChord('c1',0,2,'C'),scopeChord('c2',2,4,'C'),scopeChord('ce',4,5,'C/E'),
+  scopeChord('c3',5,6,'C'),scopeChord('manual',6,7,'C',{origin:'user',edited:true,voicing_id:'C-mine'}),scopeChord('g',7,8,'G'),
+];
+const scopeSections=[{id:'verse',start:0,end:4,name:'主歌'},{id:'chorus',start:4,end:8,name:'副歌'}];
+
+test('fingering scope plans same-name same-bass chords per scope and protects manual choices',()=>{
+  expect(planFingeringScope(scopeChords,'c1','C-alt','single',scopeSections)).toMatchObject({targetIds:['c1'],skippedManualIds:[]});
+  expect(planFingeringScope(scopeChords,'c1','C-alt','section',scopeSections)).toMatchObject({targetIds:['c1','c2'],skippedManualIds:[],section:{id:'verse'}});
+  expect(planFingeringScope(scopeChords,'c3','C-alt','section',scopeSections)).toMatchObject({targetIds:['c3'],skippedManualIds:['manual'],section:{id:'chorus'}});
+  expect(planFingeringScope(scopeChords,'c1','C-alt','song',scopeSections)).toMatchObject({targetIds:['c1','c2','c3'],skippedManualIds:['manual']});
+  // The selected chord itself is an explicit choice even when it was manually set before.
+  expect(planFingeringScope(scopeChords,'manual','C-alt','song',scopeSections).targetIds).toEqual(['c1','c2','c3','manual']);
+  // A chord already using the chosen shape is neither changed nor reported as skipped.
+  expect(planFingeringScope(scopeChords,'c1','C-mine','song',scopeSections)).toMatchObject({targetIds:['c1','c2','c3'],skippedManualIds:[]});
+  // Slash bass is part of the identity: C/E never receives a C shape and vice versa.
+  expect(planFingeringScope(scopeChords,'ce','CE-alt','song',scopeSections).targetIds).toEqual(['ce']);
+  expect(()=>planFingeringScope(scopeChords,'c1','C-alt','section',null)).toThrow('段落');
+  expect(()=>planFingeringScope(scopeChords,'missing','C-alt','song',null)).toThrow();
+});
+
+test('fingering plan application validates the shape and changes only planned chords',()=>{
+  const shape={id:'C-alt',symbol:'C',shape_symbol:'C',frets:[null,3,5,5,5,3],fingers:[null,1,2,3,4,1],base_fret:3,capo:0,difficulty:3,tags:[]};
+  const plan=planFingeringScope(scopeChords,'c1','C-alt','song',scopeSections);
+  const next=applyFingeringPlan(scopeChords,plan,shape,[shape],0);
+  expect(next.filter(c=>c.voicing_id==='C-alt').map(c=>c.id)).toEqual(['c1','c2','c3']);
+  expect(next.find(c=>c.id==='c2')).toMatchObject({origin:'user',edited:true,available_voicings:[shape],start:2,end:4,symbol:'C'});
+  expect(next.find(c=>c.id==='manual')).toEqual(scopeChords[4]);
+  expect(next.find(c=>c.id==='ce')).toEqual(scopeChords[2]);
+  expect(scopeChords[0].voicing_id).toBeNull();
+  expect(()=>applyFingeringPlan(scopeChords,plan,{...shape,symbol:'C/E'},[shape],0)).toThrow('按法');
+  expect(()=>applyFingeringPlan(scopeChords,plan,{...shape,capo:2},[shape],0)).toThrow('按法');
+  expect(()=>applyFingeringPlan(scopeChords.filter(c=>c.id!=='c2'),plan,shape,[shape],0)).toThrow('重新');
+});
+
+test('structure sections are accepted only for the same source and a complete timeline',()=>{
+  const source={duration:8,source_start:0};
+  const result=(sections:any[],extra:any={})=>({document:{source,sections},source_matches:true,...extra});
+  const song={duration_seconds:8,source_start_seconds:0};
+  const good=[{id:'verse',start:0,end:4,display_label:'主歌'},{id:'chorus',start:4,end:8,display_label:'副歌'}];
+  expect(parseStructureSections(result(good),song)).toEqual(scopeSections);
+  expect(parseStructureSections(result(good,{source_matches:false}),song)).toBeNull();
+  expect(parseStructureSections(result(good),{...song,duration_seconds:9})).toBeNull();
+  expect(parseStructureSections(result(good),{...song,source_start_seconds:3})).toBeNull();
+  expect(parseStructureSections(result([good[0]]),song)).toBeNull();
+  expect(parseStructureSections(result([good[0],{...good[1],start:4.5}]),song)).toBeNull();
+  expect(parseStructureSections({document:null,source_matches:true},song)).toBeNull();
+});
+
+test('fingering scope applies to the chosen song section or whole song, keeps manual shapes, saves and undoes once',async({page})=>{
+  const working={...score,chords:scopeChords};
+  await page.route('**/api/v1/jobs/product-job/song-structure',r=>r.fulfill({json:{job_id:'product-job',version:3,source_matches:true,
+    document:{schema_version:1,source:{job_id:'product-job',fingerprint:'f'.repeat(64),audio_sha256:'a'.repeat(64),duration:8,source_start:0},
+      sections:[{id:'verse',start:0,end:4,label:'verse',display_label:'主歌'},{id:'chorus',start:4,end:8,label:'chorus',display_label:'副歌'}]}}}));
+  await page.route('**/chord-voicings?*',r=>{const symbol=new URL(r.request().url()).searchParams.get('symbol')!;
+    return r.fulfill({json:[{id:symbol+'-alt',symbol,shape_symbol:symbol,frets:[null,3,5,5,5,3],fingers:[null,1,2,3,4,1],base_fret:3,capo:0,difficulty:3,tags:[]}]});});
+  await setup(page,working);
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'scoped'}});});
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 1 的 C',exact:true}).click();
+  await page.getByRole('button',{name:'調整時間與指型',exact:true}).click();
+  const scope=page.getByRole('radiogroup',{name:'按法套用範圍'});
+  await expect(scope.getByRole('radio',{name:/只改這一次/})).toBeChecked();
+  await expect(scope.getByRole('radio',{name:/目前段落「主歌」.*2 個/})).toBeVisible();
+  await expect(scope.getByRole('radio',{name:/全曲同名同低音 C.*3 個.*保留 1 個手動指定/})).toBeVisible();
+  await scope.getByRole('radio',{name:/全曲同名同低音/}).check();
+  await page.locator('.voicing-card').first().click();
+  await expect(page.getByRole('status',{name:'按法套用結果'})).toContainText('已套用到 3 個和弦，保留 1 個手動指定的按法');
+  await expect.poll(()=>saved?.score?.chords.filter((c:any)=>c.voicing_id==='C-alt').map((c:any)=>c.id)).toEqual(['c1','c2','c3']);
+  expect(saved.score.chords.find((c:any)=>c.id==='manual').voicing_id).toBe('C-mine');
+  expect(saved.score.chords.find((c:any)=>c.id==='ce').voicing_id).toBeNull();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect.poll(()=>saved?.score?.chords.filter((c:any)=>c.voicing_id==='C-alt').length).toBe(0);
+  await scope.getByRole('radio',{name:/目前段落「主歌」/}).check();
+  await page.locator('.voicing-card').first().click();
+  await expect(page.getByRole('status',{name:'按法套用結果'})).toContainText('已套用到 2 個和弦');
+  await expect.poll(()=>saved?.score?.chords.filter((c:any)=>c.voicing_id==='C-alt').map((c:any)=>c.id)).toEqual(['c1','c2']);
+});
+
+test('fingering scope without a usable song structure offers only single and whole-song choices',async({page})=>{
+  await page.route('**/api/v1/jobs/product-job/song-structure',r=>r.fulfill({status:404,json:{detail:'none'}}));
+  await page.route('**/chord-voicings?*',r=>r.fulfill({json:[{id:'C-alt',symbol:'C',shape_symbol:'C',frets:[null,3,5,5,5,3],fingers:[null,1,2,3,4,1],base_fret:3,capo:0,difficulty:3,tags:[]}]}));
+  await setup(page,{...score,chords:scopeChords});
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 1 的 C',exact:true}).click();
+  await page.getByRole('button',{name:'調整時間與指型',exact:true}).click();
+  const scope=page.getByRole('radiogroup',{name:'按法套用範圍'});
+  await expect(scope.getByRole('radio')).toHaveCount(2);
+  await expect(page.locator('.fingering-scope')).toContainText('尚未整理歌曲結構');
+  await page.locator('.voicing-card').first().click();
+  await expect(page.getByRole('status',{name:'按法套用結果'})).toContainText('已套用到 1 個和弦');
 });

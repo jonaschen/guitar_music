@@ -29,6 +29,8 @@ import { mergeChordSpans, type ChordSpan } from "./chordSpans";
 import { measureLayout } from "./measureLayout";
 import { MelodyEditor } from "./MelodyEditor";
 import { melodyVersion, sourceJobId, scoreFromJob, readSavedVersion, type SavedVersion } from "./scoreVersion";
+import { applyFingeringPlan, planFingeringScope, type FingeringScope } from "./fingeringScope";
+import { FingeringScopeControl, useStructureSections } from "./FingeringScopeControl";
 import { ContourCandidate } from "./ContourCandidate";
 import { AccompanimentCandidate } from "./AccompanimentCandidate";
 import { SongRangeEditor } from "./SongRangeEditor";
@@ -372,6 +374,8 @@ export function App() {
   const [chordStartDraft, setChordStartDraft] = useState("");
   const [chordEndDraft, setChordEndDraft] = useState("");
   const [candidateVoicings, setCandidateVoicings] = useState<ScoreChord["available_voicings"]>([]);
+  const [fingeringScope, setFingeringScope] = useState<FingeringScope>("single");
+  const [fingeringNotice, setFingeringNotice] = useState("");
   const [versionHistory, setVersionHistory] = useState<Array<{id:string;created_at:string}>>([]);
   const [revisionId, setRevisionId] = useState("");
   const [accompanimentView, setAccompanimentView] = useState(() => {
@@ -680,6 +684,9 @@ export function App() {
       window.clearInterval(intervalId);
     };
   }, [analysisJob?.id, analysisJob?.status]);
+
+  const structureSections = useStructureSections(API_BASE, analysisJob?.id ?? (score ? sourceJobId(score) : undefined), score?.song);
+  useEffect(() => { setFingeringScope("single"); setFingeringNotice(""); }, [selectedChordId]);
 
   useEffect(() => {
     const chord = score?.chords.find((item) => item.id === selectedChordId);
@@ -1917,8 +1924,18 @@ export function App() {
   }
 
   function applyVoicing(voicing: NonNullable<ScoreChord["available_voicings"]>[number]) {
-    if (!selectedChordId) return;
-    updateChords((chords) => chords.map((chord) => chord.id === selectedChordId ? { ...chord, voicing_id: voicing.id, available_voicings: candidateVoicings, origin: "user", edited: true } : chord));
+    if (!selectedChordId || !score) return;
+    try {
+      // One recorded change, so a scoped batch is undone in a single step.
+      const plan = planFingeringScope(score.chords, selectedChordId, voicing.id, fingeringScope, structureSections);
+      const next = applyFingeringPlan(score.chords, plan, voicing, candidateVoicings ?? [], capo);
+      updateChords(() => next);
+      const kept = plan.skippedManualIds.length ? `，保留 ${plan.skippedManualIds.length} 個手動指定的按法` : "";
+      setFingeringNotice(`已套用到 ${plan.targetIds.length} 個和弦${kept}；可按「復原」一次還原。`);
+    } catch (error) {
+      setFingeringNotice("");
+      setError(error instanceof Error ? error.message : "按法套用失敗，原譜已保留。");
+    }
   }
 
   function applyChordTiming(start: number, end: number) {
@@ -2845,6 +2862,7 @@ export function App() {
                 </div>
                 <div className="voicing-panel">
                   <h3>Voicing options</h3>
+                  {score ? <FingeringScopeControl chords={score.chords} selectedId={selectedChord.id} sections={structureSections} value={fingeringScope} onChange={setFingeringScope} notice={fingeringNotice}/> : null}
                   {candidateVoicings && candidateVoicings.length > 0 ? (
                     candidateVoicings.map((voicing) => (
                       <button key={voicing.id} type="button" className="voicing-card" onClick={() => applyVoicing(voicing)}>
