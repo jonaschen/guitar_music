@@ -19,7 +19,13 @@
   - **實測**：5.5 分鐘 58.21 MB 立體聲 WAV → **14.55 MB（-75%）**；本機首次衍生 4.2 s、RSS 增約 60 MB，快取命中 < 1 ms。VM（e2-standard-2）實際耗時待部署後量測。
   - **TDD 證據**：後端 `test_spectrum_audio.py` 9 項（含反相低音、快取重用、來源變動、失敗無殘檔、LRU、work 外目錄、API 200/206/409/404）先紅後綠；前端載入器單元 6 項、根音 E2E 52 項（含新 2 項：只下載衍生串流／衍生失敗回退原曲）通過；`npm run build` 通過；完整後端 `1,499 passed, 1 failed`，失敗項見下方發現事項（與本次無關）。
   - **發現事項（新技術債候選，未處理）**：`tests/test_chord_reuse.py::test_two_apply_calls_only_commit_one_batch` 在完整套件高負載下一次失敗：`chord_practice.py` `BEGIN IMMEDIATE` 拋 `sqlite3.OperationalError: database is locked`（超過 SQLite 預設 5 s 等鎖）；單獨重跑 5/5 通過。代表極端併發套用時可能回 500 而非 409，建議另立 PBI 評估 busy timeout／衝突轉譯，不在本 PBI 範圍內修改。
-- **`PBI-02` — `next`**。
+- **`PBI-02` — `done (local)`，commit `c44a0f8`，尚未部署**：
+  - **PO 決策（2026-12-13）**：「目前所選段落」採歌曲結構段落（前奏／主歌／副歌），唯讀讀取 `song-structure`；來源不符或時間軸不完整時隱藏段落選項並說明。
+  - 新增純函式模組 `frontend/src/fingeringScope.ts`（`planFingeringScope`／`applyFingeringPlan`／`parseStructureSections`）與 `FingeringScopeControl.tsx`，嵌入主工作譜「調整時間與指型」按法面板；`App.tsx` 只改 `applyVoicing` 接線（+20 行）。
+  - **驗收條件**：AC-1 範圍三選一（只改這一次／目前段落內同名和弦／全曲同名同低音），選項先顯示影響數；AC-2 以含 slash 低音之按法名稱比對（`C/E` ≠ `C`）；AC-3 先前手動指定（`origin=user` 且已有按法）之其他和弦批次時保留並顯示保留數，點選的那顆永遠套用；AC-4 整批為單一變更，一次「復原」還原，沿用既有自動保存／revision。段落歸屬以和弦起點落在段落半開區間判定。
+  - **安全**：套用前核對按法之和弦名稱、Capo、非 incomplete，且計畫中每顆和弦仍存在且名稱未變，否則原譜保留並提示；不寫入歌曲結構或其他練習資料庫。
+  - **TDD 證據**：先紅（模組不存在）後綠：純函式 3 項、主工作譜 E2E 2 項（全曲／段落套用、保留手動、自動保存、一次復原；無結構時只提供兩個範圍）；`chord-product` 全套 100 項通過、`npm run build` 通過。
+  - **待 PO 主觀驗收**：按法面板仍沿用舊英文標題「Voicing options」，新控制項為中文；是否整體中文化可於 Review 時決定。
 
 
 ### Sprint 2 — `Done (Deployed Live)`
