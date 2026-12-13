@@ -385,11 +385,11 @@ test("renders an analyzed score workspace", async ({ page }) => {
   await timingInputs.nth(1).fill("1.90");
   await page.getByRole("button", { name: "Save timing" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
-  await expect(page.getByText("Position 8 · Difficulty 3.5/5")).toBeVisible();
-  await page.getByText("Position 8 · Difficulty 3.5/5").click();
-  await expect(page.getByText("Selected", { exact: true })).toBeVisible();
+  await expect(page.getByText("起始第 8 格 · 難度 3.5/5")).toBeVisible();
+  await page.getByText("起始第 8 格 · 難度 3.5/5").click();
+  await expect(page.getByText("使用中", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("Selected", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("使用中", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(timingInputs.nth(0)).toHaveValue("0.01");
   const playhead = page.getByLabel("Playback position");

@@ -2861,20 +2861,20 @@ export function App() {
                   <p>Shape symbol: {selectedChord.shape_symbol ?? selectedChord.symbol}</p>
                 </div>
                 <div className="voicing-panel">
-                  <h3>Voicing options</h3>
+                  <h3>按法選項</h3>
                   {score ? <FingeringScopeControl chords={score.chords} selectedId={selectedChord.id} sections={structureSections} value={fingeringScope} onChange={setFingeringScope} notice={fingeringNotice}/> : null}
                   {candidateVoicings && candidateVoicings.length > 0 ? (
                     candidateVoicings.map((voicing) => (
                       <button key={voicing.id} type="button" className="voicing-card" onClick={() => applyVoicing(voicing)}>
                         <ChordDiagram frets={voicing.frets} baseFret={voicing.base_fret} label={voicing.shape_symbol} />
                         <strong>{voicing.shape_symbol}</strong>
-                        <span>Frets: {voicing.frets.map((fret) => (fret === null ? "x" : fret)).join(" ")}</span>
-                        <span>Position {voicing.base_fret} · Difficulty {voicing.difficulty}/5</span>
-                        {selectedChord.voicing_id === voicing.id ? <span className="edit-badge">Selected</span> : null}
+                        <span>品格：{voicing.frets.map((fret) => (fret === null ? "x" : fret)).join(" ")}</span>
+                        <span>起始第 {voicing.base_fret} 格 · 難度 {voicing.difficulty}/5</span>
+                        {selectedChord.voicing_id === voicing.id ? <span className="edit-badge">使用中</span> : null}
                       </button>
                     ))
                   ) : (
-                    <p className="voicing-empty">No alternate voicings loaded yet for this chord.</p>
+                    <p className="voicing-empty">這個和弦還沒有載入其他按法。</p>
                   )}
                 </div>
               </div>

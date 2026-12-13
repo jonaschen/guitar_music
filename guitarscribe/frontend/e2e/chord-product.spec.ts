@@ -1186,3 +1186,32 @@ test('fingering scope without a usable song structure offers only single and who
   await page.locator('.voicing-card').first().click();
   await expect(page.getByRole('status',{name:'按法套用結果'})).toContainText('已套用到 1 個和弦');
 });
+
+test('voicing panel is shown in Traditional Chinese with no English leftovers',async({page})=>{
+  await page.route('**/api/v1/jobs/product-job/song-structure',r=>r.fulfill({status:404,json:{detail:'none'}}));
+  await page.route('**/chord-voicings?*',r=>r.fulfill({json:[{id:'C-alt',symbol:'C',shape_symbol:'C',frets:[null,3,5,5,5,3],fingers:[null,1,2,3,4,1],base_fret:3,capo:0,difficulty:3.5,tags:[]}]}));
+  await setup(page,{...score,chords:scopeChords});
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 1 的 C',exact:true}).click();
+  await page.getByRole('button',{name:'調整時間與指型',exact:true}).click();
+  const panel=page.locator('.voicing-panel');
+  await expect(panel.getByRole('heading',{name:'按法選項',exact:true})).toBeVisible();
+  const card=panel.locator('.voicing-card').first();
+  await expect(card).toContainText('品格：x 3 5 5 5 3');
+  await expect(card).toContainText('起始第 3 格 · 難度 3.5/5');
+  await card.click();
+  await expect(card.getByText('使用中',{exact:true})).toBeVisible();
+  await expect(panel).not.toContainText(/Voicing options|Frets:|Position |Difficulty |Selected|No alternate/);
+});
+
+test('voicing panel explains in Chinese when no alternate shapes are loaded',async({page})=>{
+  await page.route('**/api/v1/jobs/product-job/song-structure',r=>r.fulfill({status:404,json:{detail:'none'}}));
+  await page.route('**/chord-voicings?*',r=>r.fulfill({json:[]}));
+  await setup(page,{...score,chords:scopeChords});
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 1 的 C',exact:true}).click();
+  await page.getByRole('button',{name:'調整時間與指型',exact:true}).click();
+  await expect(page.locator('.voicing-empty')).toHaveText('這個和弦還沒有載入其他按法。');
+});
