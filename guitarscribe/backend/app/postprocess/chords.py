@@ -83,10 +83,22 @@ class ChordPostProcessor:
             
         for chord in chords:
             if level == ChordComplexity.SIMPLE:
-                # Match root + optional 'm' for minor, but NOT 'maj'
-                match = re.match(r'^([A-G][b#]?)(m(?!aj))?', chord.symbol)
+                # Basic triad: drop sevenths, extensions and slash bass, but keep
+                # the triad quality so dim/aug/sus never become a different chord.
+                match = re.match(r'^([A-G][b#]?)(.*?)(?:/[A-G][b#]?)?$', chord.symbol)
                 if match:
-                    chord.symbol = match.group(1) + (match.group(2) or '')
+                    root, quality = match.groups()
+                    if re.match(r'(m7b5|ø|dim|°)', quality):
+                        triad = 'dim'
+                    elif re.match(r'(aug|\+)', quality):
+                        triad = 'aug'
+                    elif sus := re.match(r'sus[24]', quality):
+                        triad = sus.group(0)
+                    elif re.match(r'm(?!aj)', quality):
+                        triad = 'm'
+                    else:
+                        triad = ''
+                    chord.symbol = root + triad
             elif level == ChordComplexity.STANDARD:
                 match = re.match(r'^([A-G][b#]?(?:maj7|m7b5|m7|m6|dim7|dim|aug|7|6|m)?(?:/[A-G][b#]?)?)', chord.symbol)
                 if match:

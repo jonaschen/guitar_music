@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from .core.config import Settings
 from .core.pipeline import AnalysisPipeline, create_pipeline
 from .models.audio import SourceRequest, SourceType
-from .models.analysis import AccidentalPreference, MelodyAnalysis, MelodyMode, RhythmSuggestion
+from .models.analysis import AccidentalPreference, MelodyAnalysis, MelodyMode, RhythmSuggestion, ChordComplexity
 from .models.jobs import AnalysisJob, JobStatus
 from .models.analysis import ChordVoicing
 from .services.voicings import ChordVoicingProvider
@@ -1072,6 +1072,17 @@ async def capo_recommendations(request: CapoRecommendationRequest) -> list[CapoR
         return await run_blocking_analysis(CapoAdvisor().recommend, request.score, request.max_capo, request.preferred_fret)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+class ChordSimplificationRequest(BaseModel):
+    score: SongScore
+    level: Literal["simple", "standard"]
+
+
+@app.post("/scores/chord-simplification", tags=["Scores"], summary="Preview a whole-song simplified chord candidate")
+async def chord_simplification(request: ChordSimplificationRequest):
+    from .services.chord_simplification import plan_chord_simplification
+    return plan_chord_simplification(request.score, ChordComplexity(request.level))
+
 
 @app.post("/scores/optimize-voicings", response_model=SongScore)
 async def optimize_voicings(score: SongScore) -> SongScore:

@@ -1215,3 +1215,66 @@ test('voicing panel explains in Chinese when no alternate shapes are loaded',asy
   await page.getByRole('button',{name:'調整時間與指型',exact:true}).click();
   await expect(page.locator('.voicing-empty')).toHaveText('這個和弦還沒有載入其他按法。');
 });
+
+// PBI-01 slice: whole-song simplified chord candidate, previewed before adopting.
+const richChords=[
+  scopeChord('a',0,2,'Cmaj7'),scopeChord('b',2,4,'Am7'),scopeChord('c',4,6,'G7/B'),
+  scopeChord('d',6,8,'Fadd9',{origin:'user',edited:true,voicing_id:'hand-picked'}),
+];
+function simplifiedPlan(original:any){
+  const after:Record<string,string>={a:'C',b:'Am',c:'G'};
+  return {level:'simple',kept_manual_ids:['d'],
+    changed:Object.entries(after).map(([id,symbol])=>{const c=original.chords.find((x:any)=>x.id===id);return {id,start:c.start,end:c.end,before:c.symbol,after:symbol};}),
+    score:{...original,chords:original.chords.map((c:any)=>after[c.id]?{...c,symbol:after[c.id],shape_symbol:after[c.id],source_symbol:after[c.id],voicing_id:null,available_voicings:[]}:c)}};
+}
+async function openSimplification(page:any){
+  await page.getByText('練習與編輯',{exact:true}).click();
+  return page.getByRole('group',{name:'和弦簡化候選'});
+}
+
+test('simplified chord candidate is previewed first, then adopted in one undoable change that keeps manual chords',async({page})=>{
+  await setup(page,{...score,chords:richChords});
+  let saved:any,request:any;
+  await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'simplified'}});});
+  await page.route('**/scores/chord-simplification',r=>{request=r.request().postDataJSON();return r.fulfill({json:simplifiedPlan(request.score)});});
+  const group=await openSimplification(page);
+  await group.getByRole('button',{name:'預覽：簡化為基本三和弦',exact:true}).click();
+  await expect(group.getByRole('status')).toContainText('3 個和弦會改成較簡單的寫法，保留 1 個手動指定');
+  expect(request.level).toBe('simple');
+  expect(request.score.chords.map((c:any)=>c.symbol)).toEqual(['Cmaj7','Am7','G7/B','Fadd9']);
+  await expect(group.getByRole('list',{name:'簡化前後對照'}).getByRole('listitem')).toHaveText(['Cmaj7 → C（1 次）','Am7 → Am（1 次）','G7/B → G（1 次）']);
+  expect(saved).toBeUndefined();
+  await group.getByRole('button',{name:'採用簡化',exact:true}).click();
+  await expect(group.getByRole('status')).toContainText('已簡化 3 個和弦，保留 1 個手動指定；可按「復原」一次還原。');
+  await expect.poll(()=>saved?.score?.chords.map((c:any)=>c.symbol)).toEqual(['C','Am','G','Fadd9']);
+  expect(saved.score.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual(richChords.map(c=>[c.id,c.start,c.end]));
+  expect(saved.score.chords[3].voicing_id).toBe('hand-picked');
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect.poll(()=>saved?.score?.chords.map((c:any)=>c.symbol)).toEqual(['Cmaj7','Am7','G7/B','Fadd9']);
+});
+
+test('simplified chord candidate reports nothing to change, server errors and stale previews without touching the score',async({page})=>{
+  await setup(page,{...score,chords:richChords});
+  let saved:any,mode='none';
+  await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'x'}});});
+  await page.route('**/scores/chord-simplification',r=>{
+    const body=r.request().postDataJSON();
+    if(mode==='error')return r.fulfill({status:500,json:{detail:'boom'}});
+    if(mode==='none')return r.fulfill({json:{level:body.level,kept_manual_ids:[],changed:[],score:body.score}});
+    return r.fulfill({json:simplifiedPlan(body.score)});
+  });
+  const group=await openSimplification(page);
+  await group.getByRole('button',{name:'預覽：簡化為基本三和弦',exact:true}).click();
+  await expect(group.getByRole('status')).toContainText('目前沒有需要簡化的和弦');
+  await expect(group.getByRole('button',{name:'採用簡化'})).toHaveCount(0);
+  mode='error';
+  await group.getByRole('button',{name:'預覽：簡化為基本三和弦',exact:true}).click();
+  await expect(group.getByRole('alert')).toContainText('無法產生簡化候選，原譜沒有改變');
+  mode='ok';
+  await group.getByRole('button',{name:'預覽：簡化為基本三和弦',exact:true}).click();
+  await expect(group.getByRole('button',{name:'採用簡化',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'每小節一下'}).click();
+  await expect(group.getByRole('button',{name:'採用簡化'})).toHaveCount(0);
+  await expect.poll(()=>saved?.score?.rhythm?.pattern_id).toBe('observed-downbeats-v1');
+  expect(saved.score.chords.map((c:any)=>c.symbol)).toEqual(['Cmaj7','Am7','G7/B','Fadd9']);
+});
