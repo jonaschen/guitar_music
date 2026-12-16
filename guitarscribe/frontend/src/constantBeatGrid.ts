@@ -1,0 +1,67 @@
+import type {SongScore} from './types';
+
+/** One whole-song tempo: beat length, beats per bar and the phase of a downbeat (seconds). */
+export type ConstantGrid={bpm:number;beatsPerBar:number;anchor:number};
+export const MANUAL_GRID_VERSION='manual-constant-grid-v1';
+const EPS=1e-6;
+
+export const beatSeconds=(grid:ConstantGrid)=>60/grid.bpm;
+const mod=(n:number,m:number)=>((n%m)+m)%m;
+
+/** Earliest downbeat at or after 0: bar 1 starts here, earlier beats are a pickup (measure 0). */
+export function firstDownbeat(grid:ConstantGrid){
+  const bar=beatSeconds(grid)*grid.beatsPerBar;
+  return grid.anchor-bar*Math.floor((grid.anchor+EPS)/bar);
+}
+
+export function buildGridBeats(grid:ConstantGrid,duration:number):SongScore['beats']{
+  const beat=beatSeconds(grid),first=firstDownbeat(grid),beats:SongScore['beats']=[];
+  for(let k=Math.ceil(-first/beat-EPS);first+k*beat<duration-EPS;k++){
+    const time=Math.max(0,+(first+k*beat).toFixed(6));
+    beats.push({time,beat:mod(k,grid.beatsPerBar)+1,measure:Math.floor(k/grid.beatsPerBar)+1,confidence:1});
+  }
+  return beats;
+}
+
+/** Read the grid a metered score already uses; null when the song has no usable beat grid. */
+export function gridFromScore(score:SongScore):ConstantGrid|null{
+  const beats=score.beats;
+  if(score.analysis.timing_status==='unmetered'||beats.length<2)return null;
+  const intervals=beats.slice(1).map((b,i)=>b.time-beats[i].time).filter(x=>x>0).sort((a,b)=>a-b);
+  if(!intervals.length)return null;
+  const beatsPerBar=Number(score.analysis.time_signature.split('/')[0])||Math.max(...beats.map(b=>b.beat));
+  const down=beats.find(b=>b.beat===1)??beats[0];
+  return {bpm:+(60/intervals[Math.floor(intervals.length/2)]).toFixed(1),beatsPerBar,anchor:+down.time.toFixed(3)};
+}
+
+export function validateGrid(grid:ConstantGrid,duration:number){
+  if(!Number.isFinite(grid.bpm)||grid.bpm<20||grid.bpm>300)return '速度要在每分鐘 20–300 拍之間。';
+  if(!Number.isInteger(grid.beatsPerBar)||grid.beatsPerBar<1||grid.beatsPerBar>12)return '每小節拍數要是 1–12 的整數。';
+  if(!Number.isFinite(grid.anchor)||grid.anchor<0||grid.anchor>=duration)return `第一拍要在歌曲範圍內（0–${+duration.toFixed(1)} 秒）。`;
+  return '';
+}
+
+export const gridSummary=(grid:ConstantGrid)=>
+  `♩=${+grid.bpm.toFixed(1)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${grid.beatsPerBar}/4・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
+
+/** Rebuild only the beat grid; chords, melody and lyrics keep their seconds. */
+export function applyConstantGrid(score:SongScore,grid:ConstantGrid):SongScore{
+  return {...score,
+    analysis:{...score.analysis,timing_status:'metered',bpm:grid.bpm,time_signature:`${grid.beatsPerBar}/4`},
+    beats:buildGridBeats(grid,score.song.duration_seconds),
+    provenance:{...score.provenance,tempo_map_version:MANUAL_GRID_VERSION,
+      parameters:{...score.provenance.parameters,manual_grid_bpm:grid.bpm,manual_grid_beats_per_bar:grid.beatsPerBar,manual_grid_anchor:grid.anchor}}};
+}
+
+/** BPM from tap times (seconds); the median interval ignores one stray tap. */
+export function tapTempo(times:number[]){
+  if(times.length<4)return null;
+  const intervals=times.slice(1).map((t,i)=>t-times[i]).filter(x=>x>0).sort((a,b)=>a-b);
+  const median=intervals[Math.floor(intervals.length/2)];
+  return median?+(60/median).toFixed(1):null;
+}
+
+export type GridClick={time:number;downbeat:boolean};
+/** Clicks to schedule for [start, end); a bar start is accented. */
+export const gridClicks=(beats:SongScore['beats'],start:number,end:number):GridClick[]=>
+  beats.filter(b=>b.time>=start-EPS&&b.time<end-EPS).map(b=>({time:b.time,downbeat:b.beat===1}));

@@ -1127,3 +1127,14 @@ body:has(.chord-product) { background: #12161c; }
 .capo-advice-fields label { display: grid; gap: .3rem; max-width: 100%; }
 .capo-advice-fields input { width: 7rem; max-width: 100%; }
 .capo-advice-options section { flex: 1 1 13rem; min-width: 0; padding: .7rem; border: 1px solid var(--border, #cbd5e1); border-radius: .4rem; }
+
+/* PBI-07a: beat grid line stays visible right above the sheet. */
+.beat-grid-control { margin: .75rem 0; padding: .6rem .8rem; border: 1px solid var(--accent-2); border-radius: .6rem; background: var(--bg-panel-strong); }
+.beat-grid-summary { margin: 0; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; font-variant-numeric: tabular-nums; }
+.beat-grid-summary strong { color: var(--accent-2); }
+.beat-grid-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem .9rem; margin-top: .7rem; align-items: end; }
+.beat-grid-editor label { display: grid; gap: .25rem; }
+.beat-grid-editor input, .beat-grid-editor select { min-height: 2.5rem; font-size: 1rem; }
+.beat-grid-editor button { min-height: 2.5rem; }
+.beat-grid-editor [role="status"], .beat-grid-editor [role="alert"] { grid-column: 1 / -1; margin: 0; }
+.beat-grid-actions { grid-column: 1 / -1; display: flex; gap: .6rem; flex-wrap: wrap; }

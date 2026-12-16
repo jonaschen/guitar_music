@@ -7,13 +7,14 @@ import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
 
 type Props=ComponentProps<typeof AccompanimentReview> & {
-  playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode;
+  playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
+  /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
   speed?:number; onSpeed?:(rate:number)=>void;
 };
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,speed=1,onSpeed,readPlaybackTime}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -22,12 +23,17 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const [follow,setFollow]=useState(true);
   const transportRef=useRef<HTMLDivElement>(null),sheetRef=useRef<HTMLDivElement>(null);
   const current=score.chords.find(c=>playhead>=c.start&&playhead<c.end),next=score.chords.find(c=>c.start>playhead);
+  // Follow once per chord (or bar piece) change; in between, the player may scroll freely.
+  const followed=useRef('');
   useEffect(()=>{
-    if(!playing||editing||!follow||notes?.marking||!current)return;
+    if(!playing)followed.current='';
+    if(!playing||editing||!follow||holdScroll||notes?.marking||!current)return;
     const element=Array.from(sheetRef.current?.querySelectorAll<HTMLButtonElement>('button[data-chord-id]')??[]).find(el=>el.dataset.chordId===current.id&&playhead>=Number(el.dataset.start)&&playhead<Number(el.dataset.end));
-    if(!element)return;const rect=element.getBoundingClientRect(),top=transportRef.current?.getBoundingClientRect().bottom??0;
+    if(!element)return;
+    const key=`${current.id}|${element.dataset.start}`;
+    if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=transportRef.current?.getBoundingClientRect().bottom??0;
     if(rect.top<top+16||rect.bottom>innerHeight-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
-  },[playing,editing,follow,current?.id,playhead,notes?.marking]);
+  },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking]);
 
 
   const [startIndex,setStartIndex]=useState(0),[count,setCount]=useState(4);
@@ -69,6 +75,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     {!score.provenance.parameters?.chord_grid_candidate ? <p className="sheet-hint">辨識草稿：和弦邊界尚未整理成拍格；精確時值可點選編輯查看。</p> : <p className="sheet-hint">拍格譜 · 開頭與結尾可能因音訊裁切而不足一小節。</p>}
     <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱或刪除片段。':'點和弦即可從該處播放。'}</p>
     {editing?editPanel:null}
+    {gridControl}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
       {bars.map(bar=>{
         const layout=measureLayout(score.beats,bar.start,bar.end,score.analysis.bpm);
