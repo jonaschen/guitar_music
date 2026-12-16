@@ -1,0 +1,115 @@
+{
+  "sprint": "Sprint 4 (PBI-01a)",
+  "completed_at": "2026-12-16T11:13:00+00:00",
+  "app_release": "releases/2026-12-16-v1",
+  "app_commit": "79b77621c3db49ed0f064461a772593a6e634c65",
+  "app_code_commit": "5b732d4 (79b7762 adds docs only)",
+  "app_sha256": "79fc8956d51a5cf132dd41db741851142bad91721bd973245a16b5025027d435",
+  "app_bytes": 2046011,
+  "previous_app_release": "releases/2026-12-13-v1",
+  "previous_app_commit": "fa9a48b2b314a07d0539d728c982be14b782e07d",
+  "previous_code_on_vm": "/srv/guitarscribe/releases/2026-12-16-v1/previous",
+  "delivered": [
+    "PBI-01a whole-song basic-triad chord simplification candidate: preview, adopt, single undo (5b732d4)",
+    "SIMPLE rule keeps dim/aug/sus triad quality (5b732d4)"
+  ],
+  "gateway_changed": false,
+  "remote_ci": {
+    "github_actions_run_id": 49673732712,
+    "commit": "79b77621c3db49ed0f064461a772593a6e634c65",
+    "status": "success",
+    "jobs_passed": [
+      "Private cloud gateway and backup tests",
+      "Backend tests",
+      "Frontend build and E2E"
+    ]
+  },
+  "local_tests": {
+    "backend_full": {
+      "passed": 1522,
+      "failed": 0
+    },
+    "playwright_product": {
+      "passed": 104,
+      "failed": 0
+    },
+    "playwright_ci": {
+      "passed": 379,
+      "skipped": 4,
+      "failed": 0
+    }
+  },
+  "pre_deploy_checks": {
+    "vm_woken_by_this_maintenance": true,
+    "current_commit_before": "fa9a48b",
+    "jobs": {
+      "completed": 26,
+      "failed": 14,
+      "cancelled": 1,
+      "queued_or_running": 0
+    },
+    "structure_analysis_lock": "free",
+    "keep_songs": true
+  },
+  "workspace_preservation": {
+    "databases": 6,
+    "files": 163,
+    "total_backed_up_files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "keep_songs": true,
+    "post_verification_compare_with_workspace_after": "identical"
+  },
+  "backups": {
+    "pre_release": {
+      "manifest": "backups/manifests/20261216T110737Z-64def7de15f847d494b874c4fd0f7c64.json",
+      "generation": "1797419381018730",
+      "manifest_sha256": "1b8c90725548a05beb7d887061a2592ad7e365cbd23c604d74b66bd01d34fd1a",
+      "files": 169
+    },
+    "pre_stop": {
+      "manifest": "backups/manifests/20261216T111127Z-093e07de5c794a1184adf05afaf8b62c.json",
+      "generation": "1797419546885853"
+    }
+  },
+  "live_cloud_verification": {
+    "anonymous_http": 401,
+    "live_bundle": "index-e0xrZ546.js",
+    "bundle_has_chord_simplification_control": true,
+    "bundle_still_has_chinese_voicing_panel": true,
+    "cloud_library": {
+      "http": 200,
+      "songs_count": 26
+    },
+    "original_audio_range": 206,
+    "chord_simplification_preview_on_one_real_song": {
+      "http": 200,
+      "changed": 73,
+      "kept_manual": 0,
+      "sample": [
+        "G7→G",
+        "F#m7→F#m",
+        "Dmaj7→D",
+        "G6→G",
+        "D7→D"
+      ],
+      "persisted": false
+    },
+    "level_full_rejected": 422,
+    "cloud_stop_and_settlement": {
+      "endpoint": "POST /cloud/stop",
+      "http_status": 202,
+      "vm_status": "TERMINATED",
+      "gateway_state": "stopped",
+      "can_wake": true,
+      "used_seconds_before_wake": 46567,
+      "used_seconds_after_settlement": 47249,
+      "remaining_seconds": 96751
+    }
+  },
+  "boundaries": [
+    "Preview call is stateless; no formal song was adopted or saved during verification.",
+    "PO has not yet tried whether simplified chords suit practice (subjective listening).",
+    "Engineering checks do not replace human music annotation, iPhone Safari verification, or actual billing review."
+  ]
+}

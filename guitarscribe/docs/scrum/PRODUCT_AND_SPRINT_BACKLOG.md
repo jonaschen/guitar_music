@@ -1,9 +1,9 @@
 # GuitarScribe Scrum Product & Sprint Backlog
 
-- **最後更新**：2026-12-16（Sprint 4 進行中：PBI-01 第一切片本機完成）
+- **最後更新**：2026-12-16（Sprint 4 進行中：PBI-01a 已部署 `2026-12-16-v1`）
 - **Product Owner (PO)**：使用者（Jonas）
 - **Scrum 開發團隊（含架構師）**：AI Agent（使用 `$guitarscribe-scrum-team` 技能，遵循 Scrum + SOLID + Red-Green-Refactor TDD）
-- **線上基準版本**：`releases/2026-12-13-v1`（App commit `fa9a48b2b314a07d0539d728c982be14b782e07d`，Cloud Run Gateway `guitarscribe-00007-lkf` / `1Gi` RAM；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md) 與 [Sprint 3 驗證證據](../evaluation/cloud-update-2026-12-13-sprint3.json)）
+- **線上基準版本**：`releases/2026-12-16-v1`（App commit `79b77621c3db49ed0f064461a772593a6e634c65`，Cloud Run Gateway `guitarscribe-00007-lkf` / `1Gi` RAM；交接基準見 [MAINTENANCE_HANDOFF.md](../MAINTENANCE_HANDOFF.md) 與 [Sprint 4 PBI-01a 驗證證據](../evaluation/cloud-update-2026-12-16-sprint4-pbi01a.json)）
 
 ---
 
@@ -11,13 +11,14 @@
 
 ### Sprint 4 — `In Progress`（2026-12-16 起，PO 選 `PBI-01`）
 - **細化證據（決定切片前實測）**：本機 25 首成功分析的 job 依產物時間推算，整首分析中位數約 55 秒（前處理＋拍點 ≈44 秒、和弦 ≈10 秒，最慢約 2 分鐘）；已完成的歌沒有任何重算入口。全部 25 首皆為 Chordino `1.2-audio-bounds`、複雜度 `full`；Chordino 只看音訊、不看拍點，同引擎同參數「重算和弦」結果必然相同。故 PO 先選「只重算和弦」，得知此事實後改選 **「簡化和弦候選」**。
-- **切片 `PBI-01a` 簡化和弦候選 — `done (local)`，未部署**：
+- **切片 `PBI-01a` 簡化和弦候選 — `done`，2026-12-16 已部署 `releases/2026-12-16-v1`（PO 核准）**：
+  - **部署**：App `79b7762`（程式同 `5b732d4`），遠端 CI `49673732712` 全綠；更新前備份 `20261216T110737Z`、停機前備份 `20261216T111127Z`；26 首歌／6 DB／163 原檔不變；正式站匿名 401、新 bundle 含簡化控制項、一首真實歌曲預覽 200（73 個會變、0 個手動保留，未保存）、`full` 422；VM 已備份並休息。
   - 後端 `app/services/chord_simplification.py`（純函式 `plan_chord_simplification`）＋無狀態 `POST /scores/chord-simplification`；重用 `ChordPostProcessor.simplify` 為唯一規則來源。只改機器和弦，手動（`origin=user` 或 `edited`）保留並計數；N.C. 不動；id／時間不變；`symbol`／`source_symbol`／`shape_symbol` 同步簡化（轉調與 Capo 後各自在自己的調上）；改動和弦依目前 Capo 重配預設按法並只更新其級數標籤；其他和弦逐欄不變；不讀寫任何 DB 或 job 目錄。
   - 前端 `ChordSimplificationControl`（練習頁次要操作）：「預覽：簡化為基本三和弦」→ 顯示數量與「前 → 後（次數）」對照 →「採用簡化」一次寫入、可一鍵復原；工作譜另有變更時預覽自動作廢。
   - **修正既有音樂錯誤**：原 `simple` 規則會把 `Bbdim→Bb`、`Dm7b5→Dm`、`Bbaug→Bb`（本機副本 50 處）變成不同和弦；改為保留三和弦性質（m7b5／dim7→dim、aug/+→aug、sus2/4 保留）。分析時選 Simple 也共用此規則。
   - **實測影響（本機舊副本，唯讀）**：3,151 個和弦中 `standard` 0 個會變，故 UI 只提供基本三和弦一種；`simple` 會改 1,298 個（24/25 首），最多為 m7→m。
   - **TDD 證據**：後端新測試先 Red（模組不存在；9 個 dim/aug/sus 案例失敗）後 Green；`test_chord_simplification.py` 21 項、完整後端 1,522 passed／0 failed；前端 E2E 2 項先 Red（找不到控制項）後 Green，product 套件 104 passed，CI Playwright 設定 379 passed／4 skipped（該輪中途曾重建 dist，以遠端 CI 為準）。
-  - **待 PO**：實際試用簡化結果是否適合練習（主觀聽感），以及是否部署。
+  - **待 PO**：實際試用簡化結果是否適合練習（主觀聽感）。
 - **未做（延後，有證據）**：`StageCacheKey`／`StageCacheStore` 與拍點／和弦單層重算。目前每首只省約 40 秒，且同引擎重算無新資訊；等真的換和弦引擎或拍點引擎時再做。
 
 ### Sprint 3 — `Done`，2026-12-13 已部署 `releases/2026-12-13-v1`（PO 核准）
@@ -85,7 +86,7 @@ PO 可隨時依日常抓歌練習痛點新增、調整順序或拆解以下項�
 | **PBI-OPT-02**<br>*(2026-12-12 已上線)* | **音檔 SHA-256 `stat` 快取與歌曲清單索引加速**<br>身為練習者，我希望切換與儲存段落結構／和弦、或載入雲端歌曲庫時能毫秒級回應，不再因每次 API 重讀 58 MB 音檔而等待 0.6–2.0 秒。 | - 已部署於 `releases/2026-12-12-v2`；正式站唯讀實測 `/chord-practice` 快取後由 `1229.7 ms` 降至 `75.6 ms`、`/backend/cloud/library` 由 `301.4 ms` 降至 `53.9 ms`。 | `Done` | `done` |
 | **PBI-OPT-03**<br>*(2026-12-11 已完成)* | **GCS 未引用歷史初始發布包清理與 Image 保留策略**<br>身為專案擁有者，我希望清除未被任何 VM metadata 或回退清單引用的重複大型初始發布包，並限制 Artifact Registry 舊 image 數量以長保免費額度內。 | - **已執行驗證**：保留 `bootstrap_release`（`2026-11-20-v3`）、`2026-12-10-v1`、`2026-11-23-v9` 與全部 `backups/`（`1,623,673,527` bytes 一字未動）；經 PO 授權刪除 `releases/2026-11-20-v2/*`（釋放 **`2,133,297,986` bytes / 2.13 GB，Bucket 由 5.90 GB 降至 3.76 GB，減少 36.2%**），並於 Artifact Registry `guitarscribe` 啟用 `keepCount=3` + `>7d` 自動清理策略。 | `Done` | `done` |
 | **PBI-OPT-04**<br>*(2026-12-13 已上線)* | **全曲根音練習低頻降取樣串流（11,025 Hz 單聲道／低頻專用流）**<br>身為練習者，我希望進入全曲根音低頻圖時也能像鎖定段落一樣快速載入，不必每次下載完整 58 MB 雙聲道 44.1 kHz WAV。 | - **OCP/ISP**：擴充音訊端點或快取衍生低頻 WAV（搭配 HTTP Range），與原曲高音質播放分離。<br>- **效益**：全曲低頻圖傳輸量由 **~58 MB 降至 ~3.5 MB（減少 ~94% Egress）**。 | `Done` | `done (2026-12-13-v1；實測 -75%，修正原估)` |
-| **PBI-01**<br>*(原 P1)* | **Stage 快取與拍點／和弦單層重算**<br>身為練習者，我希望在來源音檔不變時能重用已完成階段快取並單獨重算拍點或和弦候選分支，而不必每次重跑全部耗時模型，且不覆寫原分析與我的人工稿。 | - **SRP/OCP**：獨立 `StageCacheKey`（音訊 SHA + 裁切 + engine/model 版本 + 參數）與 `StageCacheStore`。<br>- **資料保護**：缺檔／損毀／取消必 cache miss，未完成取消不得留髒快取；新候選存獨立分支，不重啟自動旋律。 | `In Progress`（切片 `PBI-01a` 簡化和弦候選本機完成；Stage 快取延後，見 Sprint 4） | `sprint 4` |
+| **PBI-01**<br>*(原 P1)* | **Stage 快取與拍點／和弦單層重算**<br>身為練習者，我希望在來源音檔不變時能重用已完成階段快取並單獨重算拍點或和弦候選分支，而不必每次重跑全部耗時模型，且不覆寫原分析與我的人工稿。 | - **SRP/OCP**：獨立 `StageCacheKey`（音訊 SHA + 裁切 + engine/model 版本 + 參數）與 `StageCacheStore`。<br>- **資料保護**：缺檔／損毀／取消必 cache miss，未完成取消不得留髒快取；新候選存獨立分支，不重啟自動旋律。 | `In Progress`（切片 `PBI-01a` 簡化和弦候選已上線 `2026-12-16-v1`；Stage 快取延後，見 Sprint 4） | `sprint 4` |
 | **PBI-02**<br>*(2026-12-13 已上線)* | **任意和弦指型套用範圍選擇**<br>身為練習者，我希望為某顆和弦換按法時，能明確選擇套用到「僅此次出現」「目前所選段落」或「全曲同名同低音和弦」，並先看到影響數量、支援 Undo 與重開保留。 | - **SRP/ISP**：純函式 `FingeringScopePlanner` 計算受影響區間與排除條件（不同 slash 低音、手動鎖定保護）。<br>- **OCP**：輸出不可變 patch 接回既有 `SongScore` revision / Undo 流程，不塞入 `App.tsx`。 | `Done` | `done (2026-12-13-v1；待 PO 實際使用)` |
 | **PBI-03**<br>*(原 P3)* | **全層統一 TempoMap 與有限變速漂移**<br>身為練習者，我希望針對有弱起（pickup）、不完整小節或局部微幅變速的錄音，能透過統一的時間映射對齊小節與秒數，而不破壞現有手動拍格與已保存練習稿。 | - **LSP/SRP**：先定義單一版本化 `TempoMap` 純領域模型與秒數單調不變條件，涵蓋 pickup、局部 anchors、短和弦與裁切；採漸進式 adapter，不一次硬換全部既有時間層。 | `Needs Refinement`（須先固定單一版本時間契約） | `backlog` |
 | **PBI-04**<br>*(原 P4)* | **通用錯誤標註與固定環境資源 Baseline**<br>身為維護者與練習者，我希望能標記特定錄音區間的分析錯誤類別（與核准真值分開），並在固定環境下記錄各 stage CPU/RAM 與耗時基準。 | - **SRP**：錯誤標記獨立 sidecar/table 綁定錄音範圍與原始版本，不當作已核准參考真值；資源量測與業務邏輯解耦。 | `Needs Refinement` | `backlog` |
