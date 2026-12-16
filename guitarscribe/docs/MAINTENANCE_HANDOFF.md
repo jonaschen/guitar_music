@@ -21,7 +21,7 @@
 - 上一輪已發布功能：[11-21故事](Remaining_Stories_2026-11-21.md)、[11-21發布證據](Cloud_Update_2026-11-21.md)。
 - 最新操作：[根音／圖上A–B](Root_Visual_Practice_User_Guide_2026-11-14.md)、[結構整理](Song_Structure_User_Guide_2026-11-17.md)、[鎖定段落與和弦沿用](Section_Chord_Practice_2026-11-17.md)、[調性／組成音工具](Learning_Practice_2026-11-21.md)。
 - 本輪操作：[中斷分析恢復與和弦級數](Recovery_and_Degrees_2026-11-23.md)。發布是否完成看本文件版本摘要，操作文件不代替部署證據。
-- 不重啟自動主旋律、不強推新模型、不要求重新驗已接受片段。個人使用、原介面介紹；不擴大成公開分享或多帳號。
+- 不重啟自動辨識主旋律（人工以簡譜在小節內輸入旋律已於 2026-12-17 由 PO 納入，見 `PBI-08`）、不強推新模型、不要求重新驗已接受片段。個人使用、原介面介紹；不擴大成公開分享或多帳號。
 - 工程驗證不能代替獨立音樂標註、實體手機與實際帳單；剩餘項要分清未完成工程、待外部證據與已停止方向。
 
 ## 五分鐘接手
@@ -205,7 +205,7 @@ GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python GUIT
 | 4 | 通用錯誤標註／資源baseline | 標記錯誤類別、錄音範圍、原始版本與人工意圖；標記不是核准參考。記CPU/RAM與各stage耗時需固定環境，不能由這次CI秒數推估真歌分析ETA。 |
 | 5 | 次要閱譜擴充 | 全曲虛擬化、完整Nashville格式、錄音驅動刷奏型等仍未全做；目前已可用的選段級數與手動模板保留。 |
 
-Q1代表性歌曲的獨立標註、Q2實體手機Safari／真實網路、實際月帳單屬外部證據；與上述工程分開。旋律、多人公開分享、ASR、演奏評分與PDF擴充維持停止／未納入範圍。
+Q1代表性歌曲的獨立標註、Q2實體手機Safari／真實網路、實際月帳單屬外部證據；與上述工程分開。自動辨識旋律、多人公開分享、ASR、演奏評分與PDF擴充維持停止／未納入範圍。
 
 接手提示可直接使用：「請啟用 `$guitarscribe-scrum-team` 技能，先讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`、`guitarscribe/docs/scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md` 與 `guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md`，核對 Git、雲端版本與備份，再與我對齊下一個 Sprint 或依授權持續推進。保留雲端人工稿，嚴守 SOLID 與 TDD。」
 
