@@ -3,6 +3,7 @@ import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
 import {SongNotesProvider,LocatedSongNotes,useSongNotes} from './SongNotes';
 import {LyricsWorksheet} from './LyricsWorksheet';
+import {BarLyric} from './BarLyric';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
 
@@ -77,7 +78,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     {editing?editPanel:null}
     {gridControl}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
-      {bars.map(bar=>{
+      {bars.map((bar,barIndex)=>{
         const layout=measureLayout(score.beats,bar.start,bar.end,score.analysis.bpm);
         const entries=score.chords.filter(c=>c.end>bar.start&&c.start<bar.end);
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
@@ -94,7 +95,8 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
             return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
           }):<span className="no-chord">—</span>}
           <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
-          <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing}/>
+          {positions[barIndex]?<BarLyric bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>:null}
+          <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing} exclude={positions[barIndex]}/>
         </div>;
       })}
     </div>

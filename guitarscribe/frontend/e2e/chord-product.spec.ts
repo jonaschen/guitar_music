@@ -109,7 +109,7 @@ test('cropped pickup has one opening cell; editing does not invent or renumber f
   await page.getByRole('button',{name:'套用和弦修改',exact:true}).click();
   await expect.poll(()=>saved?.score?.chords?.[0]?.end).toBe(.64);
   expect(saved.score.beats).toEqual(working.beats);
-  await expect(sheet.getByLabel('Bar 1',{exact:true}).getByRole('button')).toContainText('C');
+  await expect(sheet.getByLabel('Bar 1',{exact:true}).locator('button[data-chord-id]')).toContainText('C');
 });
 
 async function setup(page:any, working:any=score, timingView?:string,entryPath='/') {
@@ -344,10 +344,10 @@ test('accepted grid renders full-bar chords and real half-bar changes, without b
   const sheet=page.getByLabel('和弦譜',{exact:true});
   for(const [bar,symbol] of [[5,'G'],[6,'Am'],[7,'Em'],[8,'F'],[9,'C'],[14,'Am'],[15,'Em']]){
     const cell=sheet.getByLabel(`Bar ${bar}`,{exact:true});
-    await expect(cell.getByRole('button')).toHaveCount(1);
+    await expect(cell.locator('button[data-chord-id]')).toHaveCount(1);
     await expect(cell.getByRole('button',{name:`播放 Bar ${bar} 的 ${symbol}`,exact:true})).toBeVisible();
   }
-  await expect(sheet.getByLabel('Bar 3',{exact:true}).getByRole('button')).toHaveCount(2);
+  await expect(sheet.getByLabel('Bar 3',{exact:true}).locator('button[data-chord-id]')).toHaveCount(2);
   await expect(sheet.getByLabel('Bar 3',{exact:true}).getByText('2 拍',{exact:true})).toHaveCount(2);
   await expect(sheet).not.toContainText('約');
   await expect(sheet).not.toContainText('0.02 拍');
@@ -648,15 +648,15 @@ test('performance draft updates shared timing, autosaves, and restores with undo
     const original=r.request().postDataJSON();
     return r.fulfill({json:{score:{...original,chords:[{...original.chords[0],end:2},{...original.chords[1],start:2}],provenance:{...original.provenance,parameters:{...original.provenance.parameters,chord_grid_candidate:'nearest-eighth-v1',performance_draft:'preserve-harmony-v1'}}},report:{}}});
   });
-  await expect(page.getByLabel('Bar 2',{exact:true}).getByRole('button')).toHaveCount(2);
+  await expect(page.getByLabel('Bar 2',{exact:true}).locator('button[data-chord-id]')).toHaveCount(2);
   await page.getByText('練習與編輯',{exact:true}).click();
   await page.getByRole('button',{name:'整理演奏稿',exact:true}).click();
-  await expect(page.getByLabel('Bar 2',{exact:true}).getByRole('button')).toHaveCount(1);
+  await expect(page.getByLabel('Bar 2',{exact:true}).locator('button[data-chord-id]')).toHaveCount(1);
   await expect.poll(()=>saved?.score?.chords[1].start).toBe(2);
   expect(saved.score.provenance.parameters.analysis_source_job_id).toBe('product-job');
   expect(saved.score.melody).toHaveLength(1);
   await page.getByRole('button',{name:'復原',exact:true}).click();
-  await expect(page.getByLabel('Bar 2',{exact:true}).getByRole('button')).toHaveCount(2);
+  await expect(page.getByLabel('Bar 2',{exact:true}).locator('button[data-chord-id]')).toHaveCount(2);
   await expect.poll(()=>saved?.score?.chords[1].start).toBe(2.019);
 });
 
@@ -1451,4 +1451,45 @@ test('chords are previewed against bars, adopted in one undoable change, and dra
   await page.getByText('練習與編輯',{exact:true}).click();
   await page.getByRole('button',{name:'復原',exact:true}).click();
   await expect.poll(()=>saved?.score?.chords.map((c:any)=>c.start)).toEqual(looseChords.map(c=>c.start));
+});
+
+// PBI-08a: write lyrics straight into a bar; stored in the lyric worksheet, never in the score.
+import {barLyricFor, setBarLyric} from '../src/barLyrics';
+test('bar lyrics are worksheet lines anchored to exactly one bar, kept in time order and removed when emptied',()=>{
+  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
+  let doc={source:'',lines:[] as any[]};
+  doc=setBarLyric(doc,score as any,positions[2],'第三小節');
+  doc=setBarLyric(doc,score as any,positions[0],'  小手拉大手 ');
+  expect(doc.lines.map((l:any)=>[l.lyric,l.anchor.time,l.anchor.end,l.anchor.kind])).toEqual([['小手拉大手',0,2,'metered'],['第三小節',4,6,'metered']]);
+  expect(doc.lines[0].anchor).toMatchObject({grid_id:positions[0].grid_id,source_start_seconds:0,duration_seconds:8});
+  const id=barLyricFor(doc,positions[0])!.id;
+  doc=setBarLyric(doc,score as any,positions[0],'改過');
+  expect(barLyricFor(doc,positions[0])).toMatchObject({id,lyric:'改過'});
+  doc={...doc,lines:doc.lines.map((l:any)=>l.id===id?{...l,notation:'1 2 3'}:l)};
+  doc=setBarLyric(doc,score as any,positions[0],'');
+  expect(barLyricFor(doc,positions[0])).toMatchObject({id,lyric:'',notation:'1 2 3'});
+  doc=setBarLyric(doc,score as any,positions[2],'');
+  expect(barLyricFor(doc,positions[2])).toBeUndefined();
+});
+test('a bar takes lyrics in place: type, Enter to keep, Esc to cancel, empty to remove; the score is untouched',async({page})=>{
+  let sheet=emptySheet(),puts:any[]=[],writes=0;
+  await page.route('**/lyric-worksheet',r=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});const body=r.request().postDataJSON();puts.push(body.document);sheet={...sheet,document:body.document,version:sheet.version+1};return r.fulfill({json:sheet});});
+  await setup(page);
+  await page.route('**/revisions',r=>{writes++;return r.fulfill({json:{revision_id:'unexpected'}});});
+  const bar2=page.getByLabel('Bar 2',{exact:true});
+  await bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('小手拉大手');
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
+  await expect(bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true})).toBeVisible();
+  await expect.poll(()=>puts.at(-1)?.lines.map((l:any)=>[l.lyric,l.anchor.time,l.anchor.end])).toEqual([['小手拉大手',2,4]]);
+  await bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('不要這個');
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Escape');
+  await expect(bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true})).toBeVisible();
+  await bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('');
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
+  await expect(bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true})).toBeVisible();
+  await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
+  expect(writes).toBe(0);
 });

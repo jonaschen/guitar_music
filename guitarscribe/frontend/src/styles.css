@@ -1150,3 +1150,9 @@ body:has(.chord-product) { background: #12161c; }
 .measure-downbeat { height: 8px; width: 2px; background: var(--accent-2); }
 .bar-alignment { margin: .5rem 0 .75rem; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
 .bar-alignment [role="status"], .bar-alignment [role="alert"] { margin: 0; flex: 1 1 18rem; }
+
+/* PBI-08a: lyric line inside each bar; subtle until used. */
+.song-sheet .bar-lyric { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; background: transparent; border: 0; text-align: left; font-size: 15px; font-weight: 400; color: var(--text); overflow-wrap: anywhere; box-shadow: none; min-height: 0; }
+.song-sheet .bar-lyric-empty { color: var(--text-muted); opacity: .55; font-size: 13px; }
+.song-sheet .bar-lyric-empty:hover, .song-sheet .bar-lyric-empty:focus-visible { opacity: 1; }
+.bar-lyric-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; min-height: 2.2rem; font-size: 16px; }

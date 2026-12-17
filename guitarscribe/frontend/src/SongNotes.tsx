@@ -3,6 +3,7 @@ import type {SongScore} from './types';
 import {useWorksheet} from './worksheetState';
 import {sourceJobId} from './scoreVersion';
 import {anchorMatchesSource,anchorStatus,notesInRange,type NotePosition} from './songNoteTimeline';
+import {isBarLine} from './barLyrics';
 type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void};
 const Context=createContext<Notes|null>(null);
 function SourceNotes({job,score,children}:{job:string;score:SongScore;children:ReactNode}){
@@ -17,9 +18,10 @@ export function SongNotesProvider({score,children}:{score:SongScore;children:Rea
 }
 export const useSongNotes=()=>useContext(Context);
 /** Each inline occurrence points to the same persisted row; continuation is not another copy. */
-export function LocatedSongNotes({start,end,positions,onSeek,disabled,onEdit}:{start:number;end:number;positions:NotePosition[];onSeek:(time:number)=>void;disabled:boolean;onEdit?:()=>void}){
+export function LocatedSongNotes({start,end,positions,onSeek,disabled,onEdit,exclude}:{start:number;end:number;positions:NotePosition[];onSeek:(time:number)=>void;disabled:boolean;onEdit?:()=>void;exclude?:NotePosition}){
   const notes=useSongNotes();if(!notes)return null;
-  const rows=notesInRange(notes.sheet.document.lines,notes.score,start,end);
+  // A lyric-only line anchored to exactly this bar is shown by the bar's own lyric field.
+  const rows=notesInRange(notes.sheet.document.lines,notes.score,start,end).filter(r=>!(exclude&&isBarLine(r,exclude)&&!r.notation.trim()));
   if(!rows.length)return null;
   return <div className="located-song-notes" aria-label={`歌詞與簡譜 ${start.toFixed(2)}–${end.toFixed(2)} 秒`}>
     {rows.map(row=>{
