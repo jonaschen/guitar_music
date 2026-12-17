@@ -1,0 +1,97 @@
+{
+ "release": "releases/2026-12-17-v1",
+ "date": "2026-12-17",
+ "authorized_by": "PO「把 f2c3c27 部署到個人雲端」",
+ "app_commit": "be1a42e0bc9fa6dd81b006e7fb1f8d9771a1f4b2",
+ "program_equal_to": "f2c3c27（之後只有 docs/scrum 看板變更）",
+ "includes": [
+  "PBI-07a 52d2d37",
+  "PBI-07b 47b6f2b",
+  "PBI-08a 9227c3e",
+  "PBI-08b f2c3c27"
+ ],
+ "package": {
+  "app.tar.gz_sha256": "6f5269575758f32ccac19a98f0a75fbf7eaf2f7424d49275647c187f59e12352",
+  "bytes": 2053126,
+  "gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-17-v1/"
+ },
+ "remote_ci": {
+  "07a": "49935531938 success",
+  "07b": "49939521214 success",
+  "08a": "49943607650 success",
+  "08b": "49949324656 success (on 9030c27; f2c3c27 run cancelled by newer push)",
+  "head_be1a42e": "success"
+ },
+ "previous_app": {
+  "release": "releases/2026-12-16-v1",
+  "commit": "79b77621c3db49ed0f064461a772593a6e634c65",
+  "kept_at": "/srv/guitarscribe/releases/2026-12-17-v1/previous"
+ },
+ "preflight_on_vm": {
+  "jobs": {
+   "completed": 27,
+   "failed": 14,
+   "cancelled": 1
+  },
+  "queued_or_running": 0,
+  "structure_lock": "free",
+  "maintenance_woke_vm": true
+ },
+ "pre_release_backup": {
+  "manifest": "backups/manifests/20261217T103115Z-9cb58d20a3d444c88d0991df72f2e204.json",
+  "manifest_sha256": "6f8941267f958075c6de2621450d4a16d171fb512874de34ac6222a9dd4181ea",
+  "generation": "1797503672436735",
+  "files": 175
+ },
+ "apply_result": {
+  "databases": 6,
+  "files": 169,
+  "allowed_additions": [],
+  "saved_progress_unchanged": true
+ },
+ "live_readonly_verification": {
+  "anonymous": 401,
+  "bundle": "assets/index-D2XjHmGm.js（與安裝包 site/assets 相同）",
+  "library": [
+   200,
+   27
+  ],
+  "audio_range": 206,
+  "bundle_has": [
+   "拍格",
+   "原曲＋拍子對聽",
+   "預覽：和弦對齊小節",
+   "＋歌詞",
+   "＋簡譜",
+   "已填"
+  ],
+  "simplify_control_kept": true,
+  "no_melody_autodetect_entry": true,
+  "lyric_worksheet_read": 200,
+  "job_read": [
+   200,
+   "completed"
+  ],
+  "workspace_postverify_vs_after": "identical (6 DB, 169 files)",
+  "backup_timer": "active",
+  "KEEP_SONGS": "true"
+ },
+ "not_verified": [
+  "正式歌不寫入：未在雲端實測保存拍格、對齊、小節歌詞／簡譜（本機真 API 瀏覽器測試與 CI 已涵蓋）",
+  "真機（手機）試用待 PO"
+ ],
+ "stop": {
+  "method": "POST /cloud/stop",
+  "pre_stop_backup": {
+   "manifest": "backups/manifests/20261217T103816Z-0c78801651b540878cf3a2176dd753b6.json",
+   "generation": "1797503977490081"
+  },
+  "vm": "TERMINATED",
+  "ledger_after": {
+   "used_seconds": 50205,
+   "remaining_seconds": 93795,
+   "this_maintenance_seconds": 721
+  }
+ },
+ "rollback": "依 APP_RELEASE_RUNBOOK「手動回退」：移回 /srv/guitarscribe/releases/2026-12-17-v1/previous 的 app/site 與 manifest；不還原 work。"
+}
