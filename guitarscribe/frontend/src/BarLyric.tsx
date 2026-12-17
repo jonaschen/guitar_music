@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barLyricFor, setBarLyric} from './barLyrics';
 import type {NotePosition} from './songNoteTimeline';
@@ -19,4 +19,11 @@ export function BarLyric({bar,label,onEdit}:{bar:NotePosition;label:string;onEdi
   return line?.lyric
     ?<button type="button" className="bar-lyric" aria-label={`編輯 ${label} 歌詞：${line.lyric}`} onClick={()=>start(line.lyric)}>{line.lyric}</button>
     :<button type="button" className="bar-lyric bar-lyric-empty" aria-label={`填寫 ${label} 歌詞`} onClick={()=>start('')}>＋歌詞</button>;
+}
+
+/** One bar's own worksheet line: jianpu above, lyric below; the wrapper carries the line id like a located note. */
+export function BarLine({bar,label,onEdit,melody}:{bar:NotePosition;label:string;onEdit?:()=>void;melody:ReactNode}){
+  const notes=useSongNotes();if(!notes)return null;
+  const line=barLyricFor(notes.sheet.document,bar);
+  return <div className="bar-line" data-note-id={line?.id}>{melody}<BarLyric bar={bar} label={label} onEdit={onEdit}/></div>;
 }

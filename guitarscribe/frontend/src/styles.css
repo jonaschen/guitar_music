@@ -1156,3 +1156,22 @@ body:has(.chord-product) { background: #12161c; }
 .song-sheet .bar-lyric-empty { color: var(--text-muted); opacity: .55; font-size: 13px; }
 .song-sheet .bar-lyric-empty:hover, .song-sheet .bar-lyric-empty:focus-visible { opacity: 1; }
 .bar-lyric-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; min-height: 2.2rem; font-size: 16px; }
+
+/* PBI-08b: jianpu row inside each bar, widths follow beats like the chords above. */
+.song-sheet .bar-melody { display: flex; width: 100%; margin-top: 4px; padding: 2px 0; background: transparent; border: 0; box-shadow: none; min-height: 0; font-weight: 400; color: var(--text); text-align: left; }
+.song-sheet .bar-melody-empty { display: block; padding: 2px 4px; color: var(--text-muted); opacity: .55; font-size: 13px; }
+.song-sheet .bar-melody-empty:hover, .song-sheet .bar-melody-empty:focus-visible { opacity: 1; }
+.jianpu-note { display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-left: 4px; font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.jianpu-digit { white-space: nowrap; }
+.jianpu-under-1 { text-decoration: underline; text-underline-offset: 3px; }
+.jianpu-under-2 { text-decoration: underline double; text-underline-offset: 3px; }
+.jianpu-dots { font-size: 8px; line-height: 8px; height: 8px; letter-spacing: 1px; }
+.jianpu-line { white-space: nowrap; }
+.jianpu-dash { color: var(--text-muted); }
+.jianpu-raw { font-size: 14px; color: var(--text-muted); }
+.bar-melody-editor { display: grid; gap: 4px; margin-top: 4px; min-width: 0; }
+.bar-melody-editor input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 2.2rem; font-size: 16px; font-family: inherit; }
+.bar-melody-editor p { margin: 0; font-size: 13px; }
+.bar-melody-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.bar-melody-keys button { min-width: 2rem; min-height: 2.2rem; padding: 0 6px; font-size: 16px; }
+.bar-melody-actions { display: flex; gap: 6px; }

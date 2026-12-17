@@ -8,16 +8,21 @@ export const isBarLine=(line:WorksheetLine,bar:NotePosition)=>!!line.anchor&&lin
   &&Math.abs(line.anchor.time-bar.start)<EPS&&line.anchor.end!==null&&Math.abs(line.anchor.end-bar.end)<EPS;
 export const barLyricFor=(doc:WorksheetDocument,bar:NotePosition)=>doc.lines.find(line=>isBarLine(line,bar));
 
-/** Pure: set, change or clear one bar's lyric; other lines and their order are untouched. */
-export function setBarLyric(doc:WorksheetDocument,score:SongScore,bar:NotePosition,text:string):WorksheetDocument{
-  const lyric=text.trim(),existing=barLyricFor(doc,bar);
+/** Pure: set, change or clear one field of a bar's line; the line goes when both fields are empty. */
+function setBarField(doc:WorksheetDocument,score:SongScore,bar:NotePosition,field:'lyric'|'notation',text:string):WorksheetDocument{
+  const value=field==='lyric'?text.trim():text.trim().replace(/\s+/g,' '),existing=barLyricFor(doc,bar);
   if(existing){
-    if(!lyric&&!existing.notation.trim())return {...doc,lines:doc.lines.filter(l=>l.id!==existing.id)};
-    return {...doc,lines:doc.lines.map(l=>l.id===existing.id?{...l,lyric}:l)};
+    const next={...existing,[field]:value};
+    if(!next.lyric.trim()&&!next.notation.trim())return {...doc,lines:doc.lines.filter(l=>l.id!==existing.id)};
+    return {...doc,lines:doc.lines.map(l=>l.id===existing.id?next:l)};
   }
-  if(!lyric)return doc;
-  const line:WorksheetLine={...newLine(lyric),anchor:{time:bar.start,end:bar.end,source_start_seconds:score.song.source_start_seconds??0,
+  if(!value)return doc;
+  const line:WorksheetLine={...newLine(),[field]:value,anchor:{time:bar.start,end:bar.end,source_start_seconds:score.song.source_start_seconds??0,
     duration_seconds:score.song.duration_seconds,kind:bar.kind,grid_id:bar.grid_id}};
   const at=doc.lines.findIndex(l=>!!l.anchor&&l.anchor.time>bar.start);
   return {...doc,lines:at<0?[...doc.lines,line]:[...doc.lines.slice(0,at),line,...doc.lines.slice(at)]};
 }
+export const setBarLyric=(doc:WorksheetDocument,score:SongScore,bar:NotePosition,text:string)=>setBarField(doc,score,bar,'lyric',text);
+export const setBarNotation=(doc:WorksheetDocument,score:SongScore,bar:NotePosition,text:string)=>setBarField(doc,score,bar,'notation',text);
+/** Beats of the grid inside this bar (a pickup bar holds fewer). */
+export const barBeatCount=(score:SongScore,bar:NotePosition)=>score.beats.filter(b=>b.time>=bar.start-EPS&&b.time<bar.end-EPS).length;

@@ -1493,3 +1493,62 @@ test('a bar takes lyrics in place: type, Enter to keep, Esc to cancel, empty to 
   await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
   expect(writes).toBe(0);
 });
+
+// PBI-08b: jianpu melody per bar with note lengths in beats (stored as the bar line's notation).
+import {parseJianpuBar} from '../src/jianpu';
+test('jianpu bar text becomes notes with beat lengths, octaves and accidentals',()=>{
+  const bar=parseJianpuBar("5 6 1' -",4);
+  expect(bar.notes.map(n=>[n.degree,n.octave,n.start,n.beats])).toEqual([[5,0,0,1],[6,0,1,1],[1,1,2,2]]);
+  expect(bar).toMatchObject({total:4,error:''});
+  const quick=parseJianpuBar('3_ 2_ #4__ b7,__ 0 5. 1_',4);
+  expect(quick.notes.map(n=>[n.degree,n.octave,n.accidental,n.start,n.beats])).toEqual([[3,0,'',0,.5],[2,0,'',.5,.5],[4,0,'#',1,.25],[7,-1,'b',1.25,.25],[0,0,'',1.5,1],[5,0,'',2.5,1.5],[1,0,'',4,.5]]);
+  expect(quick).toMatchObject({total:4.5,error:'這小節是 4 拍，目前填了 4½ 拍，多了 ½ 拍。'});
+  expect(parseJianpuBar('1 2 x',4).error).toBe('看不懂「x」：用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、. 附點、\' 高八度、, 低八度。');
+  expect(parseJianpuBar('',4)).toMatchObject({notes:[],total:0,error:''});
+  expect(parseJianpuBar('1 2 3',4).total).toBe(3);
+});
+import {setBarNotation, barBeatCount} from '../src/barLyrics';
+test('bar melody shares the bar line with the lyric and knows how many beats the bar holds',()=>{
+  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
+  expect(barBeatCount(score as any,positions[1])).toBe(4);
+  let doc={source:'',lines:[] as any[]};
+  doc=setBarNotation(doc,score as any,positions[1],"  5 6 1' - ");
+  expect(doc.lines.map((l:any)=>[l.lyric,l.notation,l.anchor.time,l.anchor.end])).toEqual([['',"5 6 1' -",2,4]]);
+  doc=setBarLyric(doc,score as any,positions[1],'小手');
+  expect(doc.lines).toHaveLength(1);
+  doc=setBarNotation(doc,score as any,positions[1],'');
+  expect(barLyricFor(doc,positions[1])).toMatchObject({lyric:'小手',notation:''});
+  doc=setBarLyric(doc,score as any,positions[1],'');
+  expect(doc.lines).toEqual([]);
+});
+test('a bar takes jianpu in place with a live beat count, a key row for symbols, and refuses an overfull bar',async({page})=>{
+  let sheet=emptySheet(),puts:any[]=[],writes=0;
+  await page.route('**/lyric-worksheet',r=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});const body=r.request().postDataJSON();puts.push(body.document);sheet={...sheet,document:body.document,version:sheet.version+1};return r.fulfill({json:sheet});});
+  await setup(page);
+  await page.route('**/revisions',r=>{writes++;return r.fulfill({json:{revision_id:'unexpected'}});});
+  const bar2=page.getByLabel('Bar 2',{exact:true}),input=bar2.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});
+  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  await input.fill("5 6 1'");
+  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 3／4 拍');
+  await bar2.getByRole('button',{name:'加入 -（延長一拍）',exact:true}).click();
+  await expect(input).toHaveValue("5 6 1' -");
+  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
+  await input.press('Enter');
+  const shown=bar2.getByRole('button',{name:"編輯 Bar 2 簡譜：5 6 1' -",exact:true});
+  await expect(shown).toBeVisible();
+  await expect(shown.locator('.jianpu-note')).toHaveCount(3);
+  expect(await shown.locator('.jianpu-note').evaluateAll(n=>n.map(e=>(e as HTMLElement).dataset.beats))).toEqual(['1','1','2']);
+  await expect.poll(()=>puts.at(-1)?.lines.map((l:any)=>[l.lyric,l.notation,l.anchor.time,l.anchor.end])).toEqual([['',"5 6 1' -",2,4]]);
+  await shown.click();
+  await input.fill('1 2 3 4 5');
+  await expect(bar2.getByRole('alert')).toHaveText('這小節是 4 拍，目前填了 5 拍，多了 1 拍。');
+  await expect(bar2.getByRole('button',{name:'完成',exact:true})).toBeDisabled();
+  await input.press('Enter');
+  await expect(input).toBeVisible();
+  await input.press('Escape');
+  await expect(shown).toBeVisible();
+  await shown.click();await input.fill('');await bar2.getByRole('button',{name:'完成',exact:true}).click();
+  await expect(bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true})).toBeVisible();
+  await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
+  expect(writes).toBe(0);
+});

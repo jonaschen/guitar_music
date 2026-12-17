@@ -20,8 +20,8 @@ export const useSongNotes=()=>useContext(Context);
 /** Each inline occurrence points to the same persisted row; continuation is not another copy. */
 export function LocatedSongNotes({start,end,positions,onSeek,disabled,onEdit,exclude}:{start:number;end:number;positions:NotePosition[];onSeek:(time:number)=>void;disabled:boolean;onEdit?:()=>void;exclude?:NotePosition}){
   const notes=useSongNotes();if(!notes)return null;
-  // A lyric-only line anchored to exactly this bar is shown by the bar's own lyric field.
-  const rows=notesInRange(notes.sheet.document.lines,notes.score,start,end).filter(r=>!(exclude&&isBarLine(r,exclude)&&!r.notation.trim()));
+  // A line anchored to exactly this bar is shown by the bar's own jianpu and lyric fields.
+  const rows=notesInRange(notes.sheet.document.lines,notes.score,start,end).filter(r=>!(exclude&&isBarLine(r,exclude)));
   if(!rows.length)return null;
   return <div className="located-song-notes" aria-label={`歌詞與簡譜 ${start.toFixed(2)}–${end.toFixed(2)} 秒`}>
     {rows.map(row=>{

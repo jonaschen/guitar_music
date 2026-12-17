@@ -3,7 +3,8 @@ import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
 import {SongNotesProvider,LocatedSongNotes,useSongNotes} from './SongNotes';
 import {LyricsWorksheet} from './LyricsWorksheet';
-import {BarLyric} from './BarLyric';
+import {BarLine} from './BarLyric';
+import {BarMelody} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
 
@@ -95,7 +96,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
             return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
           }):<span className="no-chord">—</span>}
           <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
-          {positions[barIndex]?<BarLyric bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>:null}
+          {positions[barIndex]?<BarLine bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} melody={<BarMelody bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>}/>:null}
           <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing} exclude={positions[barIndex]}/>
         </div>;
       })}
