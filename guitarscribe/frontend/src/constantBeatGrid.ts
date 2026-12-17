@@ -27,6 +27,10 @@ export function buildGridBeats(grid:ConstantGrid,duration:number):SongScore['bea
 export function gridFromScore(score:SongScore):ConstantGrid|null{
   const beats=score.beats;
   if(score.analysis.timing_status==='unmetered'||beats.length<2)return null;
+  // A grid the user set is read back exactly, not re-estimated from rounded beat times.
+  const p=score.provenance.parameters??{};
+  if(score.provenance.tempo_map_version===MANUAL_GRID_VERSION&&[p.manual_grid_bpm,p.manual_grid_beats_per_bar,p.manual_grid_anchor].every(v=>typeof v==='number'))
+    return {bpm:p.manual_grid_bpm as number,beatsPerBar:p.manual_grid_beats_per_bar as number,anchor:p.manual_grid_anchor as number};
   const intervals=beats.slice(1).map((b,i)=>b.time-beats[i].time).filter(x=>x>0).sort((a,b)=>a-b);
   if(!intervals.length)return null;
   const beatsPerBar=Number(score.analysis.time_signature.split('/')[0])||Math.max(...beats.map(b=>b.beat));
@@ -42,7 +46,7 @@ export function validateGrid(grid:ConstantGrid,duration:number){
 }
 
 export const gridSummary=(grid:ConstantGrid)=>
-  `♩=${+grid.bpm.toFixed(1)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${grid.beatsPerBar}/4・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
+  `♩=${+grid.bpm.toFixed(2)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${grid.beatsPerBar}/4・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
 
 /** Rebuild only the beat grid; chords, melody and lyrics keep their seconds. */
 export function applyConstantGrid(score:SongScore,grid:ConstantGrid):SongScore{
@@ -65,3 +69,17 @@ export type GridClick={time:number;downbeat:boolean};
 /** Clicks to schedule for [start, end); a bar start is accented. */
 export const gridClicks=(beats:SongScore['beats'],start:number,end:number):GridClick[]=>
   beats.filter(b=>b.time>=start-EPS&&b.time<end-EPS).map(b=>({time:b.time,downbeat:b.beat===1}));
+
+const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
+/** Fine adjustment while listening: tempo to 0.01 BPM, first beat to 1 ms, both kept in range. */
+export function nudgeGrid(grid:ConstantGrid,delta:{bpm?:number;anchor?:number},duration:number):ConstantGrid{
+  return {...grid,bpm:+clamp(grid.bpm+(delta.bpm??0),20,300).toFixed(2),anchor:+clamp(grid.anchor+(delta.anchor??0),0,Math.max(0,duration-.001)).toFixed(3)};
+}
+const barSeconds=(grid:ConstantGrid)=>beatSeconds(grid)*grid.beatsPerBar;
+/** Bar number at a time (0 = pickup before bar 1), same numbering as buildGridBeats. */
+export const gridBarAt=(grid:ConstantGrid,time:number)=>Math.floor((time-firstDownbeat(grid)+EPS)/barSeconds(grid))+1;
+/** Seconds covered by `count` bars from `bar`, clipped to the song. */
+export function gridBarWindow(grid:ConstantGrid,bar:number,count:number,duration:number){
+  const start=firstDownbeat(grid)+(bar-1)*barSeconds(grid);
+  return {start:+Math.max(0,start).toFixed(6),end:+Math.min(duration,start+count*barSeconds(grid)).toFixed(6)};
+}

@@ -7,8 +7,9 @@ import {SongStructurePage} from './SongStructurePage';
 import {PerformanceDraftControl} from "./PerformanceDraftControl";
 import { ChordSimplificationControl } from './ChordSimplificationControl';
 import { BeatGridControl } from './BeatGridControl';
+import { BeatGridPage } from './BeatGridPage';
 import { BarAlignmentControl } from './BarAlignmentControl';
-import { gridClicks, gridFromScore } from './constantBeatGrid';
+import { applyConstantGrid, gridClicks, gridFromScore } from './constantBeatGrid';
 import {DownbeatRhythmControl} from "./DownbeatRhythmControl";
 import {editChordSlice, removeChordSlice, type ChordEditScope} from "./chordSlice";
 import {beatCoordinate, shiftByBeats, retimeChord} from "./chordTiming";
@@ -355,6 +356,11 @@ export function App() {
   const [synthSoloTrack, setSynthSoloTrack] = useState<PlaybackTrack | null>(null);
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
   const [gridListening, setGridListening] = useState(false);
+  const [gridPageOpen, setGridPageOpen] = useState(false);
+  // One beat-grid page visit is one undo step, however many nudges it takes.
+  const gridSessionRef = useRef(false);
+  const gridPageOpenRef = useRef(false);
+  gridPageOpenRef.current = gridPageOpen;
   const [countInMeasures, setCountInMeasures] = useState(0);
   const [isCountingIn, setIsCountingIn] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -491,6 +497,15 @@ export function App() {
     setSaveStatus(saved ? `Saved draft ${saved} found. Use Load melody revision to open it; the original analysis is currently shown.` : "No saved revision yet.");
   }
 
+  /** Later edits of the same session: the score changes and autosaves, the undo step stays the first one. */
+  function replaceScoreInSession(nextScore: SongScore) {
+    if (!isCurrentWork()) return false;
+    workGenerationRef.current++;
+    setRedoHistory([]);
+    scoreRef.current = nextScore;
+    setScore(nextScore);
+    return true;
+  }
   function recordScoreChange(nextScore: SongScore) {
     if (!isCurrentWork()) {
       setError("工作譜已改變，較舊的操作結果未套用；目前版本與 Undo 紀錄保持不變。");
@@ -735,7 +750,8 @@ export function App() {
   // A compiled sequence belongs to one immutable score snapshot. Never let
   // newly edited notation run alongside old audio (including pending fetches).
   useEffect(() => {
-    stopSynth(false);
+    // The beat-grid page plays only the original plus clicks and restarts them itself with the new grid.
+    if (!gridPageOpenRef.current) stopSynth(false);
     performanceGenerationRef.current++;
     setChordPerformance("original"); setPerformanceNotice("");
   }, [score]);
@@ -2363,7 +2379,11 @@ export function App() {
 
             {score ? (
               <>
-                <ReviewComponent score={score} sourceAvailable={!!analysisJob && analysisJob.status === "completed" && sourceJobId(score) === analysisJob.id}
+                {gridPageOpen && !MELODY_ENABLED ? <BeatGridPage score={score} playhead={playbackTime} playing={isSynthPlaying || isSynthPreparing}
+                  onPlay={(range, beats) => { setGridListening(true); void toggleSynthPlayback({start: range.start, end: range.end, loop: true, from: range.from, reviewMode: "source", clickBeats: beats}); }}
+                  onStop={() => { setGridListening(false); audioRef.current?.pause(); stopSynth(false); }}
+                  onChange={grid => { const base = scoreRef.current; if (!base) return; const next = applyConstantGrid(base, grid); if (gridSessionRef.current) replaceScoreInSession(next); else if (recordScoreChange(next)) gridSessionRef.current = true; }}
+                  onClose={() => { gridSessionRef.current = false; setGridPageOpen(false); }}/> : <ReviewComponent score={score} sourceAvailable={!!analysisJob && analysisJob.status === "completed" && sourceJobId(score) === analysisJob.id}
                   playing={activeReview !== null && isSynthPlaying} preparing={isSynthPreparing}
                   playhead={playbackTime} guitarVolume={synthVolumes.guitar} onVolume={updateGuitarVolume}
                   readPlaybackTime={readPlaybackTime}
@@ -2375,9 +2395,9 @@ export function App() {
                   playbackControls={!MELODY_ENABLED?<AuditionControls score={score} content={auditionContent} pulse={auditionPulse} onContent={v=>changeAudition(v,auditionPulse)} onPulse={v=>changeAudition(auditionContent,v)} sourceVolume={sourceVolume} guitarVolume={synthVolumes.guitar} onSourceVolume={updateSourceVolume} onGuitarVolume={updateGuitarVolume}/>:null}
                   keyControls={!MELODY_ENABLED ? <><small className="key-estimate">原曲推估：{score.key_context.source.key}{score.key_context.source.mode==="minor"?"小調":"大調"}（和弦估計，未確認）</small><label title="只移調伴奏，不更正原曲調性推估">伴奏移調（{score.key_context.target.mode==="minor"?"小調":"大調"}） <select aria-label="歌曲調性" value={score.key_context.target.key} disabled={isRetuningScore} onChange={e=>void retuneScore(e.target.value)}>{PITCH_TO_FLAT_KEY.map(key=><option key={key} value={key}>{key}</option>)}{!PITCH_TO_FLAT_KEY.includes(score.key_context.target.key)?<option value={score.key_context.target.key}>{score.key_context.target.key}</option>:null}</select></label><label>Capo <select aria-label="歌曲 Capo" value={capo} disabled={isRetuningScore} onChange={e=>void retuneScore(score.key_context.target.key,Number(e.target.value))}>{Array.from({length:9},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label></>:null}
                   holdScroll={gridListening}
-                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} playhead={playbackTime} playing={isSynthPlaying || isSynthPreparing} onListen={(from, beats) => { setGridListening(true); void toggleSynthPlayback({start: 0, end: score.song.duration_seconds, loop: false, from, reviewMode: "source", clickBeats: beats}); }} onStopListen={() => { setGridListening(false); audioRef.current?.pause(); stopSynth(false); }} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/>{gridFromScore(score) ? <BarAlignmentControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/> : null}</> : null}
+                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} onOpen={() => { audioRef.current?.pause(); stopSynth(false); gridSessionRef.current = false; setGridPageOpen(true); }}/>{gridFromScore(score) ? <BarAlignmentControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/> : null}</> : null}
                   secondaryActions={!MELODY_ENABLED ? <><PerformanceDraftControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><DownbeatRhythmControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);setChordPerformance('original');return recordScoreChange(next);}}/><ChordSimplificationControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><button type="button" disabled={!undoHistory.length} onClick={undoScoreChange}>復原</button><button type="button" disabled={!redoHistory.length} onClick={redoScoreChange}>重做</button></>:null}
-                  onEditChord={(id, scope) => { const chord=score.chords.find(c=>c.id===id); if (!chord) return; selectChord(chord, Math.max(chord.start, scope?.start ?? chord.start)); setChordEditScope(scope ?? null); setCompactEditOpen(true); window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#compact-chord-name")?.focus()); }} />
+                  onEditChord={(id, scope) => { const chord=score.chords.find(c=>c.id===id); if (!chord) return; selectChord(chord, Math.max(chord.start, scope?.start ?? chord.start)); setChordEditScope(scope ?? null); setCompactEditOpen(true); window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#compact-chord-name")?.focus()); }} />}
                 {!MELODY_ENABLED ? <section className="compact-exports" aria-label="保存與匯出">
                   <details><summary>下載與備份</summary><p>{score.analysis.timing_status === "unmetered" ? "下載附秒數的和弦文字或完整工作檔。" : "下載和弦文字、伴奏 MIDI 或完整工作檔。"}</p>
                   <div><button type="button" onClick={()=>void downloadChordPro()}>下載和弦譜</button>

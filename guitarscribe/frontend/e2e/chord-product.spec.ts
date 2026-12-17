@@ -1318,77 +1318,98 @@ test('tap tempo needs four taps and ignores one stray tap',()=>{
 
 const plainTimeline={...score,analysis:{...score.analysis,timing_status:'unmetered',bpm:0,time_signature:''},beats:[],
   chords:[{...score.chords[0],end:3.217},{...score.chords[0],id:'g',symbol:'G',start:3.217,end:8}]};
-test('a song without a beat grid gets one from the grid panel and switches to the bar view in one undoable step',async({page})=>{
+async function countClicks(page:any){await page.addInitScript(()=>{const w=window as any;w.__osc=0;const o=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){w.__osc++;return o.call(this);};});}
+const gridPage=(page:any)=>page.getByRole('region',{name:'拍格設定',exact:true});
+const metronome=(page:any)=>page.getByRole('group',{name:'節拍器播放列',exact:true});
+test('a song without a beat grid gets one on the beat-grid page and switches to the bar view in one undoable step',async({page})=>{
   await setup(page,plainTimeline);
   let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'gridded'}});});
-  const panel=page.getByRole('group',{name:'拍格',exact:true});
-  await expect(panel).toContainText('尚未設定拍格');
-  await panel.getByRole('button',{name:'設定拍格',exact:true}).click();
-  await panel.getByLabel('速度（每分鐘拍數）').fill('120');
-  await panel.getByLabel('每小節拍數').selectOption('4');
-  await panel.getByLabel('第 1 小節第 1 拍（秒）').fill('0.5');
-  await expect(panel.getByRole('status')).toHaveText('預覽：每拍 0.50 秒，第 1 小節從 0.50 秒開始，共 4 小節。和弦時間不變，按「套用拍格」才會改。');
-  expect(saved).toBeUndefined();
-  await panel.getByRole('button',{name:'套用拍格',exact:true}).click();
-  await expect(page.getByLabel('和弦譜')).toBeVisible();
-  await expect(page.getByRole('group',{name:'拍格',exact:true})).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.50 秒開始');
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await expect(summary).toContainText('尚未設定拍格');
+  await summary.getByRole('button',{name:'設定拍格',exact:true}).click();
+  await expect(gridPage(page)).toBeVisible();
+  await expect(page.getByLabel('和弦時間表')).toHaveCount(0);
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(page.getByLabel('和弦時間表')).toBeVisible();
+  await page.waitForTimeout(1500);expect(saved).toBeUndefined();
+  await summary.getByRole('button',{name:'設定拍格',exact:true}).click();
+  const bar=metronome(page);
+  await bar.getByLabel('速度（每分鐘拍數）').fill('120');
+  await bar.getByLabel('第一拍（秒）').fill('0.5');
+  await bar.getByRole('button',{name:'第一拍延後 0.01 秒',exact:true}).click();
+  await bar.getByRole('button',{name:'第一拍提早 0.01 秒',exact:true}).click();
+  await expect(gridPage(page).getByRole('status').first()).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.50 秒開始');
   await expect.poll(()=>saved?.score?.analysis?.timing_status).toBe('metered');
   expect(saved.score.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['c',0,3.217],['g',3.217,8]]);
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(page.getByLabel('和弦譜')).toBeVisible();
+  await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.50 秒開始');
   await page.getByText('練習與編輯',{exact:true}).click();
   await page.getByRole('button',{name:'復原',exact:true}).click();
   await expect(page.getByLabel('和弦時間表')).toBeVisible();
-  await expect(page.getByRole('group',{name:'拍格',exact:true})).toContainText('尚未設定拍格');
+  await expect(summary).toContainText('尚未設定拍格');
 });
-test('the grid panel shows the current grid, refuses bad input and cancels without saving',async({page})=>{
+test('the beat-grid page nudges tempo and first beat live, refuses bad input, and loops chosen bars',async({page})=>{
   await setup(page);
-  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'x'}});});
-  const panel=page.getByRole('group',{name:'拍格',exact:true});
-  await expect(panel).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始');
-  await panel.getByRole('button',{name:'調整拍格',exact:true}).click();
-  await expect(panel.getByLabel('速度（每分鐘拍數）')).toHaveValue('120');
-  await panel.getByLabel('速度（每分鐘拍數）').fill('10');
-  await expect(panel.getByRole('alert')).toHaveText('速度要在每分鐘 20–300 拍之間。');
-  await expect(panel.getByRole('button',{name:'套用拍格',exact:true})).toBeDisabled();
-  await panel.getByRole('button',{name:'設為目前播放位置（0.00 秒）',exact:true}).click();
-  await expect(panel.getByLabel('第 1 小節第 1 拍（秒）')).toHaveValue('0');
-  await panel.getByRole('button',{name:'取消',exact:true}).click();
-  await expect(panel.getByLabel('速度（每分鐘拍數）')).toHaveCount(0);
-  expect(saved).toBeUndefined();
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始');
+  await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
+  const bar=metronome(page);
+  await expect(bar.getByLabel('速度（每分鐘拍數）')).toHaveValue('120');
+  await bar.getByRole('button',{name:'速度 +1',exact:true}).click();
+  await bar.getByRole('button',{name:'速度 +0.1',exact:true}).click();
+  await bar.getByRole('button',{name:'速度 −0.01',exact:true}).click();
+  await expect(bar.getByLabel('速度（每分鐘拍數）')).toHaveValue('121.09');
+  await bar.getByRole('button',{name:'第一拍延後 0.05 秒',exact:true}).click();
+  await expect(bar.getByLabel('第一拍（秒）')).toHaveValue('0.05');
+  await bar.getByLabel('速度（每分鐘拍數）').fill('10');
+  await expect(gridPage(page).getByRole('alert')).toHaveText('速度要在每分鐘 20–300 拍之間。');
+  await bar.getByLabel('速度（每分鐘拍數）').fill('121.09');
+  await expect(bar.getByText('循環第 1–4 小節',{exact:true})).toBeVisible();
+  await bar.getByLabel('循環長度').selectOption('2');
+  await expect(bar.getByText('循環第 1–2 小節',{exact:true})).toBeVisible();
+  await bar.getByRole('button',{name:'下一段',exact:true}).click();
+  await expect(bar.getByText('循環第 3–4 小節',{exact:true})).toBeVisible();
+  await bar.getByRole('button',{name:'上一段',exact:true}).click();
+  await expect(bar.getByText('循環第 1–2 小節',{exact:true})).toBeVisible();
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(summary).toContainText('♩=121.09');
+  await expect(summary).toContainText('第 1 小節從 0.05 秒開始');
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始');
+});
+test('the metronome bar loops the original with clicks and re-schedules them as soon as the tempo changes',async({page})=>{
+  await countClicks(page);
+  await setup(page);
+  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({body:sourceWav(),contentType:'audio/wav'}));
+  await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();
+  const bar=metronome(page);
+  await bar.getByRole('button',{name:'播放循環',exact:true}).click();
+  await expect(bar.getByRole('button',{name:'停止',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__osc)).toBeGreaterThan(0);
+  const before=await page.evaluate(()=>(window as any).__osc);
+  await bar.getByRole('button',{name:'速度 +1',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).__osc)).toBeGreaterThan(before);
+  await expect(bar.getByRole('button',{name:'停止',exact:true})).toBeVisible();
+  await bar.getByRole('button',{name:'停止',exact:true}).click();
+  await expect(bar.getByRole('button',{name:'播放循環',exact:true})).toBeVisible();
+});
+test('on a phone the metronome bar stays on screen and fits the width',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await setup(page);
+  await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();
+  const bar=metronome(page);
+  await expect(bar).toBeInViewport();
+  const box=(await bar.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
+  for(const name of ['播放循環','速度 +1','第一拍延後 0.01 秒','設為目前位置'])await expect(bar.getByRole('button',{name,exact:true})).toBeInViewport();
 });
 import {gridClicks} from '../src/constantBeatGrid';
 test('grid clicks cover only the listened range and accent each bar start',()=>{
   const beats=buildGridBeats({bpm:120,beatsPerBar:4,anchor:0.5},8);
   expect(gridClicks(beats,1.9,3.6)).toEqual([{time:2,downbeat:false},{time:2.5,downbeat:true},{time:3,downbeat:false},{time:3.5,downbeat:false}]);
   expect(gridClicks([],0,8)).toEqual([]);
-});
-test('the grid panel plays the original with clicks from the draft grid, then stops',async({page})=>{
-  await setup(page,plainTimeline);
-  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({body:sourceWav(),contentType:'audio/wav'}));
-  const panel=page.getByRole('group',{name:'拍格',exact:true});
-  await expect(panel.getByRole('button',{name:'原曲＋拍子對聽',exact:true})).toHaveCount(0);
-  await panel.getByRole('button',{name:'設定拍格',exact:true}).click();
-  await panel.getByLabel('速度（每分鐘拍數）').fill('120');
-  await panel.getByLabel('第 1 小節第 1 拍（秒）').fill('0.5');
-  await panel.getByRole('button',{name:'原曲＋拍子對聽',exact:true}).click();
-  await expect(panel.getByRole('button',{name:'停止對聽',exact:true})).toBeVisible();
-  await expect(panel.getByText('正在播放原曲＋拍子聲（沒有和弦音）；改了設定請重新對聽。',{exact:true})).toBeVisible();
-  await panel.getByRole('button',{name:'停止對聽',exact:true}).click();
-  await expect(panel.getByRole('button',{name:'原曲＋拍子對聽',exact:true})).toBeVisible();
-});
-test('listening to a draft grid on a phone keeps the grid panel in view instead of following the chords',async({page})=>{
-  await page.setViewportSize({width:390,height:844});
-  const many={...plainTimeline,song:{...plainTimeline.song,duration_seconds:60},chords:Array.from({length:30},(_,i)=>({...score.chords[0],id:`c${i}`,symbol:i%2?'G':'C',start:i*2,end:i*2+2}))};
-  await setup(page,many);
-  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({body:sourceWav(60),contentType:'audio/wav'}));
-  const panel=page.getByRole('group',{name:'拍格',exact:true});
-  await panel.getByRole('button',{name:'設定拍格',exact:true}).click();
-  await panel.getByLabel('速度（每分鐘拍數）').fill('120');
-  await panel.getByLabel('第 1 小節第 1 拍（秒）').fill('0');
-  await panel.getByRole('button',{name:'原曲＋拍子對聽',exact:true}).click();
-  await expect(panel.getByRole('button',{name:'停止對聽',exact:true})).toBeVisible();
-  await page.waitForTimeout(1500);
-  await expect(panel.getByRole('button',{name:/^設為目前播放位置/})).toBeInViewport();
-  await panel.getByRole('button',{name:'停止對聽',exact:true}).click();
 });
 test('following playback scrolls once per chord change and lets the player scroll back up meanwhile',async({page})=>{
   const many={...plainTimeline,song:{...plainTimeline.song,duration_seconds:60},chords:Array.from({length:6},(_,i)=>({...score.chords[0],id:`c${i}`,symbol:i%2?'G':'C',start:i*10,end:i*10+10}))};
@@ -1552,3 +1573,25 @@ test('a bar takes jianpu in place with a live beat count, a key row for symbols,
   await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
   expect(writes).toBe(0);
 });
+
+// PBI-07e: a separate beat-grid page with a looping metronome bar; changes take effect everywhere.
+import {nudgeGrid, gridBarAt, gridBarWindow} from '../src/constantBeatGrid';
+test('grid nudges stay in range, keep fine tempo precision, and windows follow bar numbers',()=>{
+  const g={bpm:120,beatsPerBar:4,anchor:0.5};
+  expect(nudgeGrid(g,{bpm:.01},60)).toEqual({...g,bpm:120.01});
+  expect(nudgeGrid(g,{bpm:-1000},60).bpm).toBe(20);
+  expect(nudgeGrid(g,{bpm:1000},60).bpm).toBe(300);
+  expect(nudgeGrid(g,{anchor:-.01},60)).toEqual({...g,anchor:.49});
+  expect(nudgeGrid(g,{anchor:-5},60).anchor).toBe(0);
+  expect(nudgeGrid(g,{anchor:100},60).anchor).toBe(59.999);
+  expect(gridBarAt(g,0.4)).toBe(0);
+  expect(gridBarAt(g,0.5)).toBe(1);
+  expect(gridBarAt(g,4.6)).toBe(3);
+  expect(gridBarWindow(g,3,4,60)).toEqual({start:4.5,end:12.5});
+  expect(gridBarWindow(g,28,4,60)).toEqual({start:54.5,end:60});
+  expect(gridBarWindow(g,0,2,60)).toEqual({start:0,end:2.5});
+  const fine={bpm:117.37,beatsPerBar:3,anchor:1.234};
+  expect(gridFromScore(applyConstantGrid(score as any,fine))).toEqual(fine);
+  expect(gridSummary(fine)).toContain('♩=117.37');
+});
+
