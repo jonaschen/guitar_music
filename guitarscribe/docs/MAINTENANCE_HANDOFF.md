@@ -140,7 +140,7 @@ gcloud storage du --summarize \
 | Capo、轉調及指型 | `services/capo.py`及`api.py`相關route | `CapoAdvice.tsx`、`ChordFingerings.tsx`、`App.tsx`的retuneScore |
 | 個人雲端、備份、發布 | `guitarscribe/infra/on_demand`（相對repo） | 同目錄的gateway／toolbar；不從舊ngrok腳本部署 |
 
-`root-practice.sqlite3`、`song-structure.sqlite3`、`chord-practice.sqlite3`、`learning-practice.sqlite3`各有獨立版本及來源契約；更改某層不應直接改另一層的資料。原Score revision與這些練習稿也不能互相當替代來源。
+`root-practice.sqlite3`、`song-structure.sqlite3`、`chord-practice.sqlite3`、`learning-practice.sqlite3`各有獨立版本及來源契約；更改某層不應直接改另一層的資料。（PO 2026-12-18 願景修訂：樂譜內容以工作譜為唯一來源，其他層依 backlog `PBI-09` 逐步改為工作譜的編輯視角；搬遷時保留舊資料為備份。）原Score revision與這些練習稿也不能互相當替代來源。
 
 ```sh
 # 在 guitarscribe/backend
