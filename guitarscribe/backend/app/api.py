@@ -759,6 +759,18 @@ async def load_revision(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/jobs/{job_id}/working-score", tags=["Revisions"], summary="Current working score of a song (every view edits this one)")
+async def working_score(job_id: str, revision_store: RevisionStore = Depends(get_revision_store)) -> dict:
+    revision_id = revision_store.current_revision(job_id)
+    if revision_id is None:
+        raise HTTPException(status_code=404, detail="No working score saved for this song yet")
+    try:
+        score = revision_store.load(revision_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"job_id": job_id, "revision_id": revision_id, "score": score.model_dump(mode="json")}
+
+
 @app.get("/revisions/{revision_id}/history", tags=["Revisions"])
 async def revision_history(revision_id: str, revision_store: RevisionStore = Depends(get_revision_store)) -> list[dict[str, str]]:
     try:

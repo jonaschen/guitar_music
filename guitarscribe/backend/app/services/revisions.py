@@ -54,6 +54,7 @@ class RevisionStore:
                 "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, created_at=excluded.created_at",
                 (resolved_id, resolved_id, payload, now),
             )
+            self._point_job(connection, score, resolved_id, now)
         return resolved_id
 
     def load(self, revision_id: str) -> SongScore:
@@ -85,7 +86,42 @@ class RevisionStore:
                 "INSERT INTO revisions(id, score_id, payload, created_at) VALUES (?, ?, ?, ?)",
                 (next_revision_id, score_id, payload, now),
             )
+            self._point_job(connection, score, next_revision_id, now)
         return next_revision_id
+
+    @staticmethod
+    def source_job_id(score: SongScore) -> str | None:
+        """The analysed song a score belongs to (same rule as the frontend's sourceJobId)."""
+        params = score.provenance.parameters or {}
+        job = params.get("candidate_source_job_id") or params.get("analysis_source_job_id")
+        return job if isinstance(job, str) and job else None
+
+    def _point_job(self, connection: sqlite3.Connection, score: SongScore, revision_id: str, now: str) -> None:
+        job = self.source_job_id(score)
+        if job is None:
+            return
+        # Created lazily on the first save, so an app release (restart only) leaves the database unchanged.
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS job_current_revisions ("
+            "job_id TEXT PRIMARY KEY, revision_id TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO job_current_revisions(job_id, revision_id, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(job_id) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
+            (job, revision_id, now),
+        )
+
+    def current_revision(self, job_id: str) -> str | None:
+        """Newest saved working score of a song, whichever view or device saved it."""
+        with self._connect() as connection:
+            if not connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_current_revisions'"
+            ).fetchone():
+                return None
+            row = connection.execute(
+                "SELECT revision_id FROM job_current_revisions WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        return row["revision_id"] if row else None
 
     def history(self, revision_id: str) -> list[dict[str, str]]:
         with self._connect() as connection:

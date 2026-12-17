@@ -1595,3 +1595,14 @@ test('grid nudges stay in range, keep fine tempo precision, and windows follow b
   expect(gridSummary(fine)).toContain('♩=117.37');
 });
 
+// PBI-09-0: opening a song shows its current working score from the server, on any device.
+test('opening a song loads the server working score instead of the original analysis',async({page})=>{
+  const edited={...score,chords:score.chords.map((c:any,i:number)=>i===0?{...c,symbol:'Am',edited:true,origin:'user'}:c),provenance:{...score.provenance,parameters:{...score.provenance.parameters,analysis_source_job_id:'product-job'}}};
+  let asked=0;
+  await page.route('**/jobs/product-job/working-score',r=>{asked++;return r.fulfill({json:{job_id:'product-job',revision_id:'phone-rev',score:edited}});});
+  await setup(page);
+  expect(asked).toBeGreaterThan(0);
+  await expect(page.getByLabel('Bar 1',{exact:true}).locator('button[data-chord-id]').first()).toContainText('Am');
+  await page.getByText('版本歷史與還原',{exact:true}).click();
+  await expect(page.getByLabel('Current working version')).toContainText('已保存');
+});

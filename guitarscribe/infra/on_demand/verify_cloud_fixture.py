@@ -134,6 +134,11 @@ def clean():
                         db.execute('DELETE FROM revisions WHERE score_id=?', (score_id,))
                         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone():
                             db.execute('DELETE FROM scores WHERE id=?', (score_id,))
+            # The fixture's own "current working score" pointer goes too; a pointer table it created is removed.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_current_revisions'").fetchone():
+                db.execute('DELETE FROM job_current_revisions WHERE job_id=?', (identifier,))
+                if 'job_current_revisions' not in state.get('baseline_tables', {}).get('revisions/guitarscribe.sqlite3', ['job_current_revisions']) and not db.execute('SELECT count(*) FROM job_current_revisions').fetchone()[0]:
+                    db.execute('DROP TABLE job_current_revisions')
             rev_count = db.execute('SELECT count(*) FROM revisions').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisions'").fetchone() else 0
             score_count = db.execute('SELECT count(*) FROM scores').fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").fetchone() else 0
             empty_rev = rev_count == 0 and score_count == 0

@@ -586,7 +586,15 @@ export function App() {
         setError("");
         if (job.status === "completed" && job.score) {
           let studioSynced: { revision_id: string; working_score: SongScore } | null = null;
+          // The one working score of this song, whichever view or device saved it last.
           try {
+            const wr = await fetch(`${API_BASE}/jobs/${encodeURIComponent(job.id)}/working-score`);
+            if (wr.ok) {
+              const ws = await wr.json();
+              if (typeof ws?.revision_id === "string" && ws.revision_id && ws?.score?.song) studioSynced = { revision_id: ws.revision_id, working_score: ws.score as SongScore };
+            }
+          } catch { /* Older servers have no working-score pointer; fall back below. */ }
+          if (!studioSynced) try {
             const sr = await fetch(`${API_BASE}/api/v1/jobs/${encodeURIComponent(job.id)}/studio-state`);
             if (sr.ok) {
               const st = await sr.json();
