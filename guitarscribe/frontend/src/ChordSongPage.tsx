@@ -83,10 +83,17 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
         return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
           <span className="measure-number">{bar.number===0?'起始':bar.number}</span>
-          <div className="measure-chords">{entries.length?entries.map(c=><button key={c.id} type="button" data-chord-id={c.id} data-start={Math.max(c.start,bar.start)} data-end={Math.min(c.end,bar.end)} className={playing&&playhead>=Math.max(c.start,bar.start)&&playhead<Math.min(c.end,bar.end)?'current-chord':''} disabled={!editing&&unavailable} aria-label={`${editing?'編輯':'播放'} ${barName(bar.number)} 的 ${c.symbol}`} title={`${c.symbol} · ${layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}`} onClick={()=>{
+          <div className="measure-chords">{entries.length?entries.flatMap((c,i)=>{
+            // Width follows beats, so a chord's length in the bar is visible at a glance.
+            const from=Math.max(c.start,bar.start),to=Math.min(c.end,bar.end),left=layout.fraction(from),width=layout.fraction(to)-left;
+            const prevEnd=i?layout.fraction(Math.min(entries[i-1].end,bar.end)):0,gap=left-prevEnd;
+            const piece=<button key={c.id} style={{flex:`0 0 ${(width*100).toFixed(3)}%`}} data-beats={layout.beats(from,to)??undefined} type="button" data-chord-id={c.id} data-start={Math.max(c.start,bar.start)} data-end={Math.min(c.end,bar.end)} className={playing&&playhead>=Math.max(c.start,bar.start)&&playhead<Math.min(c.end,bar.end)?'current-chord':''} disabled={!editing&&unavailable} aria-label={`${editing?'編輯':'播放'} ${barName(bar.number)} 的 ${c.symbol}`} title={`${c.symbol} · ${layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}`} onClick={()=>{
             if(editing){onStop();onEditChord?.(c.id,{start:bar.start,end:bar.end,bar:bar.number});}
             else {const from=Math.max(c.start,bar.start);onStop();if(loop&&(from<start||from>=end))setLoop(false);onPlay(mode,loop&&from>=start&&from<end?start:0,loop&&from>=start&&from<end?end:score.song.duration_seconds,loop&&from>=start&&from<end,from);}
-          }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>):<span className="no-chord">—</span>}</div>
+          }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>;
+            return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
+          }):<span className="no-chord">—</span>}
+          <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
           <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing}/>
         </div>;
       })}

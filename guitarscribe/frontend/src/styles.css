@@ -1138,3 +1138,15 @@ body:has(.chord-product) { background: #12161c; }
 .beat-grid-editor button { min-height: 2.5rem; }
 .beat-grid-editor [role="status"], .beat-grid-editor [role="alert"] { grid-column: 1 / -1; margin: 0; }
 .beat-grid-actions { grid-column: 1 / -1; display: flex; gap: .6rem; flex-wrap: wrap; }
+
+/* PBI-07b: in a bar, a chord's width is its beats; ticks mark each beat (bar start stronger). */
+.song-sheet .measure-chords { flex-wrap: nowrap; gap: 0; position: relative; padding-bottom: 12px; }
+.song-sheet .measure-chords > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; padding: 2px 4px; border-left: 2px solid rgba(137,194,167,.55); }
+.song-sheet .measure-chords > button > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.song-sheet .measure-chords .tie-mark { color: var(--text-muted); }
+.measure-gap { display: block; min-height: 1px; }
+.measure-beats { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; pointer-events: none; }
+.measure-beat { position: absolute; bottom: 0; width: 1px; height: 6px; background: #68717c; }
+.measure-downbeat { height: 8px; width: 2px; background: var(--accent-2); }
+.bar-alignment { margin: .5rem 0 .75rem; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+.bar-alignment [role="status"], .bar-alignment [role="alert"] { margin: 0; flex: 1 1 18rem; }

@@ -9,6 +9,7 @@ export function measureLayout(allBeats: SongScore["beats"], start: number, end: 
     ticks: [] as Array<{ beat: number; fraction: number }>,
     fraction: (time: number) => Math.max(0, Math.min(1, (time - start) / duration)),
     length: (from: number, to: number) => `${(to - from).toFixed(1)}s`,
+    beats: (_from: number, _to: number) => null as number | null,
   };
   const first = beats[0].beat;
   const last = beats[beats.length - 1];
@@ -27,6 +28,7 @@ export function measureLayout(allBeats: SongScore["beats"], start: number, end: 
   return {
     ticks: beats.map((beat) => ({ beat: beat.beat, fraction: position(beat.time) / total })),
     fraction: (time: number) => position(time) / total,
+    beats: (from: number, to: number) => Math.round((position(to) - position(from)) * 100) / 100 as number | null,
     length: (from: number, to: number) => {
       const count = position(to) - position(from);
       const rounded = Math.round(count * 100) / 100;

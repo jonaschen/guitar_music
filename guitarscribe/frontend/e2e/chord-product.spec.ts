@@ -1404,3 +1404,51 @@ test('following playback scrolls once per chord change and lets the player scrol
   expect(await page.evaluate(()=>scrollY)).toBe(0);
   await page.getByRole('button',{name:'暫停',exact:true}).click();
 });
+
+// PBI-07b: chords re-allocated around bars (bar > half bar > beat), shown as beat slots.
+import {planBarAlignment} from '../src/barAlignment';
+const looseChords=[
+  {...score.chords[0],id:'a',symbol:'C',start:.05,end:1.93},
+  {...score.chords[0],id:'b',symbol:'G',start:1.93,end:3.1},
+  {...score.chords[0],id:'c',symbol:'Am',start:3.1,end:3.4},
+  {...score.chords[0],id:'d',symbol:'Dm',start:3.4,end:3.6},
+  {...score.chords[0],id:'e',symbol:'Em',start:3.6,end:5.95},
+  {...score.chords[0],id:'f',symbol:'F',start:6.3,end:8,origin:'user'},
+];
+test('bar alignment snaps chord boundaries to bar, half bar or beat and folds chords shorter than a beat',()=>{
+  const loose={...score,chords:looseChords} as any,frozen=JSON.stringify(loose);
+  const plan=planBarAlignment(loose);
+  expect(JSON.stringify(loose)).toBe(frozen);
+  if('error' in plan)throw new Error(plan.error);
+  expect(plan.score.chords.map((c:any)=>[c.id,c.symbol,c.start,c.end])).toEqual([['a','C',0,2],['b','G',2,3],['c','Am',3,3.5],['e','Em',3.5,6],['f','F',6.3,8]]);
+  expect(plan.moved.map(m=>m.id)).toEqual(['a','b','c','e']);
+  expect(plan.folded.map(m=>m.symbol)).toEqual(['Dm']);
+  expect(plan.keptManual).toBe(1);
+  expect(plan.maxShiftBeats).toBeCloseTo(0.2,5);
+  const again=planBarAlignment(plan.score);
+  if('error' in again)throw new Error(again.error);
+  expect(again.moved).toEqual([]);expect(again.folded).toEqual([]);
+});
+test('bar alignment needs a beat grid first',()=>{
+  expect(planBarAlignment(plainTimeline as any)).toEqual({error:'請先設定拍格，再對齊和弦。'});
+});
+test('chords are previewed against bars, adopted in one undoable change, and drawn as beat slots',async({page})=>{
+  await setup(page,{...score,chords:looseChords});
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'aligned'}});});
+  const group=page.getByRole('group',{name:'和弦對齊小節',exact:true});
+  await group.getByRole('button',{name:'預覽：和弦對齊小節',exact:true}).click();
+  await expect(group.getByRole('status')).toHaveText('4 個和弦會對齊到拍子，最多移動 0.2 拍；1 個短於一拍的和弦會併入前後（Dm）；保留 1 個手動指定。和弦名稱不變，按「採用對齊」才會改。');
+  expect(saved).toBeUndefined();
+  await group.getByRole('button',{name:'採用對齊',exact:true}).click();
+  await expect(group.getByRole('status')).toHaveText('已對齊 4 個和弦；可按「復原」一次還原。');
+  await expect.poll(()=>saved?.score?.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['a',0,2],['b',2,3],['c',3,3.5],['e',3.5,6],['f',6.3,8]]);
+  const bar2=page.getByLabel('Bar 2',{exact:true});
+  await expect(bar2.locator('.measure-beat')).toHaveCount(4);
+  await expect(bar2.locator('button[data-chord-id]')).toHaveText(['G','Am','Em']);
+  expect(await bar2.locator('button[data-chord-id]').evaluateAll(els=>els.map(e=>(e as HTMLElement).dataset.beats))).toEqual(['2','1','1']);
+  const bar3=page.getByLabel('Bar 3',{exact:true});
+  expect(await bar3.locator('button[data-chord-id]').evaluateAll(els=>els.map(e=>[(e as HTMLElement).dataset.beats,e.textContent]))).toEqual([['4','Em —']]);
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect.poll(()=>saved?.score?.chords.map((c:any)=>c.start)).toEqual(looseChords.map(c=>c.start));
+});
