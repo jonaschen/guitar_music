@@ -1,5 +1,6 @@
 """Section-scoped chord drafts. The analysis, root and structure APIs stay separate."""
 import asyncio
+import logging
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,6 +13,11 @@ from .services.song_structure import source_for_job, StructureConflict
 from .services.chord_reuse import ChordReuseService, ReuseRequest, ReuseApply, ReuseUndo, ReuseNotFound
 
 
+from .services.score_chords import sync_working_chords
+
+logger = logging.getLogger(__name__)
+
+
 def get_chord_practice_store():
     return ChordPracticeStore(Settings.from_env().work_dir / 'chord-practice.sqlite3')
 
@@ -20,8 +26,18 @@ def get_chord_structure_path():
     return Settings.from_env().work_dir / 'song-structure.sqlite3'
 
 
-def create_chord_practice_router(get_job_service):
+def create_chord_practice_router(get_job_service, get_revision_store=None):
     router = APIRouter(prefix='/api/v1/jobs', tags=['Chord practice'])
+    revisions_dep = get_revision_store or (lambda: None)
+
+    def to_score(revisions, job_id, job, prev_doc, result):
+        """PBI-09d: changed decisions reach the working score; the practice save stands even if this fails."""
+        if revisions is None or job is None or not result.get('document'):
+            return
+        try:
+            sync_working_chords(revisions, job, job_id, prev_doc, result['document'])
+        except Exception:  # noqa: BLE001 - the chord score catches up on the next adoption
+            logger.exception('Working score chord sync failed for %s', job_id)
 
     def current(job_id, service):
         try:
@@ -67,15 +83,17 @@ def create_chord_practice_router(get_job_service):
 
     @router.put('/{job_id}/chord-practice')
     async def save(job_id: str, body: ChordSave, service=Depends(get_job_service), store=Depends(get_chord_practice_store),
-                   structure_path=Depends(get_chord_structure_path)):
+                   structure_path=Depends(get_chord_structure_path), revisions=Depends(revisions_dep)):
         def provider():
             source, job = current(job_id, service)
             return source, initial_document(job, source)
         def action():
             # Check availability before waiting for a structure lock. Recheck
             # both source hashes inside the guarded save via provider.
-            current(job_id, service)
+            source, job = current(job_id, service)
+            prev = store.read(job_id)['document'] or initial_document(job, source)
             result = store.save(job_id, body, provider, structure_path)
+            to_score(revisions, job_id, job, prev, result)
             return snapshot(result, result['document']['source'], dict(source=result['document']['source']))
         return await run(action)
 
@@ -96,9 +114,15 @@ def create_chord_practice_router(get_job_service):
 
     @router.post('/{job_id}/chord-practice/reuse-apply')
     async def reuse_apply(job_id: str, body: ReuseApply, service=Depends(get_job_service),
-                          store=Depends(get_chord_practice_store), structure_path=Depends(get_chord_structure_path)):
-        return await run(lambda: reuse_snapshot(ChordReuseService(store, structure_path).apply(
-            job_id, body, lambda: current(job_id, service)[0])))
+                          store=Depends(get_chord_practice_store), structure_path=Depends(get_chord_structure_path),
+                          revisions=Depends(revisions_dep)):
+        def action():
+            source, job = current(job_id, service)
+            prev = store.read(job_id)['document'] or initial_document(job, source)
+            result = ChordReuseService(store, structure_path).apply(job_id, body, lambda: current(job_id, service)[0])
+            to_score(revisions, job_id, job, prev, result['snapshot'])
+            return reuse_snapshot(result)
+        return await run(action)
 
     @router.get('/{job_id}/chord-practice/reuse-ledger')
     async def reuse_ledger(job_id: str, service=Depends(get_job_service),
@@ -110,8 +134,15 @@ def create_chord_practice_router(get_job_service):
 
     @router.post('/{job_id}/chord-practice/reuse-ledger/{operation_id}/undo')
     async def reuse_undo(job_id: str, operation_id: str, body: ReuseUndo, service=Depends(get_job_service),
-                         store=Depends(get_chord_practice_store), structure_path=Depends(get_chord_structure_path)):
-        return await run(lambda: reuse_snapshot(ChordReuseService(store, structure_path).undo(
-            job_id, operation_id, body, lambda: current(job_id, service)[0])))
+                         store=Depends(get_chord_practice_store), structure_path=Depends(get_chord_structure_path),
+                         revisions=Depends(revisions_dep)):
+        def action():
+            prev = store.read(job_id)['document']
+            result = ChordReuseService(store, structure_path).undo(job_id, operation_id, body, lambda: current(job_id, service)[0])
+            try: job = current(job_id, service)[1]
+            except HTTPException: job = None
+            to_score(revisions, job_id, job, prev, result['snapshot'])
+            return reuse_snapshot(result)
+        return await run(action)
 
     return router

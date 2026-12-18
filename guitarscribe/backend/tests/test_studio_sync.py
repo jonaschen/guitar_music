@@ -472,6 +472,8 @@ async def test_studio_sync_builds_on_the_working_score_and_keeps_its_other_edits
     working = studio_env.job.score.model_dump(mode='json')
     working['provenance']['parameters'] = {**working['provenance'].get('parameters', {}), 'analysis_source_job_id': 'song'}
     working['bar_notes'] = [{'bar': 3, 'lyric': '主歌第一句', 'notation': ''}]
+    # PBI-09d-2: a hand edit on the chord page in another section (chorus) must survive a verse save.
+    working['chords'][2] = {**working['chords'][2], 'symbol': 'Dm', 'origin': 'user', 'edited': True}
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
         saved = await c.post('/revisions', json={'score': working})
         assert saved.status_code == 200, saved.text
@@ -494,7 +496,8 @@ async def test_studio_sync_builds_on_the_working_score_and_keeps_its_other_edits
         assert undone.status_code == 200, undone.text
         after_undo = (await c.get('/jobs/song/working-score')).json()['score']
     assert [c['symbol'] for c in current['chords'] if 4.0 <= c['start'] < 8.0] == ['Fmaj7', 'G7']
+    assert [c['symbol'] for c in current['chords'] if c['start'] >= 8.0] == ['Dm']
     assert [(n['bar'], n['lyric']) for n in current['bar_notes']] == [(3, '主歌第一句')]
     # Undo returns the working score to how it was before the studio save, lyric included.
-    assert [c['symbol'] for c in after_undo['chords']] == ['C', 'Am', 'G']
+    assert [c['symbol'] for c in after_undo['chords']] == ['C', 'Am', 'Dm']
     assert [(n['bar'], n['lyric']) for n in after_undo['bar_notes']] == [(3, '主歌第一句')]

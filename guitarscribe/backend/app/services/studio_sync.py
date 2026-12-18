@@ -37,6 +37,7 @@ from .chord_practice import (
     initial_document as initial_chord_document,
 )
 from .revisions import RevisionStore
+from .score_chords import apply_chord_changes
 from .song_structure import (
     Identifier,
     SongStructureStore,
@@ -886,6 +887,9 @@ class StudioHarmonyTimingSyncService:
             allow_neighbor_override=request.allow_neighbor_chord_override,
         )
         projected_score = project_studio_score(base_score, job_id, validated_bars, next_chord_doc)
+        # PBI-09d-2: the working score's chords are the one truth; only the changed spans take the new decisions.
+        applied = apply_chord_changes(base_score, current_chord_doc, next_chord_doc)
+        projected_score = projected_score.model_copy(update={'chords': (applied or base_score).chords})
 
         # Verify section start/end align with bar boundaries when within song interior:
         bar_edges = {0.0, duration, *(b['start'] for b in validated_bars), *(b['end'] for b in validated_bars)}

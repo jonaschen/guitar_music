@@ -232,7 +232,7 @@ def get_job_service() -> AnalysisJobService:
 
 app.include_router(create_root_router(get_job_service))
 app.include_router(create_song_structure_router(get_job_service))
-app.include_router(create_chord_practice_router(get_job_service))
+app.include_router(create_chord_practice_router(get_job_service, get_revision_store))
 app.include_router(create_learning_router(get_job_service))
 app.include_router(create_studio_sync_router(get_job_service, get_revision_store))
 
