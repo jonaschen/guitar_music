@@ -1,0 +1,17 @@
+{
+  "release": "releases/2026-12-18-v1",
+  "app_commit": "f560ff6e0ace0c4523addc17049d2f633c0d33b1",
+  "program_identical_to": "464e380",
+  "app_sha256": "5ab646fd87e49631ec5f9a24afaf037c3df81eee8df9dc76c1cc23315603d740",
+  "previous_release": "releases/2026-12-17-v1 (be1a42e), kept at /srv/guitarscribe/releases/2026-12-18-v1/previous",
+  "scope": ["PBI-07e beat-grid page + metronome bar", "PBI-09-0 server working-score pointer + GET /jobs/{id}/working-score", "PBI-07f root page follows the score grid; root save-reply fix; bar numbering = chord score"],
+  "remote_ci": {"464e380": "50223475317 success (3 jobs)", "c029f72": "50225208156 success", "f560ff6": "50253801394 running at deploy time (docs-only change)"},
+  "local_tests": {"backend": "1527 passed", "build": "ok", "product_playwright": "124 passed", "ci_playwright": "404 passed / 4 skipped / 0 failed", "root_playwright": "55 passed"},
+  "pre_release_backup": {"manifest": "backups/manifests/20261218T080941Z-0017559fcb9e4ecc9585381d435ced70.json", "sha256": "4416ff1e6651a89d3e243e4db7074f2236e49778d3c0c41a5cc9cc9caaa330ae", "files": 175, "generation": "1797581586246900"},
+  "apply_result": {"databases": 6, "files": 169, "allowed_additions": [], "saved_progress_unchanged": true},
+  "live_checks": {"anonymous": 401, "library": [200, 27], "audio_range": 206, "bundle": "assets/index-Bvu-VpGe.js (same name as local build of the release commit)", "bundle_features": {"節拍器播放列": true, "拍格以和弦譜為準": true, "working-score": true, "已依和弦譜的拍格重新分段": true}, "working_score_unknown_song": 404, "backup_timer": "active", "job_read": [200, "completed"]},
+  "post_release_backup": {"manifest": "backups/manifests/20261218T081429Z-219c8090d2ab43d0af99a64b504d52c9.json", "sha256": "c39789e331ecbc964144bb908eb3a5fd9f1014f9be95d901e518ce9ca439651c", "files": 175, "generation": "1797581776395141"},
+  "pre_stop_backup": {"manifest": "backups/manifests/20261218T081626Z-19b07318a87549f59199d0d2fcfc4e8e.json", "generation": "1797581848335221"},
+  "vm_after": {"state": "stopped", "can_wake": true, "ledger_used_seconds": 51584, "ledger_remaining_seconds": 92416},
+  "limits": ["Formal songs were not written; save flows not exercised live (no verify_cloud_fixture run this time).", "KEEP_SONGS not re-read from host env this time; deployment.json keep_songs=true unchanged.", "Real-phone acceptance pending PO trial."]
+}
