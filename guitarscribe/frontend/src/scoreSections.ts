@@ -63,3 +63,18 @@ export function onlySmallMoves(doc:StructureDocument,aligned:{document:Structure
   const starts=doc.sections.map((s,i)=>big.has(s.id)?s.start:aligned.document.sections[i].start);
   return {...doc,sections:doc.sections.map((s,i)=>({...s,start:starts[i],end:i+1<starts.length?starts[i+1]:doc.source.duration}))};
 }
+
+/**
+ * For read-only views: the structure with section times from the score's bars, when the score holds this
+ * structure version (so a grid change shows up everywhere). Far-guessed sections keep their seconds.
+ */
+export function structureOnScore(doc:StructureDocument,score:SongScore|null|undefined,version:number):StructureDocument{
+  if(!score)return doc;
+  const aligned=alignStructure(doc,score,version);
+  return aligned?.follow?onlySmallMoves(doc,aligned):doc;
+}
+/** The song's working score from the server, or null. */
+export async function fetchWorkingScore(api:string,job:string,signal?:AbortSignal):Promise<SongScore|null>{
+  try{const r=await fetch(`${api}/jobs/${encodeURIComponent(job)}/working-score`,{signal});if(!r.ok)return null;
+    const w=await r.json();return w?.job_id===job&&w.score?.song?w.score as SongScore:null;}catch{return null;}
+}

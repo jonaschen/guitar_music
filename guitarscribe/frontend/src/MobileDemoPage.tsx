@@ -4,6 +4,7 @@ import {parseRootDocument,ROOT_NAMES,rootStamp,type RootDocument} from './rootPr
 import {parseStructure,type StructureDocument} from './songStructureDocument';
 import type {StudioBar,StudioStateSnapshot} from './studioHarmonyTiming';
 import './mobileDemo.css';
+import {fetchWorkingScore,structureOnScore} from './scoreSections';
 type Range={start:number;end:number};
 export function mobileDemoUrl(job:string){const url=new URL(location.pathname,location.origin);url.searchParams.set('practice','demo');url.searchParams.set('job',job);return url.pathname+url.search;}
 export function MobileDemoPage({job,api,title}:{job:string;api:string;title:string}){
@@ -23,7 +24,7 @@ export function MobileDemoPage({job,api,title}:{job:string;api:string;title:stri
   if(saved.job_id!==job||!saved.source_matches||!saved.current_source)throw Error('歌曲或錄音來源已變動，請回練習頁核對後再介紹。');
   let draft=saved.document,isCandidate=false;
   if(!draft){const reply=await fetch(endpoint+'/song-structure/analysis',{signal:controller.signal});if(!reply.ok)throw Error('這首歌尚未備妥結構初稿，請先從練習頁分析。');const analysis=await reply.json();if(analysis.job_id!==job||analysis.state!=='ready')throw Error('這首歌的結構初稿尚未完成，請先在練習頁準備，再開啟介紹。');draft=analysis.candidate;isCandidate=true;}
-  const document=parseStructure(JSON.stringify(draft),saved.current_source);if(document.source.job_id!==job)throw Error('歌曲來源不符。');
+  const document=parseStructure(JSON.stringify(isCandidate?draft:structureOnScore(draft,await fetchWorkingScore(api,job,controller.signal),Number(saved.version))),saved.current_source);if(document.source.job_id!==job)throw Error('歌曲來源不符。');
   const reply=await fetch(endpoint+'/root-practice',{signal:controller.signal});if(!reply.ok)throw Error('根音練習暫時無法讀取，請稍後重試。');const root=await reply.json();const {audio_sha256:_,...source}=document.source;
   if(root.job_id!==job)throw Error('根音來源不符。');const parsed=parseRootDocument(JSON.stringify(root.document),source);
   try{const sr=await fetch(endpoint+'/studio-state',{signal:controller.signal});if(sr.ok){const st=(await sr.json()) as StudioStateSnapshot;if(st.job_id===job){if(Array.isArray(st.chord_practice?.segments))setStudioChords(st.chord_practice.segments);if(Array.isArray(st.bars)&&st.bars.length)setStudioBars(st.bars);}}}catch{/* Read-only demo tolerates missing studio sync. */}

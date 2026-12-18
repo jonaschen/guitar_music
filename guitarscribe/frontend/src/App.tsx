@@ -716,7 +716,7 @@ export function App() {
     };
   }, [analysisJob?.id, analysisJob?.status]);
 
-  const structureSections = useStructureSections(API_BASE, analysisJob?.id ?? (score ? sourceJobId(score) : undefined), score?.song);
+  const structureSections = useStructureSections(API_BASE, analysisJob?.id ?? (score ? sourceJobId(score) : undefined), score);
   useEffect(() => { setFingeringScope("single"); setFingeringNotice(""); }, [selectedChordId]);
 
   useEffect(() => {

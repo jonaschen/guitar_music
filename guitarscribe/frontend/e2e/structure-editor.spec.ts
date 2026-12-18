@@ -208,7 +208,7 @@ test('candidate audition and current structure never play two recordings togethe
 });
 
 // PBI-09b step 2: the structure page lines sections up with the chord score's bar lines (PO 2026-12-18: follow bar numbers).
-import {alignStructure,onlySmallMoves} from '../src/scoreSections';
+import {alignStructure,onlySmallMoves,structureOnScore} from '../src/scoreSections';
 import {applyConstantGrid} from '../src/constantBeatGrid';
 import {readFileSync as readFixture} from 'node:fs';
 const fixture=JSON.parse(readFixture(new URL('./fixtures/accepted-chord-grid.json',import.meta.url),'utf8'));
@@ -261,4 +261,12 @@ test('following bar numbers still asks first when a section was placed on a far-
   // Small moves can go now; the far guess keeps its seconds.
   await panel.getByRole('button',{name:'只對齊小幅移動',exact:true}).click();
   await expect.poll(()=>server.document!.sections.map(s=>s.start)).toEqual([0,2.5,8]);
+});
+test('read-only views see sections on the score bars when the score holds this structure version',()=>{
+  expect(structureOnScore(seed,mirrored(1) as any,1).sections.map(s=>[s.start,s.end])).toEqual([[0,2.5],[2.5,6.5],[6.5,12]]);
+  expect(structureOnScore(seed,mirrored(1) as any,2)).toBe(seed);
+  expect(structureOnScore(seed,null,1)).toBe(seed);
+  const guessed=mirrored(1);guessed.sections[2]={...guessed.sections[2],snap_seconds:-3};
+  expect(structureOnScore(seed,guessed as any,1).sections.map(s=>s.start)).toEqual([0,2.5,8]);
+  expect(seed.sections[1].start).toBe(4);
 });

@@ -1,22 +1,27 @@
 import {useEffect, useMemo, useState} from 'react';
 import {parseStructureSections, planFingeringScope, type FingeringScope, type ScopeSection} from './fingeringScope';
 import type {SongScore} from './types';
+import {structureOnScore} from './scoreSections';
 
 /** Read-only song-structure sections for the current song; null when absent, changed or unreadable. */
-export function useStructureSections(api: string, jobId: string | undefined, song: SongScore['song'] | undefined) {
-  const [sections, setSections] = useState<ScopeSection[] | null>(null);
-  const duration = song?.duration_seconds, sourceStart = song?.source_start_seconds;
+export function useStructureSections(api: string, jobId: string | undefined, score: SongScore | null | undefined) {
+  const [result, setResult] = useState<any>(null);
+  const duration = score?.song.duration_seconds, sourceStart = score?.song.source_start_seconds;
   useEffect(() => {
-    setSections(null);
+    setResult(null);
     if (!jobId || duration === undefined) return;
     const controller = new AbortController();
     void fetch(`${api}/api/v1/jobs/${encodeURIComponent(jobId)}/song-structure`, {signal: controller.signal})
       .then(async response => response.ok ? response.json() : null)
-      .then(result => { if (!controller.signal.aborted) setSections(parseStructureSections(result, {duration_seconds: duration, source_start_seconds: sourceStart})); })
-      .catch(() => { if (!controller.signal.aborted) setSections(null); });
+      .then(value => { if (!controller.signal.aborted) setResult(value); })
+      .catch(() => { if (!controller.signal.aborted) setResult(null); });
     return () => controller.abort();
   }, [api, jobId, duration, sourceStart]);
-  return sections;
+  // PBI-09b: section times come from the score's bars when the score holds this structure version.
+  return useMemo(() => {
+    if (!result?.document || duration === undefined) return parseStructureSections(result, {duration_seconds: duration ?? 0, source_start_seconds: sourceStart});
+    return parseStructureSections({...result, document: structureOnScore(result.document, score, Number(result.version))}, {duration_seconds: duration, source_start_seconds: sourceStart});
+  }, [result, score, duration, sourceStart]);
 }
 
 type Props = {

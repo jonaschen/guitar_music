@@ -2,6 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {regridRoots,subdivideRootBar,isMetricalDocument,rootSegmentLabel} from '../src/rootMetricalSegments';
 import {rootClock} from '../src/rootPracticeAudio';
+import {applyConstantGrid} from '../src/constantBeatGrid';
 import {makeSpectrum, midiHz, spectrumMidi, spectrumColor, SPECTRUM_RATE} from '../src/rootSpectrum';
 import {parseRootDocument,splitRootSegment,mergeRootSegment} from '../src/rootPracticeDocument';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/accepted-chord-grid.json',import.meta.url),'utf8'));
@@ -951,6 +952,22 @@ test('song structure filters whole root segments and scopes original audio witho
  expect(server.document.segments).toHaveLength(2);expect(server.writes).toBe(0);
  await page.getByLabel('歌曲大段').selectOption('');
  await expect(page.getByRole('navigation',{name:'根音行進'}).getByRole('button')).toHaveCount(2);
+});
+
+test('the root page section list follows the bar lines of the chord score (PBI-09b)',async({page})=>{
+ const sections=[{id:'intro',start:0,end:3,label:'intro',display_label:'前奏',name_review_status:'user_confirmed',boundary_review_status:'user_confirmed',model_sections:[],note:''},{id:'verse',start:3,end:8,label:'verse',display_label:'主歌',name_review_status:'user_confirmed',boundary_review_status:'user_confirmed',model_sections:[],note:''}];
+ await page.route('**/api/v1/jobs/root-job/song-structure',r=>r.fulfill({json:{job_id:'root-job',version:5,source_matches:true,document:{schema_version:1,source:{...source,audio_sha256:'b'.repeat(64)},candidate_sha256:null,sections}}}));
+ // The score holds structure version 5 with the verse from bar 2; the grid puts bar 2 at 2.5 s.
+ await setup(page,false,score=>({...applyConstantGrid(manualGrid(120,4,.5)(score),{bpm:120,beatsPerBar:4,anchor:.5}),sections:[{id:'intro',label:'intro',display_label:'前奏',from_bar:0,snap_seconds:0},{id:'verse',label:'verse',display_label:'主歌',from_bar:2,snap_seconds:0}],sections_from:{structure_version:5}}));
+ await page.getByLabel('歌曲大段').selectOption('intro');
+ await expect(page.getByLabel('主要播放範圍')).toContainText('0:00.0–0:02.5');
+ // Links between pages still name the section by its saved structure times, so chord practice and
+ // the structure page recognise it.
+ const href=await page.getByRole('link',{name:'鎖定這段練和弦',exact:true}).getAttribute('href');
+ expect(new URL(href!,'http://x').searchParams.get('section_end')).toBe('3');
+ await page.goto(`/?job=root-job&practice=roots&structure=verse&structure_source=${source.fingerprint}&section_start=3&section_end=8`);
+ await expect(page.getByLabel('歌曲大段')).toHaveValue('verse');
+ await expect(page.getByLabel('歌曲結構導覽')).not.toContainText('連結的段落已改動');
 });
 
 test('main song screen opens visual practice for the current song without writing',async({page})=>{
