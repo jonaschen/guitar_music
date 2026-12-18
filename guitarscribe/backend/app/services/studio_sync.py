@@ -776,6 +776,23 @@ class StudioHarmonyTimingSyncService:
         self.revision_store = revision_store
         self.sync_store = sync_store
 
+    def _working_base(self, job, fallback_id: str | None) -> tuple[SongScore, str | None]:
+        """PBI-09d: build on the song's working score (one score edited from every view); otherwise on the
+        studio's last projection, otherwise on the original analysis."""
+        current = self.revision_store.current_revision(job.id)
+        for revision_id in (current, fallback_id):
+            if not revision_id:
+                continue
+            try:
+                score = self.revision_store.load(revision_id)
+            except FileNotFoundError:
+                continue
+            same = (abs(score.song.duration_seconds - job.score.song.duration_seconds) <= 1e-6
+                    and abs((score.song.source_start_seconds or 0.0) - (job.score.song.source_start_seconds or 0.0)) <= 1e-6)
+            if same:
+                return score, revision_id
+        return job.score, None
+
     def read_state(self, job, source: dict[str, Any]) -> dict[str, Any]:
         job_id = job.id
         source_obj = StructureSource.model_validate(source).model_dump(mode='json')
@@ -792,12 +809,8 @@ class StudioHarmonyTimingSyncService:
         if sync_snap and sync_snap['source'] == source_obj:
             sync_version = sync_snap['sync_version']
             bars = sync_snap['bars']
-            if sync_snap['revision_id']:
-                try:
-                    working_score = self.revision_store.load(sync_snap['revision_id'])
-                    revision_id = sync_snap['revision_id']
-                except FileNotFoundError:
-                    revision_id = None
+        working_score, revision_id = self._working_base(
+            job, sync_snap['revision_id'] if sync_snap and sync_snap['source'] == source_obj else None)
 
         if bars is None:
             bars = derive_studio_bars(working_score)
@@ -850,13 +863,7 @@ class StudioHarmonyTimingSyncService:
         if current_chord_doc['source'] != source_obj:
             raise StudioSyncConflict('和弦練習稿與目前錄音來源不符。')
 
-        prev_revision_id = sync_snap['revision_id'] if sync_snap else None
-        base_score = job.score
-        if prev_revision_id:
-            try:
-                base_score = self.revision_store.load(prev_revision_id)
-            except FileNotFoundError:
-                prev_revision_id = None
+        base_score, prev_revision_id = self._working_base(job, sync_snap['revision_id'] if sync_snap else None)
         prev_bars = sync_snap['bars'] if sync_snap else derive_studio_bars(base_score)
 
         # 2) Pure domain planning & validation (zero I/O mutations if any check fails!):

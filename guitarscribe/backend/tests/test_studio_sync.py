@@ -463,3 +463,38 @@ async def test_studio_sync_protects_neighbor_confirmed_chords_and_rejects_versio
             if seg['status'] == 'confirmed'
         ]
         assert confirmed_after_undo == [(2.0, 4.0, 'Cmaj7')]
+
+
+@pytest.mark.asyncio
+async def test_studio_sync_builds_on_the_working_score_and_keeps_its_other_edits(studio_env):
+    # PBI-09d: every view edits one working score. A studio save must start from the song's current working
+    # score (lyrics, sections, roots, grid made elsewhere), not from the original analysis.
+    working = studio_env.job.score.model_dump(mode='json')
+    working['provenance']['parameters'] = {**working['provenance'].get('parameters', {}), 'analysis_source_job_id': 'song'}
+    working['bar_notes'] = [{'bar': 3, 'lyric': '主歌第一句', 'notation': ''}]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as c:
+        saved = await c.post('/revisions', json={'score': working})
+        assert saved.status_code == 200, saved.text
+        assert (await c.get('/jobs/song/working-score')).json()['score']['bar_notes'][0]['lyric'] == '主歌第一句'
+        initial = (await c.get('/api/v1/jobs/song/studio-state')).json()
+        res = await c.post('/api/v1/jobs/song/studio-sync', json={
+            'expected_sync_version': initial['sync_version'],
+            'expected_structure_version': initial['structure_version'],
+            'expected_chord_version': initial['chord_version'],
+            'section_id': 'verse', 'new_section_start': 4.0, 'new_section_end': 8.0,
+            'bars': [{'number': n + 1, 'start': n * 2.0, 'end': n * 2.0 + 2.0} for n in range(6)],
+            'section_chords': [{'start': 4.0, 'end': 6.0, 'symbol': 'Fmaj7'}, {'start': 6.0, 'end': 8.0, 'symbol': 'G7'}],
+        })
+        assert res.status_code == 200, res.text
+        current = (await c.get('/jobs/song/working-score')).json()['score']
+        st = (await c.get('/api/v1/jobs/song/studio-state')).json()
+        undone = await c.post('/api/v1/jobs/song/studio-sync/undo', json={
+            'expected_sync_version': st['sync_version'], 'expected_structure_version': st['structure_version'],
+            'expected_chord_version': st['chord_version']})
+        assert undone.status_code == 200, undone.text
+        after_undo = (await c.get('/jobs/song/working-score')).json()['score']
+    assert [c['symbol'] for c in current['chords'] if 4.0 <= c['start'] < 8.0] == ['Fmaj7', 'G7']
+    assert [(n['bar'], n['lyric']) for n in current['bar_notes']] == [(3, '主歌第一句')]
+    # Undo returns the working score to how it was before the studio save, lyric included.
+    assert [c['symbol'] for c in after_undo['chords']] == ['C', 'Am', 'G']
+    assert [(n['bar'], n['lyric']) for n in after_undo['bar_notes']] == [(3, '主歌第一句')]
