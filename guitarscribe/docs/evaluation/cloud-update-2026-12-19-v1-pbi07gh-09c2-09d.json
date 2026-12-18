@@ -1,0 +1,101 @@
+{
+ "release": "releases/2026-12-19-v1",
+ "app_commit": "1496b3e5a4f533c7895b7e4ab612c3ccd6db80e7",
+ "app_sha256": "6be15e21706e46e3adf2cb8ca7419e0b8c0189be2441a8d599e655ab0022f841",
+ "app_bytes": 2066111,
+ "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-19-v1/ (app.tar.gz generation 1797636518415770)",
+ "previous_release": "releases/2026-12-18-v2 (98db53f), kept at /srv/guitarscribe/releases/2026-12-19-v1/previous",
+ "authorized_by": "PO 2026-12-19「更新部署」",
+ "scope": [
+  "PBI-09c-2 root page saves reach the working score immediately",
+  "PBI-07g beat grid loop in seconds + source/metronome volume",
+  "PBI-07h beat-mark timeline: mark beats by ear and eye, fit grid from marks",
+  "PBI-09d-1 spectrogram studio builds on the working score",
+  "PBI-09d-2 chord decisions change only their own spans of the working score",
+  "Test-only fixes for two flaky E2E waits"
+ ],
+ "remote_ci": {
+  "1496b3e/6d295b0": "50353193519 success (3 jobs)",
+  "2fc9239": "50333784002 success after rerun of failed job (flaky audio-clock test, since fixed)",
+  "8e575db+0a8da1f": "50323448411 success"
+ },
+ "local_tests": {
+  "backend": "1550 passed",
+  "ci_playwright": "420 passed / 4 skipped / 0 failed",
+  "section_chords_fullstack": "1 passed",
+  "studio_sync_fullstack": "1 passed",
+  "learning": "webkit 5 passed x2, chromium 5 passed"
+ },
+ "pre_release_state": {
+  "current_commit": "98db53ffa35affec89b5aeef3146287bd0865e7a",
+  "jobs": {
+   "completed": 27,
+   "failed": 14,
+   "cancelled": 1
+  },
+  "queued_or_running": 0,
+  "locks": 0,
+  "vm_woken_by_this_maintenance": true
+ },
+ "pre_release_backup": {
+  "manifest": "backups/manifests/20261218T233024Z-b3726425f7af4149a18962df49019aee.json",
+  "sha256": "ef1bd7a4580dcae5b565cb41e0f827c6a52e8aa6108cf0feb13ac7515360ff29",
+  "files": 175,
+  "generation": "1797636816765039",
+  "note": "started by the boot-time backup run; the manual start joined it"
+ },
+ "apply_result": {
+  "databases": 6,
+  "files": 169,
+  "allowed_additions": [],
+  "saved_progress_unchanged": true,
+  "finished_utc": "2026-12-18T23:35:25Z"
+ },
+ "live_checks": {
+  "anonymous": 401,
+  "library": [
+   200,
+   27
+  ],
+  "audio_range": 206,
+  "job_read": [
+   200,
+   "completed"
+  ],
+  "worksheet_read": 200,
+  "working_score_unknown_song": 404,
+  "bundle": "assets/index-9dD3SwFu.js, sha256 prefix d6ada7c280a3e05f identical to the package",
+  "bundle_markers": {
+   "拍點時間軸": true,
+   "用標記對齊拍格": true,
+   "節拍器音量": true,
+   "和弦譜暫時沒跟上": true
+  },
+  "no_melody_autodetect_entry": true,
+  "keep_songs": true,
+  "backup_timer": "active"
+ },
+ "post_release_backup": {
+  "manifest": "backups/manifests/20261218T233604Z-87ba105ff73f4210bb54ab3ec5a24f88.json",
+  "sha256": "c938160d1fc76c0fc2ca277d93b33b4c1742427a77999cffe6c6f1730b74b186",
+  "files": 175,
+  "generation": "1797637068500494"
+ },
+ "pre_stop_backup": {
+  "manifest": "backups/manifests/20261218T233817Z-6b7ec146fd8044cdbe1860401321e887.json",
+  "sha256": "fe91ab4ddd2a8fa0c872f41489d258531a8bef4779ffac0a02c67d504a7079b5",
+  "generation": "1797637163253933"
+ },
+ "vm_after": {
+  "state": "stopped",
+  "used_seconds": 53820,
+  "remaining_seconds": 90180
+ },
+ "limits": [
+  "No live save test on real songs (formal songs are not written).",
+  "Chord-to-score sync (09d-2) and root sync (09c-2) only write when the PO saves; not exercised on the cloud yet.",
+  "Beat-mark timeline feel and energy-peak visibility need the PO's own trial.",
+  "GET /backend/api/v1/jobs?limit=1 returns 405 (listing path does not accept GET); library endpoint used instead."
+ ],
+ "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-19-v1/previous (v2, 98db53f). No schema change in this release; score fields are the same as v2."
+}
