@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useSongNotes} from './SongNotes';
-import {barBeatCount, barLyricFor, setBarNotation} from './barLyrics';
+import {barBeatCount} from './barLyrics';
+import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, parseJianpuBar, type JianpuNote} from './jianpu';
 import type {NotePosition} from './songNoteTimeline';
 
@@ -20,8 +21,9 @@ function Note({note,total}:{note:JianpuNote;total:number}){
 /** Jianpu for one bar: Enter or 完成 keeps (only when it fits), Esc or 取消 leaves it as it was, empty removes. */
 export function BarMelody({bar,label,onEdit}:{bar:NotePosition;label:string;onEdit?:()=>void}){
   const notes=useSongNotes(),[draft,setDraft]=useState<string|null>(null);
-  if(!notes)return null;
-  const line=barLyricFor(notes.sheet.document,bar),saved=line?.notation??'',beats=barBeatCount(notes.score,bar)||4;
+  if(!notes||!notes.changeScore||typeof bar.number!=='number')return null;
+  const number=bar.number,changeScore=notes.changeScore;
+  const line=barNoteFor(notes.score,number),saved=line?.notation??'',beats=barBeatCount(notes.score,bar)||4;
   if(draft===null){
     if(!saved)return <button type="button" className="bar-melody bar-melody-empty" aria-label={`填寫 ${label} 簡譜`} onClick={()=>{onEdit?.();setDraft('');}}>＋簡譜</button>;
     const shown=parseJianpuBar(saved,beats),total=Math.max(beats,shown.total);
@@ -30,7 +32,7 @@ export function BarMelody({bar,label,onEdit}:{bar:NotePosition;label:string;onEd
     </button>;
   }
   const parsed=parseJianpuBar(draft,beats);
-  const done=()=>{if(parsed.error)return;notes.sheet.update(setBarNotation(notes.sheet.document,notes.score,bar,draft));setDraft(null);};
+  const done=()=>{if(parsed.error)return;if(draft.trim().replace(/\s+/g,' ')!==saved)changeScore(setBarNote(notes.score,number,'notation',draft));setDraft(null);};
   const add=(key:string)=>setDraft(text=>{const t=(text??'').trimEnd();return ATTACH.has(key)&&t?t+key:(t?t+' ':'')+key;});
   return <div className="bar-melody-editor">
     <input aria-label={`${label} 簡譜`} autoFocus value={draft} maxLength={500} inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false}

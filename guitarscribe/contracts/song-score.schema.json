@@ -124,6 +124,19 @@
         "label": { "type": "string" }
       }
     },
+    "bar_notes": {
+      "description": "Per-bar lyric and jianpu keyed by bar number (PBI-09a); stays on its bar when the beat grid changes.",
+      "type": ["array", "null"], "maxItems": 6000,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["bar"],
+        "properties": {
+          "bar": {"type": "integer", "minimum": 0, "maximum": 6000},
+          "lyric": {"type": "string", "maxLength": 2000},
+          "notation": {"type": "string", "maxLength": 2000},
+          "from_line": {"type": ["string", "null"], "maxLength": 80}
+        }
+      }
+    },
     "provenance": {
       "type": "object",
       "required": ["beat_engine", "chord_engine", "melody_engine"],

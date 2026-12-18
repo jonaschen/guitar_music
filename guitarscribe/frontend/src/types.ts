@@ -96,6 +96,8 @@ export type SongScore = {
     label: string;
   };
   lyrics?: LyricsTrack | null;
+  /** Per-bar lyric and jianpu, keyed by bar number (PBI-09a). */
+  bar_notes?: Array<{ bar: number; lyric: string; notation: string; from_line?: string }> | null;
   provenance: {
     beat_engine: string;
     chord_engine: string;

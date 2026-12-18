@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
-import {SongNotesProvider,LocatedSongNotes,useSongNotes} from './SongNotes';
+import {SongNotesProvider,LocatedSongNotes,useSongNotes,type ScoreWrites} from './SongNotes';
 import {LyricsWorksheet} from './LyricsWorksheet';
 import {BarLine} from './BarLyric';
 import {BarMelody} from './BarMelody';
@@ -12,9 +12,9 @@ type Props=ComponentProps<typeof AccompanimentReview> & {
   playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
   /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
   speed?:number; onSpeed?:(rate:number)=>void;
-};
+} & ScoreWrites;
 export function ChordSongPage(props:Props){
-  return <SongNotesProvider score={props.score}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
+  return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
 function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime}:Props){
   const notes=useSongNotes();

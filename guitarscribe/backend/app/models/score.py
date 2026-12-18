@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, model_validator
+from pydantic import ConfigDict, BaseModel, Field, model_validator
 from typing import Optional, Literal
 from .analysis import AccidentalPreference, BeatInfo, ChordEvent, MelodyNote, RhythmSuggestion
 from .lyrics import LyricsTrack
@@ -69,6 +69,15 @@ class SongRange(BaseModel):
     end: float = Field(gt=0, allow_inf_nan=False)
 
 
+class BarNote(BaseModel):
+    """One bar's lyric and jianpu, keyed by bar number so a new beat grid keeps it on its bar (PBI-09a)."""
+    model_config = ConfigDict(extra="forbid")
+    bar: int = Field(ge=0, le=6000)
+    lyric: str = Field(default="", max_length=2000)
+    notation: str = Field(default="", max_length=2000)
+    from_line: str | None = Field(default=None, max_length=80)
+
+
 class SongScore(BaseModel):
     schema_version: str = "1.0"
     song: SongInfo = Field(default_factory=SongInfo)
@@ -83,11 +92,14 @@ class SongScore(BaseModel):
     provenance: Provenance = Field(default_factory=Provenance)
     lyrics: LyricsTrack | None = None
     song_range: SongRange | None = None
+    bar_notes: list[BarNote] | None = Field(default=None, max_length=6000)
 
     @model_validator(mode="after")
     def validate_song_range(self):
         if self.analysis.timing_status == 'unmetered' and (self.beats or self.analysis.bpm != 0 or self.analysis.time_signature):
             raise ValueError('Unmetered scores must not expose an inferred tempo, meter or beat grid')
+        if self.bar_notes and len({n.bar for n in self.bar_notes}) != len(self.bar_notes):
+            raise ValueError("Each bar holds at most one bar note")
         if self.song_range and not 0 <= self.song_range.start < self.song_range.end <= self.song.duration_seconds:
             raise ValueError("Song range must stay within the source duration and have positive length")
         return self

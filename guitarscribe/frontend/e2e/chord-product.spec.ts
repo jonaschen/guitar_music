@@ -1474,35 +1474,66 @@ test('chords are previewed against bars, adopted in one undoable change, and dra
   await expect.poll(()=>saved?.score?.chords.map((c:any)=>c.start)).toEqual(looseChords.map(c=>c.start));
 });
 
-// PBI-08a: write lyrics straight into a bar; stored in the lyric worksheet, never in the score.
-import {barLyricFor, setBarLyric} from '../src/barLyrics';
-test('bar lyrics are worksheet lines anchored to exactly one bar, kept in time order and removed when emptied',()=>{
-  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
-  let doc={source:'',lines:[] as any[]};
-  doc=setBarLyric(doc,score as any,positions[2],'第三小節');
-  doc=setBarLyric(doc,score as any,positions[0],'  小手拉大手 ');
-  expect(doc.lines.map((l:any)=>[l.lyric,l.anchor.time,l.anchor.end,l.anchor.kind])).toEqual([['小手拉大手',0,2,'metered'],['第三小節',4,6,'metered']]);
-  expect(doc.lines[0].anchor).toMatchObject({grid_id:positions[0].grid_id,source_start_seconds:0,duration_seconds:8});
-  const id=barLyricFor(doc,positions[0])!.id;
-  doc=setBarLyric(doc,score as any,positions[0],'改過');
-  expect(barLyricFor(doc,positions[0])).toMatchObject({id,lyric:'改過'});
-  doc={...doc,lines:doc.lines.map((l:any)=>l.id===id?{...l,notation:'1 2 3'}:l)};
-  doc=setBarLyric(doc,score as any,positions[0],'');
-  expect(barLyricFor(doc,positions[0])).toMatchObject({id,lyric:'',notation:'1 2 3'});
-  doc=setBarLyric(doc,score as any,positions[2],'');
-  expect(barLyricFor(doc,positions[2])).toBeUndefined();
+// PBI-08a/08b → PBI-09a: bar lyrics and jianpu live in the working score, keyed by bar number,
+// so they stay on their bar when the beat grid changes (PO 2026-12-18). Song notes stay as a backup.
+import {barNoteFor, setBarNote, migrateBarNotes} from '../src/barNotes';
+import {barBeatCount} from '../src/barLyrics';
+test('bar notes are kept by bar number in the score, share one entry per bar and go when emptied',()=>{
+  let s:any=score;
+  s=setBarNote(s,3,'lyric','第三小節');
+  s=setBarNote(s,1,'lyric','  小手拉大手 ');
+  s=setBarNote(s,1,'notation',"  5 6   1' - ");
+  expect(s.bar_notes).toEqual([{bar:1,lyric:'小手拉大手',notation:"5 6 1' -"},{bar:3,lyric:'第三小節',notation:''}]);
+  expect(barNoteFor(s,1)).toMatchObject({lyric:'小手拉大手'});
+  s=setBarNote(s,1,'lyric','');
+  expect(barNoteFor(s,1)).toMatchObject({lyric:'',notation:"5 6 1' -"});
+  s=setBarNote(s,1,'notation','');
+  expect(barNoteFor(s,1)).toBeUndefined();
+  expect(s.bar_notes).toHaveLength(1);
+  expect(score.bar_notes).toBeUndefined();
+  // Bar numbers, not seconds: a new grid keeps every note on its bar.
+  const moved=applyConstantGrid(s,{bpm:100,beatsPerBar:4,anchor:.3});
+  expect(barNoteFor(moved,3)).toMatchObject({lyric:'第三小節'});
 });
-test('a bar takes lyrics in place: type, Enter to keep, Esc to cancel, empty to remove; the score is untouched',async({page})=>{
-  let sheet=emptySheet(),puts:any[]=[],writes=0;
-  await page.route('**/lyric-worksheet',r=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});const body=r.request().postDataJSON();puts.push(body.document);sheet={...sheet,document:body.document,version:sheet.version+1};return r.fulfill({json:sheet});});
+test('song-note lines on one bar move into the score once; other lines and the song notes stay as they are',()=>{
+  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
+  const at=(id:string,time:number,end:number|null,grid_id:string,extra={})=>({id,lyric:'',notation:'',start:null,end:null,...extra,
+    anchor:{time,end,source_start_seconds:0,duration_seconds:8,kind:'metered',grid_id}});
+  const doc={source:'',lines:[
+    at('exact',positions[1].start,positions[1].end,positions[1].grid_id,{lyric:'第二小節',notation:'1 2 3 4'}),
+    at('old-grid',positions[2].start+.07,positions[2].end+.07,'old-grid',{lyric:'舊拍格'}),
+    at('long',0,6,positions[0].grid_id,{lyric:'跨三小節'}),
+    at('point',1,null,positions[0].grid_id,{lyric:'一個點'}),
+  ]};
+  const before=JSON.stringify(doc);
+  const moved=migrateBarNotes(score as any,doc as any,positions)!;
+  expect(moved.bar_notes).toEqual([
+    {bar:bars[1].number,lyric:'第二小節',notation:'1 2 3 4',from_line:'exact'},
+    {bar:bars[2].number,lyric:'舊拍格',notation:'',from_line:'old-grid'}]);
+  expect(JSON.stringify(doc)).toBe(before);
+  // Nothing new to move, or already moved: no change.
+  expect(migrateBarNotes(moved,doc as any,positions)).toBeNull();
+  expect(migrateBarNotes(score as any,{source:'',lines:[]} as any,positions)).toBeNull();
+  // A bar the user already wrote in the score is never overwritten.
+  const own=setBarNote(score as any,bars[1].number,'lyric','我的');
+  expect(barNoteFor(migrateBarNotes(own,doc as any,positions)!,bars[1].number)).toMatchObject({lyric:'我的'});
+  expect(barBeatCount(score as any,positions[1])).toBe(4);
+});
+async function barNotesSetup(page:any,lines:any[]=[]){
+  let sheet={...emptySheet(),document:{source:'',lines}},sheetPuts=0;const saves:any[]=[];
+  await page.route('**/lyric-worksheet',(r:any)=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});sheetPuts++;const body=r.request().postDataJSON();sheet={...sheet,document:body.document,version:sheet.version+1};return r.fulfill({json:sheet});});
   await setup(page);
-  await page.route('**/revisions',r=>{writes++;return r.fulfill({json:{revision_id:'unexpected'}});});
+  await page.route('**/revisions',(r:any)=>{saves.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:`rev-${saves.length}`}});});
+  return {saves,puts:()=>sheetPuts};
+}
+test('a bar takes lyrics in place and saves them into the working score: Enter keeps, Esc cancels, empty removes, undo works',async({page})=>{
+  const {saves,puts}=await barNotesSetup(page);
   const bar2=page.getByLabel('Bar 2',{exact:true});
   await bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('小手拉大手');
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
   await expect(bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true})).toBeVisible();
-  await expect.poll(()=>puts.at(-1)?.lines.map((l:any)=>[l.lyric,l.anchor.time,l.anchor.end])).toEqual([['小手拉大手',2,4]]);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'小手拉大手',notation:''}]);
   await bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true}).click();
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('不要這個');
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Escape');
@@ -1511,8 +1542,58 @@ test('a bar takes lyrics in place: type, Enter to keep, Esc to cancel, empty to 
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('');
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
   await expect(bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true})).toBeVisible();
-  await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
-  expect(writes).toBe(0);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([]);
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手',exact:true})).toBeVisible();
+  expect(puts()).toBe(0);
+});
+test('a bar takes jianpu in place with a live beat count, a key row for symbols, and refuses an overfull bar',async({page})=>{
+  const {saves,puts}=await barNotesSetup(page);
+  const bar2=page.getByLabel('Bar 2',{exact:true}),input=bar2.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});
+  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  await input.fill("5 6 1'");
+  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 3／4 拍');
+  await bar2.getByRole('button',{name:'加入 -（延長一拍）',exact:true}).click();
+  await expect(input).toHaveValue("5 6 1' -");
+  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
+  await input.press('Enter');
+  const shown=bar2.getByRole('button',{name:"編輯 Bar 2 簡譜：5 6 1' -",exact:true});
+  await expect(shown).toBeVisible();
+  await expect(shown.locator('.jianpu-note')).toHaveCount(3);
+  expect(await shown.locator('.jianpu-note').evaluateAll(n=>n.map(e=>(e as HTMLElement).dataset.beats))).toEqual(['1','1','2']);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'',notation:"5 6 1' -"}]);
+  await shown.click();
+  await input.fill('1 2 3 4 5');
+  await expect(bar2.getByRole('alert')).toHaveText('這小節是 4 拍，目前填了 5 拍，多了 1 拍。');
+  await expect(bar2.getByRole('button',{name:'完成',exact:true})).toBeDisabled();
+  await input.press('Enter');
+  await expect(input).toBeVisible();
+  await input.press('Escape');
+  await expect(shown).toBeVisible();
+  await shown.click();await input.fill('');await bar2.getByRole('button',{name:'完成',exact:true}).click();
+  await expect(bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true})).toBeVisible();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([]);
+  expect(puts()).toBe(0);
+});
+test('bar lyrics written in song notes before move into the score on open, show once, and stay on their bar when the grid changes',async({page})=>{
+  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
+  const line={id:'kept',lyric:'舊的歌詞',notation:'1 2 3 4',start:null,end:null,anchor:{time:positions[1].start,end:positions[1].end,source_start_seconds:0,duration_seconds:8,kind:'metered',grid_id:'from-an-older-grid'}};
+  const {saves,puts}=await barNotesSetup(page,[line]);
+  const bar2=page.getByLabel('Bar 2',{exact:true});
+  await expect(bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：舊的歌詞',exact:true})).toBeVisible();
+  await expect(bar2.getByRole('button',{name:'編輯 Bar 2 簡譜：1 2 3 4',exact:true})).toBeVisible();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'舊的歌詞',notation:'1 2 3 4',from_line:'kept'}]);
+  await expect(page.locator('.located-song-note[data-note-id="kept"]')).toHaveCount(0);
+  // Change the first beat on the beat-grid page; the lyric stays on bar 2.
+  await page.getByRole('group',{name:'拍格'}).getByRole('button').click();
+  await page.getByRole('button',{name:'第一拍延後 0.05 秒',exact:true}).click();
+  await page.getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(page.getByLabel('Bar 2',{exact:true}).getByRole('button',{name:'編輯 Bar 2 歌詞：舊的歌詞',exact:true})).toBeVisible();
+  await expect.poll(()=>saves.at(-1)?.score?.provenance?.parameters?.manual_grid_anchor).toBeGreaterThan(0);
+  expect(saves.at(-1).score.bar_notes).toEqual([{bar:2,lyric:'舊的歌詞',notation:'1 2 3 4',from_line:'kept'}]);
+  await expect(page.locator('.located-song-note[data-note-id="kept"]')).toHaveCount(0);
+  expect(puts()).toBe(0);
 });
 
 // PBI-08b: jianpu melody per bar with note lengths in beats (stored as the bar line's notation).
@@ -1528,52 +1609,6 @@ test('jianpu bar text becomes notes with beat lengths, octaves and accidentals',
   expect(parseJianpuBar('',4)).toMatchObject({notes:[],total:0,error:''});
   expect(parseJianpuBar('1 2 3',4).total).toBe(3);
 });
-import {setBarNotation, barBeatCount} from '../src/barLyrics';
-test('bar melody shares the bar line with the lyric and knows how many beats the bar holds',()=>{
-  const bars=readingBars(score as any),positions=fullNotePositions(score as any,bars);
-  expect(barBeatCount(score as any,positions[1])).toBe(4);
-  let doc={source:'',lines:[] as any[]};
-  doc=setBarNotation(doc,score as any,positions[1],"  5 6 1' - ");
-  expect(doc.lines.map((l:any)=>[l.lyric,l.notation,l.anchor.time,l.anchor.end])).toEqual([['',"5 6 1' -",2,4]]);
-  doc=setBarLyric(doc,score as any,positions[1],'小手');
-  expect(doc.lines).toHaveLength(1);
-  doc=setBarNotation(doc,score as any,positions[1],'');
-  expect(barLyricFor(doc,positions[1])).toMatchObject({lyric:'小手',notation:''});
-  doc=setBarLyric(doc,score as any,positions[1],'');
-  expect(doc.lines).toEqual([]);
-});
-test('a bar takes jianpu in place with a live beat count, a key row for symbols, and refuses an overfull bar',async({page})=>{
-  let sheet=emptySheet(),puts:any[]=[],writes=0;
-  await page.route('**/lyric-worksheet',r=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});const body=r.request().postDataJSON();puts.push(body.document);sheet={...sheet,document:body.document,version:sheet.version+1};return r.fulfill({json:sheet});});
-  await setup(page);
-  await page.route('**/revisions',r=>{writes++;return r.fulfill({json:{revision_id:'unexpected'}});});
-  const bar2=page.getByLabel('Bar 2',{exact:true}),input=bar2.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});
-  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
-  await input.fill("5 6 1'");
-  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 3／4 拍');
-  await bar2.getByRole('button',{name:'加入 -（延長一拍）',exact:true}).click();
-  await expect(input).toHaveValue("5 6 1' -");
-  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
-  await input.press('Enter');
-  const shown=bar2.getByRole('button',{name:"編輯 Bar 2 簡譜：5 6 1' -",exact:true});
-  await expect(shown).toBeVisible();
-  await expect(shown.locator('.jianpu-note')).toHaveCount(3);
-  expect(await shown.locator('.jianpu-note').evaluateAll(n=>n.map(e=>(e as HTMLElement).dataset.beats))).toEqual(['1','1','2']);
-  await expect.poll(()=>puts.at(-1)?.lines.map((l:any)=>[l.lyric,l.notation,l.anchor.time,l.anchor.end])).toEqual([['',"5 6 1' -",2,4]]);
-  await shown.click();
-  await input.fill('1 2 3 4 5');
-  await expect(bar2.getByRole('alert')).toHaveText('這小節是 4 拍，目前填了 5 拍，多了 1 拍。');
-  await expect(bar2.getByRole('button',{name:'完成',exact:true})).toBeDisabled();
-  await input.press('Enter');
-  await expect(input).toBeVisible();
-  await input.press('Escape');
-  await expect(shown).toBeVisible();
-  await shown.click();await input.fill('');await bar2.getByRole('button',{name:'完成',exact:true}).click();
-  await expect(bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true})).toBeVisible();
-  await expect.poll(()=>puts.at(-1)?.lines).toEqual([]);
-  expect(writes).toBe(0);
-});
-
 // PBI-07e: a separate beat-grid page with a looping metronome bar; changes take effect everywhere.
 import {nudgeGrid, gridBarAt, gridBarWindow} from '../src/constantBeatGrid';
 test('grid nudges stay in range, keep fine tempo precision, and windows follow bar numbers',()=>{

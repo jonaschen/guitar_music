@@ -2,7 +2,7 @@ import type {SongScore} from './types';
 import {notationBars} from './melodyNotation';
 import type {TimingPreview} from './PartialTimingSheet';
 import type {WorksheetAnchor,WorksheetLine} from './worksheetDocument';
-export type NotePosition={start:number;end:number;label:string;kind:'metered'|'local';grid_id:string};
+export type NotePosition={start:number;end:number;label:string;kind:'metered'|'local';grid_id:string;/** Bar number on the score (metered positions only). */number?:number};
 /** Same cropped opening rule as the visible score; no second bar numbering scheme. */
 export function readingBars(score:SongScore){
   const raw=notationBars(score);
@@ -13,7 +13,7 @@ export function fullNotePositions(score:SongScore,bars:ReturnType<typeof reading
   const beats=score.beats;
   if(score.analysis.timing_status==='unmetered'||beats.length<2||beats.some((b,i)=>!Number.isFinite(b.time)||b.time<0||i>0&&b.time<=beats[i-1].time))return [];
   const grid_id=identity([score.analysis.time_signature,beats.map(b=>[b.time,b.beat,b.measure]),bars]);
-  return bars.map(b=>({start:b.start,end:b.end,label:b.number===0?'起始片段':`Bar ${b.number}`,kind:'metered',grid_id}));
+  return bars.map(b=>({start:b.start,end:b.end,label:b.number===0?'起始片段':`Bar ${b.number}`,kind:'metered',grid_id,number:b.number}));
 }
 export function localNotePositions(preview:TimingPreview|null):NotePosition[]{
   if(!preview)return [];

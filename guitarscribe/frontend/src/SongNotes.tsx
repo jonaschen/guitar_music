@@ -1,27 +1,37 @@
-import {createContext,useContext,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import type {SongScore} from './types';
 import {useWorksheet} from './worksheetState';
 import {sourceJobId} from './scoreVersion';
-import {anchorMatchesSource,anchorStatus,notesInRange,type NotePosition} from './songNoteTimeline';
+import {anchorMatchesSource,anchorStatus,fullNotePositions,notesInRange,readingBars,type NotePosition} from './songNoteTimeline';
+import {migrateBarNotes,movedLineIds} from './barNotes';
 import {isBarLine} from './barLyrics';
-type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void};
+type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void;
+  /** Write bar lyrics/jianpu into the working score (one undo step). */changeScore?:(next:SongScore)=>boolean};
 const Context=createContext<Notes|null>(null);
-function SourceNotes({job,score,children}:{job:string;score:SongScore;children:ReactNode}){
+function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:string;score:SongScore;children:ReactNode}&ScoreWrites){
   const api='/backend',sheet=useWorksheet(job,api),[request,setRequest]=useState<{id:string|null;nonce:number;scroll:boolean}>({id:null,nonce:0,scroll:true});
   const [marking,setMarking]=useState(false);
   const select=(id:string|null,scroll=true)=>setRequest(previous=>({id,nonce:previous.nonce+1,scroll}));
-  return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select}}>{children}</Context.Provider>;
+  // PBI-09a: bar lines written in song notes move into the working score once; song notes stay as a backup.
+  useEffect(()=>{
+    if(!sheet.loaded||!onScoreMigrate)return;
+    const moved=migrateBarNotes(score,sheet.document,fullNotePositions(score,readingBars(score)));
+    if(moved)onScoreMigrate(score,moved);
+  },[sheet.loaded,sheet.document,score]);
+  const changeScore=onScoreChange?(next:SongScore)=>onScoreChange(score,next):undefined;
+  return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select,changeScore}}>{children}</Context.Provider>;
 }
-export function SongNotesProvider({score,children}:{score:SongScore;children:ReactNode}){
+export type ScoreWrites={onScoreChange?:(base:SongScore,next:SongScore)=>boolean;onScoreMigrate?:(base:SongScore,next:SongScore)=>boolean};
+export function SongNotesProvider({score,children,onScoreChange,onScoreMigrate}:{score:SongScore;children:ReactNode}&ScoreWrites){
   const job=sourceJobId(score);
-  return job?<SourceNotes key={job} job={job} score={score}>{children}</SourceNotes>:<>{children}</>;
+  return job?<SourceNotes key={job} job={job} score={score} onScoreChange={onScoreChange} onScoreMigrate={onScoreMigrate}>{children}</SourceNotes>:<>{children}</>;
 }
 export const useSongNotes=()=>useContext(Context);
 /** Each inline occurrence points to the same persisted row; continuation is not another copy. */
 export function LocatedSongNotes({start,end,positions,onSeek,disabled,onEdit,exclude}:{start:number;end:number;positions:NotePosition[];onSeek:(time:number)=>void;disabled:boolean;onEdit?:()=>void;exclude?:NotePosition}){
   const notes=useSongNotes();if(!notes)return null;
   // A line anchored to exactly this bar is shown by the bar's own jianpu and lyric fields.
-  const rows=notesInRange(notes.sheet.document.lines,notes.score,start,end).filter(r=>!(exclude&&isBarLine(r,exclude)));
+  const moved=movedLineIds(notes.score),rows=notesInRange(notes.sheet.document.lines,notes.score,start,end).filter(r=>!moved.has(r.id)&&!(exclude&&isBarLine(r,exclude)));
   if(!rows.length)return null;
   return <div className="located-song-notes" aria-label={`歌詞與簡譜 ${start.toFixed(2)}–${end.toFixed(2)} 秒`}>
     {rows.map(row=>{
