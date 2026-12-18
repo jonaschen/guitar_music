@@ -1,6 +1,7 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SongScore} from './types';
-import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, nudgeGrid, tapTempo, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {BeatMarkTimeline} from './BeatMarkTimeline';
 
 const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
@@ -11,16 +12,19 @@ type Props={score:SongScore;playhead:number;playing:boolean;
   /** Every valid adjustment goes straight into the working score. */
   onChange:(grid:ConstantGrid)=>void;onClose:()=>void;
   /** Volumes shared with the chord score (0–1). */
-  sourceVolume:number;clickVolume:number;onSourceVolume:(v:number)=>void;onClickVolume:(v:number)=>void};
+  sourceVolume:number;clickVolume:number;onSourceVolume:(v:number)=>void;onClickVolume:(v:number)=>void;
+  /** For the timeline's sound picture. */
+  api:string;job:string|undefined};
 
 /** Beat-grid page: tune tempo, then the first beat, against a looping metronome over the original. */
-export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume}:Props){
+export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
   const duration=score.song.duration_seconds,saved=gridFromScore(score);
   const [grid,setGrid]=useState<ConstantGrid>(()=>saved??{bpm:score.analysis.bpm>0?+score.analysis.bpm.toFixed(2):120,beatsPerBar:Number(score.analysis.time_signature.split('/')[0])||4,anchor:0});
   const [text,setText]=useState({bpm:fmt(grid.bpm,2),anchor:fmt(grid.anchor,3)});
   // PO 2026-12-18: the loop is a time window; bars are not settled until the grid is.
   const [loopStart,setLoopStart]=useState(()=>Math.max(0,Math.min(Math.floor(playhead),Math.floor(duration-1)))),[loopLength,setLoopLength]=useState(8);
-  const [listening,setListening]=useState(false),[taps,setTaps]=useState<number[]>([]);
+  const [listening,setListening]=useState(false);
+  const markNow=useRef<()=>void>(()=>{}),registerMark=useCallback((mark:()=>void)=>{markNow.current=mark;},[]);
   const wasPlaying=useRef(false),playheadRef=useRef(playhead);playheadRef.current=playhead;
   useEffect(()=>{if(wasPlaying.current&&!playing)setListening(false);wasPlaying.current=playing;},[playing]);
 
@@ -36,10 +40,6 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
     if(nextText.bpm.trim()&&nextText.anchor.trim()&&!validateGrid(next,duration)){setGrid(next);onChange(next);}
   };
   const nudge=(delta:{bpm?:number;anchor?:number})=>set(nudgeGrid(heard,delta,duration));
-  const tap=()=>{
-    const now=performance.now()/1000,list=[...taps.filter(t=>now-t<4),now].slice(-8);setTaps(list);
-    const bpm=tapTempo(list);if(bpm!==null)set(nudgeGrid({...heard,bpm},{},duration));
-  };
 
   // While listening, any change restarts the loop from where the music is, with clicks from the new grid.
   const key=`${heard.bpm}|${heard.beatsPerBar}|${heard.anchor}|${window_.start}|${window_.end}|${clickVolume}`;
@@ -70,9 +70,11 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
     <p className="beat-grid-note">每次調整都會立刻存入樂譜，其他畫面同步生效；整段調整可用「復原」一次還原。</p>
     <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
     {error?<p role="alert">{error}</p>:null}
+    <BeatMarkTimeline api={api} job={job} duration={duration} window={window_} grid={heard} playhead={playhead} onApply={set} onMarkNow={registerMark}/>
     <div className="metronome-bar" role="group" aria-label="節拍器播放列">
       <div className="metronome-row">
         <button type="button" className="metronome-play" aria-pressed={listening} onClick={toggle}>{listening?'停止':'播放循環'}</button>
+        <button type="button" className="beat-mark-now" onClick={()=>markNow.current()}>標記拍點</button>
         <button type="button" aria-label="上一段" disabled={loopStart<=0} onClick={()=>setLoopStart(t=>Math.max(0,t-loopLength))}>◀</button>
         <span className="metronome-loop">{`循環 ${stamp(window_.start)}–${stamp(window_.end)}`}</span>
         <button type="button" aria-label="下一段" disabled={loopStart+loopLength>=duration} onClick={()=>setLoopStart(t=>t+loopLength)}>▶</button>
@@ -88,7 +90,7 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
         <input aria-label="速度（每分鐘拍數）" type="number" inputMode="decimal" min={20} max={300} step={0.01} value={text.bpm} onChange={e=>typed('bpm',e.target.value)}/>
         <div className="metronome-steps">{[-1,-.1,-.01].map(d=><button key={d} type="button" aria-label={`速度 −${-d}`} onClick={()=>nudge({bpm:d})}>{`−${-d}`}</button>)}</div>
         <div className="metronome-steps">{[.01,.1,1].map(d=><button key={d} type="button" aria-label={`速度 +${d}`} onClick={()=>nudge({bpm:d})}>{`+${d}`}</button>)}</div>
-        <div className="metronome-extra"><button type="button" aria-label="跟著拍子連按（估速度）" onClick={tap}>{taps.length?`跟著拍子連按（${taps.length}）`:'跟著拍子連按（估速度）'}</button><small>跟著歌曲的拍子連按 4 下以上，會自動估出速度。每拍 {beatSeconds(heard).toFixed(3)} 秒</small></div>
+        <div className="metronome-extra"><small>每拍 {beatSeconds(heard).toFixed(3)} 秒</small></div>
       </div>
       <div className="metronome-adjust">
         <span className="metronome-label">第一拍</span>

@@ -1210,3 +1210,24 @@ body:has(.chord-product) { background: #12161c; }
   .metronome-adjust > .metronome-steps:nth-of-type(1) { order: 2; }
   .metronome-steps button { flex: 1; }
 }
+
+/* PBI-07h: beat-mark timeline on the beat-grid page */
+.beat-timeline{margin:12px 0;padding:12px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.03)}
+.beat-timeline-help{margin:0 0 8px;font-size:.9rem;line-height:1.5}
+.beat-timeline-area{position:relative;height:110px;border-radius:6px;background:#0d1117;cursor:crosshair;overflow:hidden;touch-action:manipulation}
+.beat-energy{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.beat-energy polygon{fill:rgba(110,168,254,.45)}
+.beat-line,.preview-line,.beat-playhead{position:absolute;top:0;bottom:0;width:0;pointer-events:none}
+.beat-line{border-left:1px solid rgba(255,255,255,.28)}
+.beat-line.down{border-left:2px solid rgba(255,255,255,.75)}
+.preview-line{border-left:2px dashed #ffd166}
+.preview-line.down{border-left-width:3px}
+.beat-playhead{border-left:2px solid #ff5d5d}
+.beat-mark{position:absolute;top:50%;width:10px;height:30px;margin:-15px 0 0 -5px;padding:0;border:1px solid #111;border-radius:5px;background:#ff9f1c;cursor:pointer}
+.beat-mark:focus-visible{outline:2px solid #fff}
+.beat-timeline-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.beat-mark-now{font-size:1.05rem;font-weight:700;padding:10px 18px}
+.beat-timeline-preview{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;padding:8px;border-radius:6px;background:rgba(255,209,102,.12)}
+.beat-timeline-note{margin:6px 0 0;font-size:.85rem;opacity:.85}
+/* On phones the sticky bar would cover the timeline; it sits right below it instead. */
+@media (max-width: 640px){.beat-grid-page .metronome-bar{position:static;box-shadow:none}}

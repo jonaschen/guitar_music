@@ -1379,9 +1379,7 @@ test('the beat-grid page nudges tempo and first beat live, refuses bad input, an
   await expect(bar.getByText('循環 0:00–0:04',{exact:true})).toBeVisible();
   // Volumes for the original and the clicks are on this page, shared with the chord score.
   await bar.getByLabel('節拍器音量').fill('0.5');await bar.getByLabel('原曲音量').fill('0.3');
-  // Tap tempo says what it is for.
-  await expect(bar.getByRole('button',{name:'跟著拍子連按（估速度）',exact:true})).toBeVisible();
-  await expect(bar).toContainText('跟著歌曲的拍子連按 4 下以上，會自動估出速度。');
+
   await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
   await expect(summary).toContainText('♩=121.09');
   await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
@@ -1408,15 +1406,19 @@ test('the metronome bar loops the original with clicks and re-schedules them as 
   await bar.getByRole('button',{name:'停止',exact:true}).click();
   await expect(bar.getByRole('button',{name:'播放循環',exact:true})).toBeVisible();
 });
-test('on a phone the metronome bar stays on screen and fits the width',async({page})=>{
+// PBI-07h (PO 2026-12-18): on a phone the timeline and the play / mark buttons are on screen together;
+// a sticky bar with volumes and steps would cover the timeline, so it sits right below it instead.
+test('on a phone the beat timeline and the play and mark buttons fit on one screen',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await setup(page);
   await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();
-  const bar=metronome(page);
-  await expect(bar).toBeInViewport();
+  const bar=metronome(page),line=page.getByRole('group',{name:'拍點時間軸',exact:true});
+  await line.evaluate(e=>e.scrollIntoView({block:'start'}));
+  await expect(line.getByLabel('拍點時間軸畫面')).toBeInViewport({ratio:1});
+  for(const name of ['播放循環','標記拍點'])await expect(bar.getByRole('button',{name,exact:true})).toBeInViewport({ratio:1});
   const box=(await bar.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
-  for(const name of ['播放循環','速度 +1','第一拍延後 0.01 秒','設為目前位置'])await expect(bar.getByRole('button',{name,exact:true})).toBeInViewport();
+  for(const name of ['速度 +1','第一拍延後 0.01 秒','設為目前位置']){const b=bar.getByRole('button',{name,exact:true});await b.scrollIntoViewIfNeeded();await expect(b).toBeInViewport();}
 });
 import {gridClicks} from '../src/constantBeatGrid';
 test('grid clicks cover only the listened range and accent each bar start',()=>{
@@ -1680,6 +1682,69 @@ test('opening a song copies its root decisions into the working score; the root 
   expect(saves.at(-1).score.roots_from).toEqual({root_version:3});
   const count=saves.length;await page.waitForTimeout(2500);expect(saves.length).toBe(count);
   expect(rootWrites).toBe(0);
+});
+
+// PBI-07h: mark beats on a timeline by ear and eye; the marks give the tempo and first beat (PO 2026-12-18).
+import {energyEnvelope,gridFromMarks} from '../src/beatMarks';
+test('beat marks give tempo and first beat; the first mark is the bar\'s first beat',()=>{
+  const even=gridFromMarks([1,1.6,2.2,2.8],4,8)!;
+  expect(even.grid.bpm).toBeCloseTo(100,6);expect(even.grid.anchor).toBeCloseTo(1,6);expect(even.grid.beatsPerBar).toBe(4);
+  expect(even.errorMs).toBeCloseTo(0,6);
+  // A missed beat and hand jitter still give the pulse.
+  const rough=gridFromMarks([.51,1,1.49,2.52,3,3.49],4,8)!;
+  expect(rough.grid.bpm).toBeGreaterThan(119);expect(rough.grid.bpm).toBeLessThan(121);
+  expect(rough.grid.anchor).toBeCloseTo(.5,1);expect(rough.errorMs).toBeLessThan(20);
+  // Marks from a second pass of the loop land on the same beats.
+  const twice=gridFromMarks([1,1.6,2.2,2.8,1.01,1.59,2.21],4,8)!;
+  expect(twice.grid.bpm).toBeCloseTo(100,0);expect(twice.grid.anchor).toBeCloseTo(1,1);
+  expect(gridFromMarks([1,1.5,2],4,8)).toBeNull();
+});
+test('the timeline\'s sound picture follows the low end, where the kick drum and bass are',()=>{
+  const rate=11025,ch=new Float32Array(rate*2);
+  // 0–1 s: a 60 Hz thump; 1–2 s: a 2 kHz tone of the same strength.
+  for(let i=0;i<rate;i++)ch[i]=Math.sin(2*Math.PI*60*i/rate);
+  for(let i=rate;i<2*rate;i++)ch[i]=Math.sin(2*Math.PI*2000*i/rate);
+  const env=energyEnvelope([ch],rate,0,0,2,2);
+  expect(env[0]).toBeCloseTo(1,6);expect(env[1]).toBeLessThan(.15);
+});
+test('the beat-grid timeline takes marks by click or button, previews the fitted grid and applies it with undo',async({page})=>{
+  await setup(page);
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
+  const line=page.getByRole('group',{name:'拍點時間軸',exact:true});
+  await expect(line).toBeVisible();
+  // The current grid (120 bpm from 0 s) is drawn over the 8-second loop: 16 beats, 4 of them bar starts.
+  await expect(line.locator('.beat-line')).toHaveCount(16);await expect(line.locator('.beat-line.down')).toHaveCount(4);
+  const area=line.getByLabel('拍點時間軸畫面'),box=(await area.boundingBox())!;
+  for(const t of [1,1.6,2.2,2.8,3.4])await area.click({position:{x:t/8*box.width,y:box.height/2}});
+  await expect(line.getByRole('button',{name:/^拍點 /})).toHaveCount(5);
+  // A click on a mark removes it.
+  await line.getByRole('button',{name:/^拍點 0:03\.4/}).click();
+  await expect(line.getByRole('button',{name:/^拍點 /})).toHaveCount(4);
+  await line.getByRole('button',{name:'用標記對齊拍格',exact:true}).click();
+  // Clicks land on whole pixels, so the fit is within a few milliseconds of 100 bpm from 1 s.
+  const preview=await line.getByRole('status').innerText(),m=preview.match(/預覽：♩=([\d.]+)・第一拍 ([\d.]+) 秒/)!;
+  expect(Math.abs(Number(m[1])-100)).toBeLessThan(.6);expect(Math.abs(Number(m[2])-1)).toBeLessThan(.02);
+  await line.getByRole('button',{name:'套用',exact:true}).click();
+  expect(Math.abs(Number(await metronome(page).getByLabel('速度（每分鐘拍數）').inputValue())-100)).toBeLessThan(.6);
+  expect(Math.abs(Number(await metronome(page).getByLabel('第一拍（秒）').inputValue())-1)).toBeLessThan(.02);
+  await line.getByRole('button',{name:'清除標記',exact:true}).click();
+  await expect(line.getByRole('button',{name:/^拍點 /})).toHaveCount(0);
+  // The mark button puts a mark at the playhead.
+  await metronome(page).getByRole('button',{name:'標記拍點',exact:true}).click();
+  await expect(line.getByRole('button',{name:/^拍點 0:00\.0/})).toHaveCount(1);
+  // Space marks a beat even right after pressing play, without stopping the loop.
+  await metronome(page).getByRole('button',{name:'播放循環',exact:true}).click();
+  await expect(metronome(page).getByRole('button',{name:'停止',exact:true})).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(line.getByRole('button',{name:/^拍點 /})).toHaveCount(2);
+  await expect(metronome(page).getByRole('button',{name:'停止',exact:true})).toBeVisible();
+  await metronome(page).getByRole('button',{name:'停止',exact:true}).click();
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(summary).toContainText(`♩=${m[1]}・`);
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始');
 });
 
 // PBI-07e: a separate beat-grid page with a looping metronome bar; changes take effect everywhere.
