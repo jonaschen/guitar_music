@@ -1609,6 +1609,39 @@ test('jianpu bar text becomes notes with beat lengths, octaves and accidentals',
   expect(parseJianpuBar('',4)).toMatchObject({notes:[],total:0,error:''});
   expect(parseJianpuBar('1 2 3',4).total).toBe(3);
 });
+// PBI-09b step 1: saved song sections move into the working score by bar number (PO 2026-12-18: follow bar numbers like lyrics).
+import {sectionsFromStructure, sectionTimes} from '../src/scoreSections';
+const structureDoc=(cuts:Array<[number,number,string]>)=>({schema_version:1,source:{job_id:'product-job',fingerprint:'a'.repeat(64),audio_sha256:'b'.repeat(64),duration:8,source_start:0},candidate_sha256:null,
+  sections:cuts.map(([start,end,label],i)=>({id:`s${i}`,start,end,label,display_label:label==='verse'?'主歌':label==='chorus'?'副歌':'前奏',name_review_status:'user_confirmed',boundary_review_status:'user_confirmed',model_sections:[],note:''}))});
+test('song sections become bar-numbered sections of the score, snapping to the nearest bar line and noting how far',()=>{
+  const bars=readingBars(score as any);
+  const next=sectionsFromStructure(score as any,structureDoc([[0,4.1,'intro'],[4.1,8,'verse']]) as any,3)!;
+  expect(next.sections).toEqual([
+    {id:'s0',label:'intro',display_label:'前奏',from_bar:bars[0].number,snap_seconds:0},
+    {id:'s1',label:'verse',display_label:'主歌',from_bar:bars[2].number,snap_seconds:-.1}]);
+  expect(next.sections_from).toEqual({structure_version:3});
+  // Same structure version again: nothing to do.
+  expect(sectionsFromStructure(next,structureDoc([[0,4.1,'intro'],[4.1,8,'verse']]) as any,3)).toBeNull();
+  // Two cuts on one bar line: the later one moves to the next bar so no section disappears.
+  const tight=sectionsFromStructure(score as any,structureDoc([[0,4,'intro'],[4,4.3,'verse'],[4.3,8,'chorus']]) as any,4)!;
+  expect(tight.sections!.map(s=>s.from_bar)).toEqual([bars[0].number,bars[2].number,bars[3].number]);
+  // Seconds come back from the current grid; a new grid keeps every section on its bars.
+  expect(sectionTimes(next).map(s=>[s.id,s.start,s.end])).toEqual([['s0',0,4],['s1',4,8]]);
+  const moved=applyConstantGrid(next,{bpm:120,beatsPerBar:4,anchor:.5});
+  const times=sectionTimes(moved);
+  expect(times[1].start).toBeCloseTo(4.5,6);expect(times[1].end).toBe(8);expect(times[0].start).toBe(0);
+  expect(moved.sections).toEqual(next.sections);
+});
+test('opening a song copies its saved sections into the working score once; the structure data is not written',async({page})=>{
+  let structureWrites=0;
+  await page.route('**/api/v1/jobs/product-job/song-structure',(r:any)=>{if(r.request().method()!=='GET')structureWrites++;return r.fulfill({json:{job_id:'product-job',version:2,updated_at:null,document:structureDoc([[0,4,'intro'],[4,8,'chorus']]),current_source:null,source_matches:true,source_error:null}});});
+  const {saves}=await barNotesSetup(page);
+  await expect.poll(()=>saves.at(-1)?.score?.sections?.map((s:any)=>[s.label,s.from_bar])).toEqual([['intro',1],['chorus',3]]);
+  expect(saves.at(-1).score.sections_from).toEqual({structure_version:2});
+  const count=saves.length;await page.waitForTimeout(2500);expect(saves.length).toBe(count);
+  expect(structureWrites).toBe(0);
+});
+
 // PBI-07e: a separate beat-grid page with a looping metronome bar; changes take effect everywhere.
 import {nudgeGrid, gridBarAt, gridBarWindow} from '../src/constantBeatGrid';
 test('grid nudges stay in range, keep fine tempo precision, and windows follow bar numbers',()=>{

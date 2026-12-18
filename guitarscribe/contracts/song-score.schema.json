@@ -137,6 +137,21 @@
         }
       }
     },
+    "sections": {
+      "description": "Song sections by starting bar number (PBI-09b); each runs until the next. Seconds come from the current beat grid.",
+      "type": ["array", "null"], "maxItems": 2000,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "label", "display_label", "from_bar"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 80},
+          "label": {"type": "string", "maxLength": 40},
+          "display_label": {"type": "string", "minLength": 1, "maxLength": 120},
+          "from_bar": {"type": "integer", "minimum": 0, "maximum": 6000},
+          "snap_seconds": {"type": "number"}
+        }
+      }
+    },
+    "sections_from": {"type": ["object", "null"], "additionalProperties": false, "properties": {"structure_version": {"type": "integer", "minimum": 0}}},
     "provenance": {
       "type": "object",
       "required": ["beat_engine", "chord_engine", "melody_engine"],

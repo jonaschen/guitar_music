@@ -4,6 +4,8 @@ import {useWorksheet} from './worksheetState';
 import {sourceJobId} from './scoreVersion';
 import {anchorMatchesSource,anchorStatus,fullNotePositions,notesInRange,readingBars,type NotePosition} from './songNoteTimeline';
 import {migrateBarNotes,movedLineIds} from './barNotes';
+import {sectionsFromStructure} from './scoreSections';
+import type {StructureSnapshot} from './songStructureDocument';
 import {isBarLine} from './barLyrics';
 type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void;
   /** Write bar lyrics/jianpu into the working score (one undo step). */changeScore?:(next:SongScore)=>boolean};
@@ -18,6 +20,19 @@ function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:stri
     const moved=migrateBarNotes(score,sheet.document,fullNotePositions(score,readingBars(score)));
     if(moved)onScoreMigrate(score,moved);
   },[sheet.loaded,sheet.document,score]);
+  // PBI-09b: saved song sections are copied into the working score by bar number; the structure data stays as it is.
+  const [structure,setStructure]=useState<StructureSnapshot|null>(null);
+  useEffect(()=>{
+    if(!onScoreMigrate)return;
+    const controller=new AbortController();
+    void fetch(`${api}/api/v1/jobs/${encodeURIComponent(job)}/song-structure`,{signal:controller.signal}).then(r=>r.ok?r.json():null).then(s=>{if(s&&s.job_id===job)setStructure(s);}).catch(()=>{/* Sections stay as they are. */});
+    return()=>controller.abort();
+  },[api,job]);
+  useEffect(()=>{
+    if(!onScoreMigrate||!structure?.document||structure.source_matches===false)return;
+    const next=sectionsFromStructure(score,structure.document,structure.version);
+    if(next)onScoreMigrate(score,next);
+  },[structure,score]);
   const changeScore=onScoreChange?(next:SongScore)=>onScoreChange(score,next):undefined;
   return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select,changeScore}}>{children}</Context.Provider>;
 }

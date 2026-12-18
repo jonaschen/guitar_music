@@ -98,6 +98,9 @@ export type SongScore = {
   lyrics?: LyricsTrack | null;
   /** Per-bar lyric and jianpu, keyed by bar number (PBI-09a). */
   bar_notes?: Array<{ bar: number; lyric: string; notation: string; from_line?: string }> | null;
+  /** Song sections by bar number (PBI-09b); seconds come from the current grid. */
+  sections?: Array<{ id: string; label: string; display_label: string; from_bar: number; snap_seconds: number }> | null;
+  sections_from?: { structure_version: number } | null;
   provenance: {
     beat_engine: string;
     chord_engine: string;

@@ -50,3 +50,26 @@ async def test_the_working_score_endpoint_returns_bar_notes(tmp_path):
             assert [{k: v for k, v in n.items() if v is not None} for n in got] == NOTES
     finally:
         app.dependency_overrides.pop(get_revision_store, None)
+
+
+SECTIONS = [{"id": "s0", "label": "intro", "display_label": "前奏", "from_bar": 0, "snap_seconds": 0.0},
+            {"id": "s1", "label": "chorus", "display_label": "副歌", "from_bar": 5, "snap_seconds": -0.12}]
+
+
+def test_bar_numbered_sections_are_kept_with_where_they_came_from(tmp_path):
+    store = RevisionStore(tmp_path / "revisions")
+    score = SongScore.model_validate({**make_score().model_dump(mode="json"), "sections": SECTIONS, "sections_from": {"structure_version": 7}})
+    loaded = store.load(store.save(score)).model_dump(mode="json", exclude_none=True)
+    assert loaded["sections"] == SECTIONS and loaded["sections_from"] == {"structure_version": 7}
+    assert SongScore.model_validate(make_score().model_dump(mode="json")).sections is None
+
+
+@pytest.mark.parametrize("bad", [
+    [SECTIONS[1], SECTIONS[0]],
+    [SECTIONS[0], {**SECTIONS[1], "from_bar": 0}],
+    [{**SECTIONS[0], "display_label": ""}],
+    [{**SECTIONS[0], "extra": True}],
+])
+def test_sections_must_rise_bar_by_bar(bad):
+    with pytest.raises(ValidationError):
+        SongScore.model_validate({**make_score().model_dump(mode="json"), "sections": bad})

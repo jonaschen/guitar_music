@@ -78,6 +78,21 @@ class BarNote(BaseModel):
     from_line: str | None = Field(default=None, max_length=80)
 
 
+class ScoreSection(BaseModel):
+    """A song section starting at a bar number; it runs until the next section (PBI-09b)."""
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    label: str = Field(min_length=1, max_length=40)
+    display_label: str = Field(min_length=1, max_length=120)
+    from_bar: int = Field(ge=0, le=6000)
+    snap_seconds: float = Field(default=0.0, allow_inf_nan=False)
+
+
+class SectionsSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    structure_version: int = Field(ge=0)
+
+
 class SongScore(BaseModel):
     schema_version: str = "1.0"
     song: SongInfo = Field(default_factory=SongInfo)
@@ -93,6 +108,8 @@ class SongScore(BaseModel):
     lyrics: LyricsTrack | None = None
     song_range: SongRange | None = None
     bar_notes: list[BarNote] | None = Field(default=None, max_length=6000)
+    sections: list[ScoreSection] | None = Field(default=None, max_length=2000)
+    sections_from: SectionsSource | None = None
 
     @model_validator(mode="after")
     def validate_song_range(self):
@@ -100,6 +117,10 @@ class SongScore(BaseModel):
             raise ValueError('Unmetered scores must not expose an inferred tempo, meter or beat grid')
         if self.bar_notes and len({n.bar for n in self.bar_notes}) != len(self.bar_notes):
             raise ValueError("Each bar holds at most one bar note")
+        if self.sections and any(b.from_bar <= a.from_bar for a, b in zip(self.sections, self.sections[1:])):
+            raise ValueError("Sections must start on rising bar numbers")
+        if self.sections and len({s.id for s in self.sections}) != len(self.sections):
+            raise ValueError("Section IDs must be unique")
         if self.song_range and not 0 <= self.song_range.start < self.song_range.end <= self.song.duration_seconds:
             raise ValueError("Song range must stay within the source duration and have positive length")
         return self
