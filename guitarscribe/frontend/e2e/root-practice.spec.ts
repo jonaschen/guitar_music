@@ -206,6 +206,34 @@ test('workflow keeps tools optional and preserves target, playback and pending-g
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
 
+test('each root save is copied into the working score right away; the root data stays the record (PBI-09c)',async({page})=>{
+  const server=await setup(page,false,score=>({...score,provenance:{...score.provenance,parameters:{analysis_source_job_id:'root-job'}}}));
+  const posts:any[]=[];
+  await page.route('**/revisions',r=>{posts.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:'working-rev'}});});
+  await page.getByRole('button',{name:'參考音 E2',exact:true}).click();
+  await page.getByRole('button',{name:'採用這個根音',exact:true}).click();
+  await expect.poll(()=>server.document.segments[0].root).toBe(4);
+  await expect.poll(()=>posts.at(-1)?.score?.roots_from?.root_version).toBe(server.version);
+  const last=posts.at(-1);
+  expect(last.revision_id).toBe('working-rev');
+  expect(last.score.roots).toEqual([{id:server.document.segments[0].id,start:server.document.segments[0].start,end:server.document.segments[0].end,root:4,status:'confirmed',original_root:server.document.segments[0].original_root}]);
+  // Undo in the root page takes the root out of the score too.
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect.poll(()=>server.document.segments[0].root).toBeNull();
+  await expect.poll(()=>posts.at(-1)?.score?.roots_from?.root_version).toBe(server.version);
+  expect(posts.at(-1).score.roots).toEqual([]);
+});
+
+test('a failed score copy keeps the root save and says the chord score will catch up',async({page})=>{
+  const server=await setup(page,false,score=>({...score,provenance:{...score.provenance,parameters:{analysis_source_job_id:'root-job'}}}));
+  await page.route('**/revisions',r=>r.fulfill({status:500,json:{detail:'down'}}));
+  await page.getByRole('button',{name:'參考音 E2',exact:true}).click();
+  await page.getByRole('button',{name:'採用這個根音',exact:true}).click();
+  await expect.poll(()=>server.document.segments[0].root).toBe(4);
+  await expect(page.getByLabel('根音保存狀態')).toHaveText('已保存');
+  await expect(page.getByText('根音已保存；和弦譜暫時沒跟上，下次打開和弦譜時會自動補上。',{exact:true})).toBeVisible();
+});
+
 test('workflow journey adopts one segment, clears unadopted trial on next, marks unsure, undoes and reopens',async({page})=>{
   const server=await setup(page,false);
   await expect(page.getByLabel('採用目標')).toContainText('第 1 段');

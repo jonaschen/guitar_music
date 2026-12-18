@@ -14,6 +14,8 @@ import {ROOT_NAMES,mergeRootSegment,parseRootDocument,rootStamp,rootText,splitRo
 import {RootPracticeAudio,type RootAudioMode} from './rootPracticeAudio';
 import {ROOT_AUDITION_MIN,ROOT_AUDITION_MAX,ROOT_AUDITION_ORDER,rootAuditionMidi,rootAuditionName,auditionMidiName} from './rootPracticePitch';
 import './rootPractice.css';
+import {rootsFromPractice} from './scoreRoots';
+import type {SongScore} from './types';
 
 type Candidate={pitch_class:number;name:string;rank:number;score:number};
 type EvidenceState={state:string;message:string};
@@ -68,6 +70,22 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
   },[endpoint,job]);
   // The grid set on the working score (beat-grid page) is the one grid of the song; roots follow it.
   const [scoreGrid,setScoreGrid]=useState<RootGrid|null>(null);
+  // PBI-09c: each confirmed root save is copied into the working score (roots follow the original's time).
+  const working=useRef<{revision:string;score:SongScore}|null>(null),[workingLoaded,setWorkingLoaded]=useState(false);
+  const scoreWrite=useRef<Promise<void>>(Promise.resolve()),[scoreSyncNote,setScoreSyncNote]=useState('');
+  useEffect(()=>{
+    if(!workingLoaded||!doc||!sheet.synced||!sheet.version)return;
+    const version=sheet.version,saved=doc;
+    scoreWrite.current=scoreWrite.current.then(async()=>{
+      const w=working.current;if(!w)return;
+      const next=rootsFromPractice(w.score,saved,version);if(!next)return;
+      try{
+        const r=await fetch(`${api}/revisions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision_id:w.revision,score:next})});
+        if(!r.ok)throw Error();
+        working.current={revision:w.revision,score:next};setScoreSyncNote('');
+      }catch{setScoreSyncNote('根音已保存；和弦譜暫時沒跟上，下次打開和弦譜時會自動補上。');}
+    });
+  },[workingLoaded,doc,sheet.synced,sheet.version,api]);
   useEffect(()=>{
     const controller=new AbortController();
     void(async()=>{
@@ -76,6 +94,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
         if(!r.ok)return;
         const ws=await r.json();
         if(controller.signal.aborted||ws?.job_id!==job||!ws?.score?.provenance)return;
+        working.current={revision:ws.revision_id,score:ws.score};setWorkingLoaded(true);
         setScoreGrid(rootGridFromScore(ws.score));
       }catch{/* Without a working score the root page keeps its own grid. */}
     })();
@@ -315,6 +334,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
         <span aria-label="目前播放聲音">{audioState==='idle'?'已暫停 · 下次播放原曲':mode==='source'?'原曲':scope==='whole'||scope==='range'?'原曲＋已採用根音（回顧）':mode==='root'?'比較音':'原曲＋比較音'}{metronomeActive?'＋節拍聲':''}</span>
       </section>
       {gridNotice?<p role="status" className="root-grid-synced">{gridNotice}</p>:null}
+      {scoreSyncNote?<p role="status" className="root-grid-synced">{scoreSyncNote}</p>:null}
       {doc.grid&&gridChanged?<div role="alert" aria-label="拍格需要確認" className="root-problem">拍格已改動，採用前請預覽並套用分段。<button onClick={()=>{showTools(true);toolsPanel.current?.scrollIntoView({block:'nearest'});}}>調整並套用拍格</button></div>:null}
       <div className="root-workspace">
       <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} workingChords={studioChords} studioBars={studioBars} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
