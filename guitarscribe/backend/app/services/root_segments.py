@@ -85,7 +85,9 @@ def segmentation_plan(document, grid, evidence=None):
     spans = bars(grid, duration)
     segments, exceptions = [], []
     frame_index = 0
-    for number, (raw_start, raw_end) in enumerate(spans, 1):
+    # Same bar numbers as the chord score: bar 1 starts on the first downbeat, a pickup before it is bar 0.
+    first_number = 0 if spans and spans[0][0] < -1e-8 else 1
+    for number, (raw_start, raw_end) in enumerate(spans, first_number):
         start, end = max(0., raw_start), min(duration, raw_end)
         while frame_index < len(frames) and frames[frame_index][1] <= start:
             frame_index += 1

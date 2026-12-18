@@ -7,7 +7,7 @@ import {RootReusePanel} from './RootReusePanel';
 import {RootStructureNav,type PracticeSection} from './RootStructureNav';
 import {RootSpectrogram} from './RootSpectrogram';
 import {regridRoots,subdivideRootBar,rootSegmentLabel} from './rootMetricalSegments';
-import type {RootGrid} from './rootPracticeGrid';
+import {rootGridFromScore,validRootGrid,type RootGrid} from './rootPracticeGrid';
 import type {StudioBar,StudioStateSnapshot} from './studioHarmonyTiming';
 import {useRootPractice} from './useRootPractice';
 import {ROOT_NAMES,mergeRootSegment,parseRootDocument,rootStamp,rootText,splitRootSegment,type RootDocument} from './rootPracticeDocument';
@@ -66,6 +66,22 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
     })();
     return()=>controller.abort();
   },[endpoint,job]);
+  // The grid set on the working score (beat-grid page) is the one grid of the song; roots follow it.
+  const [scoreGrid,setScoreGrid]=useState<RootGrid|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void(async()=>{
+      try{
+        const r=await fetch(`${api}/jobs/${encodeURIComponent(job)}/working-score`,{signal:controller.signal});
+        if(!r.ok)return;
+        const ws=await r.json();
+        if(controller.signal.aborted||ws?.job_id!==job||!ws?.score?.provenance)return;
+        setScoreGrid(rootGridFromScore(ws.score));
+      }catch{/* Without a working score the root page keeps its own grid. */}
+    })();
+    return()=>controller.abort();
+  },[api,job]);
+  const autoGrid=useRef(''),[gridNotice,setGridNotice]=useState('');
   const range={start:rangeStart.trim()?Number(rangeStart):NaN,end:rangeEnd.trim()?Number(rangeEnd):NaN};
   const rangeValid=!!doc&&Number.isFinite(range.start+range.end)&&range.start>=0&&range.end<=doc.source.duration&&range.end-range.start>=.08;
   useEffect(()=>{
@@ -270,6 +286,17 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
   const playingIndex=doc?.segments.findIndex(s=>position>=s.start&&position<s.end)??-1;
   const playingSegment=playingIndex>=0?doc?.segments[playingIndex]:undefined;
   const editable=!!doc&&!sheet.blocked&&!sheet.transaction;
+  useEffect(()=>{
+    if(!doc||!scoreGrid||!editable||!validRootGrid(scoreGrid,doc.source.duration))return;
+    const key=JSON.stringify(scoreGrid);if(autoGrid.current===key)return;autoGrid.current=key;
+    const same=doc.schema_version===2&&!!doc.grid&&Math.abs(doc.grid.bpm-scoreGrid.bpm)<1e-9&&doc.grid.beats===scoreGrid.beats&&Math.abs(doc.grid.anchor-scoreGrid.anchor)<1e-6;
+    if(same)return;
+    try{
+      const next=regridRoots(doc,scoreGrid),time=audioState==='playing'?player.read():position;player.stop();
+      if(sheet.update(next)){setSelected((next.segments.find(s=>time>=s.start&&time<s.end)??next.segments[0]).id);setTrial(null);setPlan(null);
+        setGridNotice(`已依和弦譜的拍格重新分段（♩=${+scoreGrid.bpm.toFixed(2)}・每小節 ${scoreGrid.beats} 拍）。${sheet.version?'原本的分段已存進「歷次保存」，':''}按「復原」可退回。`);}
+    }catch(error){setGridNotice(String(error));}
+  },[doc,scoreGrid,editable]);
   const candidateBusy=['running','cancelling'].includes(evidence.state);
   return <main className="root-practice" aria-label="根音抓歌練習">
     <header className="root-header"><div><h1>{title}</h1><p>根音抓歌練習 · 一段一段，聽出自己的版本</p></div><button type="button" onClick={()=>{player.stop();onClose();}}>返回和弦頁</button></header>
@@ -287,6 +314,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
         <label><input type="checkbox" aria-label="循環原曲範圍" checked={rangeLoop} onChange={e=>{if(scope==='range')player.stop();setRangeLoop(e.target.checked);}}/>A–B 循環</label>
         <span aria-label="目前播放聲音">{audioState==='idle'?'已暫停 · 下次播放原曲':mode==='source'?'原曲':scope==='whole'||scope==='range'?'原曲＋已採用根音（回顧）':mode==='root'?'比較音':'原曲＋比較音'}{metronomeActive?'＋節拍聲':''}</span>
       </section>
+      {gridNotice?<p role="status" className="root-grid-synced">{gridNotice}</p>:null}
       {doc.grid&&gridChanged?<div role="alert" aria-label="拍格需要確認" className="root-problem">拍格已改動，採用前請預覽並套用分段。<button onClick={()=>{showTools(true);toolsPanel.current?.scrollIntoView({block:'nearest'});}}>調整並套用拍格</button></div>:null}
       <div className="root-workspace">
       <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} workingChords={studioChords} studioBars={studioBars} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
@@ -320,7 +348,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
       <div className="root-finish"><button disabled={!editable||!sheet.canUndo} onClick={()=>history(true)}>復原</button><button disabled={!editable||!sheet.canRedo} onClick={()=>history(false)}>重做</button><button onClick={()=>play(null,'mix','whole')}>回顧我的行進（含已採用根音）</button>{(scope==='range'||scope==='whole')?<span>{scope==='range'?'範圍':'整首'}連聽：{mode==='source'?'只播放原曲':'待聽處只播放原曲'}</span>:null}</div>
       <details ref={toolsPanel} className="root-advanced root-tools" open={toolsOpen} onToggle={e=>showTools(e.currentTarget.open)}>
         <summary>練習設定與進階工具</summary>
-      <RootPracticeGrid key={doc.source.fingerprint} fingerprint={doc.source.fingerprint} duration={doc.source.duration} position={position} playing={audioState==='playing'} preparing={audioState==='preparing'} locating={scope==='locate'&&audioState!=='idle'} readPosition={()=>audioState==='playing'?player.read():position} onSeek={time=>{player.stop();setPosition(time);setScope('locate');}} onLocate={locateRange} onRange={(start,end)=>editRange(String(start),String(end))} onGrid={setMetronome} onSettings={updateGridSettings} initialGrid={doc.grid} range={range}/>
+      <RootPracticeGrid key={doc.source.fingerprint} fingerprint={doc.source.fingerprint} duration={doc.source.duration} position={position} playing={audioState==='playing'} preparing={audioState==='preparing'} locating={scope==='locate'&&audioState!=='idle'} readPosition={()=>audioState==='playing'?player.read():position} onSeek={time=>{player.stop();setPosition(time);setScope('locate');}} onLocate={locateRange} onRange={(start,end)=>editRange(String(start),String(end))} onGrid={setMetronome} onSettings={updateGridSettings} initialGrid={scoreGrid??doc.grid} locked={!!scoreGrid} range={range}/>
       <section className="root-segmentation" aria-label="小節分段">
         <h2>以小節抓根音</h2><p>{gridChanged?'拍格尚未套用到分段。請預覽並套用後開始逐段聽辨。':'每小節一段；小節內有換根音線索時，才細分為半／四分之一小節。'}</p>
         <div className="root-grid-actions"><button disabled={!editable||!gridSettings||planBusy} onClick={()=>void previewSegments()}>{planBusy?'正在檢查小節內換音…':'預覽小節分段'}</button><button disabled={!editable||!gridSettings} onClick={previewWholeBars}>只按整小節重排</button></div>

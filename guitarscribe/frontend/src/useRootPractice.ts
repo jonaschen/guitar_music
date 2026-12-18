@@ -1,6 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {parseRootDocument,type RootDocument,type RootSnapshot} from './rootPracticeDocument';
 
+/** Field order differs between the browser and the server; compare what the document says. */
+function sameContent(d:RootDocument){
+  return JSON.stringify([d.schema_version,d.source.fingerprint,d.grid?[d.grid.bpm,d.grid.beats,d.grid.anchor]:null,d.segments.map(s=>[s.id,s.start,s.end,s.original_root,s.root,s.status])]);
+}
 export function useRootPractice(api:string,job:string){
   const [document,setDocument]=useState<RootDocument|null>(null),[message,setMessage]=useState('正在載入練習…');
   const [blocked,setBlocked]=useState(false),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[reload,setReload]=useState(0);
@@ -43,7 +47,7 @@ export function useRootPractice(api:string,job:string){
         const saved=await response.json() as RootSnapshot;
         if(saved.job_id!==job||JSON.stringify(saved.document)!==encoded){
           // Server key ordering is immaterial; validate content structurally below.
-          if(saved.job_id!==job||JSON.stringify(parseRootDocument(JSON.stringify(saved.document)).segments)!==JSON.stringify(sent.segments)||saved.document.source.fingerprint!==sent.source.fingerprint||saved.document.schema_version!==sent.schema_version||JSON.stringify(saved.document.grid??null)!==JSON.stringify(sent.grid??null)){block('保存回覆不符；請先下載草稿再重新載入。');return;}
+          if(saved.job_id!==job||sameContent(parseRootDocument(JSON.stringify(saved.document)))!==sameContent(sent)){block('保存回覆不符；請先下載草稿再重新載入。');return;}
         }
         s.version=saved.version;s.saved=encoded;
         if(JSON.stringify(s.document)===encoded){try{sessionStorage.removeItem(draftKey);}catch{/* Server copy is saved. */}}else retain();

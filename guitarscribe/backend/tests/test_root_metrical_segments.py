@@ -123,3 +123,12 @@ async def test_plan_api_is_read_only_checks_source_and_returns_history(tmp_path)
         assert item.score.model_dump_json()==before
     finally:
         app.dependency_overrides.pop(get_job_service,None);app.dependency_overrides.pop(get_root_practice_store,None)
+
+
+def test_bar_numbers_match_the_chord_score_pickup_is_bar_zero():
+    # 120 BPM 4/4 -> 2 s bars; first downbeat at 0.5 s. The chord score calls 0.5 s bar 1 and the 0-0.5 s pickup bar 0.
+    plan=segmentation_plan(document(5),PracticeGrid(bpm=120,beats=4,anchor=.5),evidence([5,0,0,7,7,9,9,9,9,9]))
+    assert [(e['bar'],e['start'],e['end']) for e in plan['exceptions']]==[(1,pytest.approx(.5),pytest.approx(2.5))]
+    # Without a pickup the first bar is still bar 1.
+    plan=segmentation_plan(document(4),PracticeGrid(bpm=120,beats=4,anchor=0),evidence([0,0,7,7,0,0,0,0]))
+    assert [e['bar'] for e in plan['exceptions']]==[1]

@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {regridRoots,subdivideRootBar,isMetricalDocument} from '../src/rootMetricalSegments';
+import {regridRoots,subdivideRootBar,isMetricalDocument,rootSegmentLabel} from '../src/rootMetricalSegments';
 import {rootClock} from '../src/rootPracticeAudio';
 import {makeSpectrum, midiHz, spectrumMidi, spectrumColor, SPECTRUM_RATE} from '../src/rootSpectrum';
 import {parseRootDocument,splitRootSegment,mergeRootSegment} from '../src/rootPracticeDocument';
@@ -8,7 +8,10 @@ const fixture=JSON.parse(readFileSync(new URL('./fixtures/accepted-chord-grid.js
 const source={job_id:'root-job',fingerprint:'a'.repeat(64),duration:8,source_start:0};
 const seed={schema_version:1 as const,source,segments:[{id:'a',start:0,end:4,original_root:0,root:null,status:'pending' as const},{id:'b',start:4,end:8,original_root:7,root:null,status:'pending' as const}]};
 function wav(){const count=8000*8,buffer=Buffer.alloc(44+count*2);buffer.write('RIFF');buffer.writeUInt32LE(36+count*2,4);buffer.write('WAVEfmt ',8);buffer.writeUInt32LE(16,16);buffer.writeUInt16LE(1,20);buffer.writeUInt16LE(1,22);buffer.writeUInt32LE(8000,24);buffer.writeUInt32LE(16000,28);buffer.writeUInt16LE(2,32);buffer.writeUInt16LE(16,34);buffer.write('data',36);buffer.writeUInt32LE(count*2,40);for(let i=0;i<count;i++)buffer.writeInt16LE(Math.round(Math.sin(i/8000*220*Math.PI*2)*2000),44+2*i);return buffer;}
-async function setup(page:Page, advanced=true){
+// The real API answers with its own field order (pydantic model order), not the browser's.
+const serverOrder=(d:any)=>({schema_version:d.schema_version,grid:d.grid?{bpm:d.grid.bpm,beats:d.grid.beats,anchor:d.grid.anchor}:null,source:d.source,
+  segments:d.segments.map((s:any)=>({id:s.id,start:s.start,end:s.end,original_root:s.original_root,root:s.root,status:s.status}))});
+async function setup(page:Page, advanced=true, workingScore?:(score:any)=>any){
   page.on('pageerror',error=>console.error('ROOT PAGE ERROR',error.message));
   const server={history:[] as any[],version:0,document:structuredClone(seed) as any,writes:0,scoreWrites:0,conflict:false,fail:false};
   const score={...fixture,provenance:{...fixture.provenance,parameters:{}},song:{...fixture.song,title:'根音練習測試',duration_seconds:8,source_start_seconds:0},chords:[{...fixture.chords[0],id:'a',start:0,end:4,symbol:'C'},{...fixture.chords[0],id:'b',start:4,end:8,symbol:'G'}],melody:[]};
@@ -25,7 +28,7 @@ async function setup(page:Page, advanced=true){
       const body=r.request().postDataJSON();if(server.fail)return r.abort();
       if(server.conflict||body.expected_version!==server.version)return r.fulfill({status:409,json:{detail:'conflict'}});
       if(server.version)server.history.unshift({version:server.version,document:structuredClone(server.document)});
-      server.document=body.document;server.version++;server.writes++;
+      server.document=serverOrder(body.document);server.version++;server.writes++;
     }
     return r.fulfill({json:{job_id:'root-job',version:server.version,document:server.document,updated_at:null}});
   });
@@ -33,6 +36,7 @@ async function setup(page:Page, advanced=true){
   await page.route('**/api/v1/jobs/root-job/root-candidates',r=>r.fulfill({json:{state:'ready',message:'已準備'}}));
   await page.route('**/api/v1/jobs/root-job/root-candidates/rank',r=>{const body=r.request().postDataJSON();return r.fulfill({json:{...body,status:'available',coverage:1,candidates:[{pitch_class:0,name:'C',rank:1,score:.3},{pitch_class:4,name:'E',rank:2,score:.2},{pitch_class:7,name:'G',rank:3,score:.1}]}});});
   await page.route('**/api/v1/jobs/root-job/root-practice/audio?*',r=>r.fulfill({body:wav(),contentType:'audio/wav'}));
+  await page.route('**/jobs/root-job/working-score',r=>workingScore?r.fulfill({json:{job_id:'root-job',revision_id:'working-rev',score:workingScore(score)}}):r.fulfill({status:404,json:{detail:'none'}}));
   await page.goto('/?job=root-job&practice=roots');
   try{await expect(page.getByRole('main',{name:'根音抓歌練習'})).toBeVisible({timeout:20000});}catch(error){console.error('ROOT BODY',await page.locator('body').innerText());throw error;}
   await expect(page.locator('.root-candidates button')).toHaveCount(3);
@@ -749,6 +753,64 @@ for(const width of [320,390,768,1440])test(`complete practice interface fits ${w
   await page.getByLabel('先自己聽，隱藏參考音').check();await expect(page.locator('.root-candidates')).toHaveCount(0);await expect(page.getByRole('button',{name:'試聽 C3',exact:true})).toBeVisible();
 });
 
+const manualGrid=(bpm:number,beatsPerBar:number,anchor:number)=>(score:any)=>({...score,analysis:{...score.analysis,timing_status:'metered',bpm,time_signature:`${beatsPerBar}/4`},
+  provenance:{...score.provenance,tempo_map_version:'manual-constant-grid-v1',parameters:{analysis_source_job_id:'root-job',manual_grid_bpm:bpm,manual_grid_beats_per_bar:beatsPerBar,manual_grid_anchor:anchor}}});
+
+test('a beat grid set on the chord score re-grids the root segments by itself and keeps the old split retrievable',async({page})=>{
+  // 120 BPM, 4/4 -> 2 s bars; a first beat at 4.5 s means bar lines at 0.5, 2.5, 4.5, 6.5.
+  const server=await setup(page);server.version=1;
+  await page.route('**/jobs/root-job/working-score',r=>r.fulfill({json:{job_id:'root-job',revision_id:'working-rev',score:manualGrid(120,4,4.5)(server.score)}}));
+  await page.reload();
+  await expect.poll(()=>server.writes).toBe(1);
+  const expected=regridRoots(structuredClone(seed) as any,{bpm:120,beats:4,anchor:.5});
+  expect(server.document.grid).toEqual({bpm:120,beats:4,anchor:.5});
+  expect(server.document.segments.map((s:any)=>[s.start,s.end])).toEqual(expected.segments.map(s=>[s.start,s.end]));
+  await expect(page.getByRole('status').filter({hasText:'已依和弦譜的拍格重新分段'})).toBeVisible();
+  await expect(page.getByRole('alert',{name:'拍格需要確認'})).toHaveCount(0);
+  await expect(page.getByText('已保存',{exact:true})).toBeVisible();
+  await expect(page.getByText('保存回覆不符',{exact:false})).toHaveCount(0);
+  await expect(page.getByLabel('節拍器 BPM',{exact:true})).toHaveValue('120');
+  await expect(page.getByLabel('節拍器 BPM',{exact:true})).toBeDisabled();
+  await expect(page.getByLabel('每小節幾拍',{exact:true})).toBeDisabled();
+  await expect(page.getByLabel('小節對齊點秒數')).toBeDisabled();
+  await expect(page.getByRole('button',{name:'目前位置設為小節起點',exact:true})).toBeDisabled();
+  await expect(page.getByText('拍格以和弦譜為準',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'採用這個根音',exact:true})).toBeVisible();
+  // The split before the automatic re-grid is one undo away and kept in the saved history.
+  await page.getByText('歷次保存',{exact:true}).click();
+  await page.getByRole('button',{name:'載入歷次保存',exact:true}).click();
+  await expect(page.getByRole('button',{name:'預覽恢復版本 1',exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.root-candidates button')).toHaveCount(3);
+  await page.waitForTimeout(800);
+  expect(server.writes).toBe(1);
+});
+
+test('the root page keeps its own grid when the chord score has no grid the user set',async({page})=>{
+  const server=await setup(page,true,score=>({...score,analysis:{...score.analysis,timing_status:'metered',bpm:120},provenance:{...score.provenance,parameters:{analysis_source_job_id:'root-job'}}}));
+  await page.waitForTimeout(800);
+  expect(server.writes).toBe(0);
+  await expect(page.getByLabel('節拍器 BPM',{exact:true})).toBeEnabled();
+  await expect(page.getByText('拍格以和弦譜為準',{exact:false})).toHaveCount(0);
+});
+
+test('a grid set on the chord score converts to root-page bars from the first downbeat',async()=>{
+  const {rootGridFromScore,rootBarAt}=await import('../src/rootPracticeGrid');
+  // Bar numbers match the chord score: bar 1 starts on the first downbeat, a pickup before it is bar 0.
+  expect(rootBarAt({bpm:120,beats:4,anchor:.5},.1,8).number).toBe(0);
+  expect(rootBarAt({bpm:120,beats:4,anchor:.5},.6,8).number).toBe(1);
+  expect(rootBarAt({bpm:120,beats:4,anchor:4.5},.6,8).number).toBe(1);
+  expect(rootBarAt({bpm:120,beats:4,anchor:0},.1,8).number).toBe(1);
+  expect(rootBarAt({bpm:120,beats:4,anchor:2},2.1,8).number).toBe(2);
+  const labelled=regridRoots(structuredClone(seed) as any,{bpm:120,beats:4,anchor:.5});
+  expect(rootSegmentLabel(labelled,labelled.segments[0])).toContain('第 0 小節');
+  expect(rootSegmentLabel(labelled,labelled.segments[1])).toBe('第 1 小節 · 整小節 · 第 1–4 拍');
+  const base=JSON.parse(JSON.stringify(fixture));
+  expect(rootGridFromScore(manualGrid(120,4,4.5)(base))).toEqual({bpm:120,beats:4,anchor:.5});
+  expect(rootGridFromScore(manualGrid(96.5,3,0)(base))).toEqual({bpm:96.5,beats:3,anchor:0});
+  expect(rootGridFromScore(base)).toBeNull();
+});
+
 test('manual bar grid derives 115 BPM lengths, shifts both directions and clips song edges',async()=>{
   const {rootBarAt,rootBarLength,rootNearbyBars,rootGridBeats,validRootGrid}=await import('../src/rootPracticeGrid');
   const grid={bpm:115,beats:4,anchor:120.123};
@@ -776,7 +838,8 @@ test('bar controls align anywhere, select a bar, persist per source and leave ad
   await page.getByRole('button',{name:'延後 10 ms',exact:true}).click();await expect(page.getByLabel('小節對齊點秒數')).toHaveValue('5.51');
   await page.getByRole('button',{name:'提前 10 ms',exact:true}).click();await expect(page.getByLabel('小節對齊點秒數')).toHaveValue('5.5');
   // This anchor is late in the source; bars must still exist earlier than it.
-  await page.getByRole('button',{name:'選取第 2 小節',exact:true}).click();
+  // Bar 1 starts on the first downbeat (1.326 s), like the chord score; the opening pickup is bar 0.
+  await page.getByRole('button',{name:'選取第 1 小節',exact:true}).click();
   expect(Number(await page.getByLabel('連聽起點秒數').inputValue())).toBeCloseTo(5.5-2*240/115,9);
   expect(Number(await page.getByLabel('連聽終點秒數').inputValue())).toBeCloseTo(5.5-240/115,9);
   await page.getByLabel('每小節幾拍',{exact:true}).fill('3');await expect(page.getByLabel('小節長度',{exact:true})).toContainText('1.565 秒');
