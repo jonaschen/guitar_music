@@ -29,6 +29,7 @@ async function setup(page:any,workingScore:any=score,holdAudio=false){
     const Native=window.AudioContext;let contextId=0;
     w.AudioContext=class extends Native {
       id=++contextId;
+      constructor(...args:any[]){super(...args);w.__ctx=this;}
       createBufferSource(){const n=super.createBufferSource();const start=n.start.bind(n),stop=n.stop.bind(n);const record:any={context:this.id,stops:[]};w.__sources.push(record);
         n.start=(when=0,offset=0,duration?:number)=>{Object.assign(record,{when,offset,duration,bufferDuration:n.buffer?.duration,rate:n.playbackRate.value});start(when,offset,duration);};
         n.stop=(when?:number)=>{record.stops.push(when??-1);stop(when);};return n;}
@@ -56,6 +57,8 @@ test('mix uses one audio clock, no melody, loops and resumes without source offs
   await expect.poll(()=>page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.bufferDuration===8).length),{timeout:8000}).toBeGreaterThan(1);
   const loops=await page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.bufferDuration===8));
   expect(loops[1].when-loops[0].when).toBeCloseTo(4,6);expect(loops[1].offset).toBe(0);
+  // Pause only once the audio clock is well inside the new loop; on a slow machine it can still sit on the loop start.
+  await expect.poll(()=>page.evaluate(when=>(window as any).__ctx.currentTime-when,loops.at(-1).when),{timeout:8000}).toBeGreaterThan(0.3);
   await panel.getByRole('button',{name:'暫停核對'}).click();
   await expect(panel.getByRole('button',{name:'續播這段核對'})).toBeEnabled();
   await panel.getByRole('button',{name:'續播這段核對'}).click();

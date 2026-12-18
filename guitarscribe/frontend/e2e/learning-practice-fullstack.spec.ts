@@ -85,8 +85,10 @@ test('relative degrees are an optional reading of a hypothesis, never a chord ed
  await page.goto('/?practice=chords&job=fixture-song&structure=chorus&structure_source='+source.fingerprint+'&section_start=4&section_end=10');
  for(const [start,end,symbol] of [[4,6,'C/E'],[6,8,'Am'],[8,10,'G7']] as const){
   await page.getByLabel('和弦開始秒數').fill(String(start));await page.getByLabel('和弦結束秒數').fill(String(end));
+  // Wait for this click's own save: the song may already hold the same chord from an earlier run.
+  const saved=(await get('/chord-practice')).version;
   await page.getByLabel('和弦名稱',{exact:true}).fill(symbol);await page.getByRole('button',{name:'採用／更新和弦',exact:true}).click();
-  await expect.poll(async()=>(await get('/chord-practice')).document.segments.find((s:any)=>s.start===start)?.symbol).toBe(symbol);
+  await expect.poll(async()=>{const now=await get('/chord-practice');return now.version>saved&&now.document.segments.find((s:any)=>s.start===start)?.symbol;}).toBe(symbol);
  }
  const before=await get('/chord-practice'),roots=await get('/root-practice'),notes=await get('/learning-practice');
  await page.getByLabel('和弦開始秒數').fill('4');await page.getByLabel('和弦結束秒數').fill('10');
