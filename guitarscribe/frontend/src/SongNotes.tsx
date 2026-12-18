@@ -5,6 +5,8 @@ import {sourceJobId} from './scoreVersion';
 import {anchorMatchesSource,anchorStatus,fullNotePositions,notesInRange,readingBars,type NotePosition} from './songNoteTimeline';
 import {migrateBarNotes,movedLineIds} from './barNotes';
 import {sectionsFromStructure} from './scoreSections';
+import {rootsFromPractice} from './scoreRoots';
+import {parseRootDocument,type RootSnapshot} from './rootPracticeDocument';
 import type {StructureSnapshot} from './songStructureDocument';
 import {isBarLine} from './barLyrics';
 type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void;
@@ -33,6 +35,20 @@ function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:stri
     const next=sectionsFromStructure(score,structure.document,structure.version);
     if(next)onScoreMigrate(score,next);
   },[structure,score]);
+  // PBI-09c: root decisions are copied into the working score in seconds; the root practice data stays as it is.
+  const [rootSnapshot,setRootSnapshot]=useState<RootSnapshot|null>(null);
+  useEffect(()=>{
+    if(!onScoreMigrate)return;
+    const controller=new AbortController();
+    void fetch(`${api}/api/v1/jobs/${encodeURIComponent(job)}/root-practice`,{signal:controller.signal}).then(r=>r.ok?r.json():null).then(s=>{if(s&&s.job_id===job&&s.document)setRootSnapshot(s);}).catch(()=>{/* Roots stay as they are. */});
+    return()=>controller.abort();
+  },[api,job]);
+  useEffect(()=>{
+    if(!onScoreMigrate||!rootSnapshot)return;
+    let doc;try{doc=parseRootDocument(JSON.stringify(rootSnapshot.document));}catch{return;}
+    const next=rootsFromPractice(score,doc,rootSnapshot.version);
+    if(next)onScoreMigrate(score,next);
+  },[rootSnapshot,score]);
   const changeScore=onScoreChange?(next:SongScore)=>onScoreChange(score,next):undefined;
   return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select,changeScore}}>{children}</Context.Provider>;
 }

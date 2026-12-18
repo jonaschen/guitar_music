@@ -101,6 +101,9 @@ export type SongScore = {
   /** Song sections by bar number (PBI-09b); seconds come from the current grid. */
   sections?: Array<{ id: string; label: string; display_label: string; from_bar: number; snap_seconds: number }> | null;
   sections_from?: { structure_version: number } | null;
+  /** Root decisions in seconds (PBI-09c); they follow the original's time. */
+  roots?: Array<{ id: string; start: number; end: number; root: number | null; status: 'confirmed' | 'unsure'; original_root: number | null }> | null;
+  roots_from?: { root_version: number } | null;
   provenance: {
     beat_engine: string;
     chord_engine: string;

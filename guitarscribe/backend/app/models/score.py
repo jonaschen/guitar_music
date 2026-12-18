@@ -81,7 +81,7 @@ class BarNote(BaseModel):
 class ScoreSection(BaseModel):
     """A song section starting at a bar number; it runs until the next section (PBI-09b)."""
     model_config = ConfigDict(extra="forbid")
-    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    id: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9_+-]+$")
     label: str = Field(min_length=1, max_length=40)
     display_label: str = Field(min_length=1, max_length=120)
     from_bar: int = Field(ge=0, le=6000)
@@ -91,6 +91,28 @@ class ScoreSection(BaseModel):
 class SectionsSource(BaseModel):
     model_config = ConfigDict(extra="forbid")
     structure_version: int = Field(ge=0)
+
+
+class ScoreRoot(BaseModel):
+    """A root decision from root practice, kept in seconds: it follows the original's time (PBI-09c)."""
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+    root: int | None = Field(default=None, ge=0, le=11)
+    status: Literal["confirmed", "unsure"]
+    original_root: int | None = Field(default=None, ge=0, le=11)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.end <= self.start or (self.status == "confirmed") != (self.root is not None):
+            raise ValueError("Invalid root decision")
+        return self
+
+
+class RootsSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    root_version: int = Field(ge=0)
 
 
 class SongScore(BaseModel):
@@ -110,6 +132,8 @@ class SongScore(BaseModel):
     bar_notes: list[BarNote] | None = Field(default=None, max_length=6000)
     sections: list[ScoreSection] | None = Field(default=None, max_length=2000)
     sections_from: SectionsSource | None = None
+    roots: list[ScoreRoot] | None = Field(default=None, max_length=6000)
+    roots_from: RootsSource | None = None
 
     @model_validator(mode="after")
     def validate_song_range(self):
@@ -121,6 +145,8 @@ class SongScore(BaseModel):
             raise ValueError("Sections must start on rising bar numbers")
         if self.sections and len({s.id for s in self.sections}) != len(self.sections):
             raise ValueError("Section IDs must be unique")
+        if self.roots and any(b.start < a.end - 1e-7 for a, b in zip(self.roots, self.roots[1:])):
+            raise ValueError("Root decisions must be ordered and must not overlap")
         if self.song_range and not 0 <= self.song_range.start < self.song_range.end <= self.song.duration_seconds:
             raise ValueError("Song range must stay within the source duration and have positive length")
         return self

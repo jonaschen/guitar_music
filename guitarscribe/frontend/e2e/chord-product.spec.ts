@@ -1642,6 +1642,33 @@ test('opening a song copies its saved sections into the working score once; the 
   expect(structureWrites).toBe(0);
 });
 
+// PBI-09c step 1: root decisions move into the working score in seconds (PO 2026-12-18: roots follow the original's time).
+import {rootsFromPractice} from '../src/scoreRoots';
+const rootDoc=(segments:any[])=>({schema_version:2,grid:{bpm:120,beats:4,anchor:0},source:{job_id:'product-job',fingerprint:'a'.repeat(64),duration:8,source_start:0},segments});
+const seg=(id:string,start:number,end:number,root:number|null,status:string,original_root:number|null=null)=>({id,start,end,root,status,original_root});
+test('root decisions become seconds in the score; pending parts are left out',()=>{
+  const doc=rootDoc([seg('grid-0',0,2,null,'pending',0),seg('grid-1',2,4,4,'confirmed',4),seg('grid-2',4,6,null,'unsure',7),seg('grid-3',6,8,null,'pending')]);
+  const next=rootsFromPractice(score as any,doc as any,5)!;
+  expect(next.roots).toEqual([seg('grid-1',2,4,4,'confirmed',4),seg('grid-2',4,6,null,'unsure',7)]);
+  expect(next.roots_from).toEqual({root_version:5});
+  expect(rootsFromPractice(next,doc as any,5)).toBeNull();
+  // Nothing decided yet and nothing in the score: no write.
+  expect(rootsFromPractice(score as any,rootDoc([seg('grid-0',0,8,null,'pending')]) as any,1)).toBeNull();
+  // A different recording or length is not copied.
+  expect(rootsFromPractice(score as any,{...doc,source:{...doc.source,duration:9}} as any,6)).toBeNull();
+  // Decisions undone in the root page leave the score too.
+  expect(rootsFromPractice(next,rootDoc([seg('grid-0',0,8,null,'pending')]) as any,6)!.roots).toEqual([]);
+});
+test('opening a song copies its root decisions into the working score; the root data is not written',async({page})=>{
+  let rootWrites=0;
+  await page.route('**/api/v1/jobs/product-job/root-practice',(r:any)=>{if(r.request().method()!=='GET')rootWrites++;return r.fulfill({json:{job_id:'product-job',version:3,updated_at:null,document:rootDoc([seg('grid-0',0,2,0,'confirmed',0),seg('grid-1',2,4,null,'pending'),seg('grid-2',4,6,null,'pending'),seg('grid-3',6,8,null,'pending')])}});});
+  const {saves}=await barNotesSetup(page);
+  await expect.poll(()=>saves.at(-1)?.score?.roots).toEqual([seg('grid-0',0,2,0,'confirmed',0)]);
+  expect(saves.at(-1).score.roots_from).toEqual({root_version:3});
+  const count=saves.length;await page.waitForTimeout(2500);expect(saves.length).toBe(count);
+  expect(rootWrites).toBe(0);
+});
+
 // PBI-07e: a separate beat-grid page with a looping metronome bar; changes take effect everywhere.
 import {nudgeGrid, gridBarAt, gridBarWindow} from '../src/constantBeatGrid';
 test('grid nudges stay in range, keep fine tempo precision, and windows follow bar numbers',()=>{

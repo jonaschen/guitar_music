@@ -73,3 +73,36 @@ def test_bar_numbered_sections_are_kept_with_where_they_came_from(tmp_path):
 def test_sections_must_rise_bar_by_bar(bad):
     with pytest.raises(ValidationError):
         SongScore.model_validate({**make_score().model_dump(mode="json"), "sections": bad})
+
+
+ROOTS = [{"id": "grid-1", "start": 2.0, "end": 4.0, "root": 4, "status": "confirmed", "original_root": 4},
+         {"id": "grid-2", "start": 4.0, "end": 5.0, "root": None, "status": "unsure", "original_root": 7}]
+
+
+def test_root_decisions_are_kept_in_seconds_with_their_source_version(tmp_path):
+    store = RevisionStore(tmp_path / "revisions")
+    score = SongScore.model_validate({**make_score().model_dump(mode="json"), "roots": ROOTS, "roots_from": {"root_version": 9}})
+    loaded = store.load(store.save(score)).model_dump(mode="json", exclude_none=True)
+    assert loaded["roots_from"] == {"root_version": 9}
+    assert [{k: v for k, v in r.items() if v is not None} for r in loaded["roots"]] == [{k: v for k, v in r.items() if v is not None} for r in ROOTS]
+    assert SongScore.model_validate(make_score().model_dump(mode="json")).roots is None
+
+
+@pytest.mark.parametrize("bad", [
+    [ROOTS[1], ROOTS[0]],
+    [ROOTS[0], {**ROOTS[1], "start": 3.5}],
+    [{**ROOTS[0], "root": None}],
+    [{**ROOTS[1], "root": 2}],
+    [{**ROOTS[0], "root": 12}],
+    [{**ROOTS[0], "end": 2.0}],
+])
+def test_root_decisions_must_be_ordered_and_consistent(bad):
+    with pytest.raises(ValidationError):
+        SongScore.model_validate({**make_score().model_dump(mode="json"), "roots": bad})
+
+
+def test_section_ids_accept_everything_the_structure_layer_allows():
+    # Merged sections on the structure page get ids like "section-1+section-2" (up to 160 characters).
+    merged = [{**SECTIONS[0], "id": "section-1+section-2"}, {**SECTIONS[1], "id": "s" * 160}]
+    score = SongScore.model_validate({**make_score().model_dump(mode="json"), "sections": merged})
+    assert [s.id for s in score.sections] == ["section-1+section-2", "s" * 160]

@@ -143,7 +143,7 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "label", "display_label", "from_bar"],
         "properties": {
-          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 80},
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_+-]+$", "maxLength": 160},
           "label": {"type": "string", "maxLength": 40},
           "display_label": {"type": "string", "minLength": 1, "maxLength": 120},
           "from_bar": {"type": "integer", "minimum": 0, "maximum": 6000},
@@ -152,6 +152,21 @@
       }
     },
     "sections_from": {"type": ["object", "null"], "additionalProperties": false, "properties": {"structure_version": {"type": "integer", "minimum": 0}}},
+    "roots": {
+      "description": "Root decisions from root practice, in seconds (PBI-09c); they follow the original's time like chords.",
+      "type": ["array", "null"], "maxItems": 6000,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "start", "end", "status"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 80},
+          "start": {"type": "number", "minimum": 0}, "end": {"type": "number"},
+          "root": {"type": ["integer", "null"], "minimum": 0, "maximum": 11},
+          "status": {"enum": ["confirmed", "unsure"]},
+          "original_root": {"type": ["integer", "null"], "minimum": 0, "maximum": 11}
+        }
+      }
+    },
+    "roots_from": {"type": ["object", "null"], "additionalProperties": false, "properties": {"root_version": {"type": "integer", "minimum": 0}}},
     "provenance": {
       "type": "object",
       "required": ["beat_engine", "chord_engine", "melody_engine"],
