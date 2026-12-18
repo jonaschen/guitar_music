@@ -5,6 +5,8 @@ import {StructureAnalysisPanel} from './StructureAnalysisPanel';
 import {useSongStructure} from './useSongStructure';
 import {STRUCTURE_NAMES,parseStructure,renameSection,moveBoundary,splitSection,mergeSection,confirmSection,blankStructure,structurePracticeUrl,type StructureDocument,type StructureLabel,type StructureSection} from './songStructureDocument';
 import {rootStamp} from './rootPracticeDocument';
+import {alignStructure,onlySmallMoves} from './scoreSections';
+import type {SongScore} from './types';
 import './songStructure.css';
 const nameStatus={unreviewed:'名稱待確認',user_corrected:'名稱已修正',user_confirmed:'名稱已確認',tentative:'名稱暫定'};
 export function SongStructurePage({api,job,title}:{api:string;job:string;title:string}){
@@ -19,6 +21,19 @@ export function SongStructurePage({api,job,title}:{api:string;job:string;title:s
  useEffect(()=>{if(!sheet.audioAllowed){stop();const a=audio.current;if(a){a.removeAttribute('src');a.load();}}},[sheet.audioAllowed]);
  useEffect(()=>{if(doc&&!doc.sections.some(s=>s.id===selected))setSelected(doc.sections[0].id);},[doc,selected]);
  useEffect(()=>{if(section){setLabel(section.label);setDisplay(section.display_label);setStart(String(section.start));setEnd(String(section.end));setSplit(String(Math.round((section.start+section.end)/2*100)/100));}},[section?.id,section?.display_label,section?.start,section?.end]);
+ // PBI-09b: sections line up with the chord score's bar lines and follow its bar numbers after a grid change.
+ const [workingScore,setWorkingScore]=useState<SongScore|null>(null),[alignNotice,setAlignNotice]=useState('');
+ const [proposal,setProposal]=useState<ReturnType<typeof alignStructure>>(null),dismissed=useRef('');
+ useEffect(()=>{const controller=new AbortController();
+  void fetch(`${api}/jobs/${encodeURIComponent(job)}/working-score`,{signal:controller.signal}).then(r=>r.ok?r.json():null).then(w=>{if(w?.job_id===job&&w.score?.song)setWorkingScore(w.score);}).catch(()=>{/* Without a working score sections keep their seconds. */});
+  return()=>controller.abort();},[api,job]);
+ useEffect(()=>{
+  if(!doc||!workingScore||sheet.blocked||sheet.busy){setProposal(null);return;}
+  const aligned=alignStructure(doc,workingScore,sheet.version);
+  if(!aligned){setProposal(null);return;}
+  if(aligned.moves.every(m=>!m.big)){if(sheet.update(aligned.document))setAlignNotice(`已依和弦譜的小節線對齊段落（${aligned.moves.length} 處）；可按「復原」退回。`);setProposal(null);return;}
+  const key=JSON.stringify(aligned.moves.filter(m=>m.big));setProposal(dismissed.current===key&&aligned.moves.every(m=>m.big)?null:aligned);
+ },[doc,workingScore,sheet.version,sheet.blocked,sheet.busy]);
  function stop(){ticket.current++;audio.current?.pause();limit.current=null;}
  useEffect(()=>()=>{ticket.current++;audio.current?.pause();},[]);
  function choose(s:StructureSection){stop();setSelected(s.id);setPosition(s.start);if(audio.current&&audio.current.readyState>=1)audio.current.currentTime=s.start;setNotice('');}
@@ -36,6 +51,10 @@ export function SongStructurePage({api,job,title}:{api:string;job:string;title:s
   <div className="ss-toolbar"><span className="ss-status" role="status" aria-label="結構保存狀態">{sheet.message}</span><button disabled={!sheet.canUndo||sheet.blocked} onClick={()=>{stop();sheet.undo();}}>復原</button><button disabled={!sheet.canRedo||sheet.blocked} onClick={()=>{stop();sheet.redo();}}>重做</button><button disabled={!doc} onClick={()=>download(JSON.stringify(doc,null,2),`song-structure-${job}.json`)}>下載結構備份</button></div>
   {sheet.blocked?<section className="ss-error" role="alert"><p>未保存的草稿會保留在本分頁。請先下載，再處理版本或連線問題。</p><div className="ss-actions"><button onClick={()=>download(sheet.rawDraft(),`structure-draft-${job}.json`)}>下載原始草稿</button><button disabled={sheet.busy} onClick={sheet.retry}>重試保存／載入</button><button disabled={sheet.busy} onClick={()=>{if(confirm('已下載要保留的草稿嗎？載入最新版本會替換本頁草稿。'))sheet.loadLatest();}}>載入最新版本</button></div></section>:null}
   {notice?<p role="status" className="ss-error">{notice}</p>:null}
+  {alignNotice?<p role="status" className="ss-aligned">{alignNotice}</p>:null}
+  {proposal&&!sheet.blocked?<section className="ss-align" role="region" aria-label="對齊小節線"><h2>段落要對齊和弦譜的小節線</h2><p>段落會跟著小節號走（改拍格後也一樣）。下列交界會移動：</p>
+   <ul>{proposal.moves.map(m=><li key={m.id} data-big={m.big||undefined}>{m.display_label} 開始 {rootStamp(m.from)} → {rootStamp(m.to)}（{m.to>m.from?'+':'−'}{Math.abs(m.to-m.from).toFixed(2)} 秒）{m.big?<><strong> 移動較多，請先聽再決定</strong> <button disabled={!sheet.audioAllowed} aria-label={`聽 ${m.display_label} 原位置`} onClick={()=>void listen(Math.max(0,m.from-2),Math.min(doc!.source.duration,m.from+4))}>聽原位置</button><button disabled={!sheet.audioAllowed} aria-label={`聽 ${m.display_label} 小節線位置`} onClick={()=>void listen(Math.max(0,m.to-2),Math.min(doc!.source.duration,m.to+4))}>聽小節線位置</button></>:null}</li>)}</ul>
+   <div className="ss-actions"><button className="ss-primary" onClick={()=>{stop();if(sheet.update(proposal.document))setAlignNotice(`已對齊小節線（${proposal.moves.length} 處）；可按「復原」退回。`);setProposal(null);}}>全部對齊小節線</button>{proposal.moves.some(m=>!m.big)?<button onClick={()=>{stop();dismissed.current=JSON.stringify(proposal.moves.filter(m=>m.big));if(sheet.update(onlySmallMoves(doc!,proposal)))setAlignNotice('已對齊小幅移動；移動較多的段落保留原秒數。');setProposal(null);}}>只對齊小幅移動</button>:null}<button onClick={()=>{dismissed.current=JSON.stringify(proposal.moves.filter(m=>m.big));setProposal(null);}}>先不要</button></div></section>:null}
   <StructureAnalysisPanel endpoint={sheet.endpoint} job={job} source={sheet.source} disabled={sheet.blocked||sheet.busy} hasDocument={!!doc} onApply={next=>{stop();const applied=sheet.update(next);if(applied){setSelected(next.sections[0].id);setNotice('已套用分析初稿；名稱與邊界仍待確認。');}return applied;}}/>
   {!doc&&sheet.source&&!sheet.blocked?<section><p>也可以自行圈選段落：</p><button onClick={()=>sheet.update(blankStructure(sheet.source!))}>建立手動結構</button></section>:null}
   {doc&&section?<>

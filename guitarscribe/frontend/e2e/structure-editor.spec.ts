@@ -37,7 +37,7 @@ test('backup rejects other sources gaps overlap unknown fields and invalid time'
 });
 
 function wav(){const n=8000*12,b=Buffer.alloc(44+n*2);b.write('RIFF');b.writeUInt32LE(36+n*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);return b;}
-async function setup(page:Page,empty=false){
+async function setup(page:Page,empty=false,workingScore?:any){
  const state={document:empty?null:structuredClone(seed),version:empty?0:1,writes:0,otherWrites:0,fail:false,readFail:false,sourceMatches:true,conflict:false,history:[] as any[]};
  await page.route('**/backend/**',async route=>{
   const r=route.request(),url=new URL(r.url());
@@ -46,6 +46,7 @@ async function setup(page:Page,empty=false){
    if(r.method()==='PUT'){if(state.fail)return route.abort();const body=r.postDataJSON();if(state.conflict||body.expected_version!==state.version)return route.fulfill({status:409});if(state.document)state.history.unshift({version:state.version,document:structuredClone(state.document),updated_at:null});state.document=body.document;state.version++;state.writes++;}
    return route.fulfill({json:{job_id:source.job_id,version:state.version,document:state.document,updated_at:null,current_source:source,source_matches:state.sourceMatches,source_error:null}});
   }
+  if(url.pathname.endsWith('/working-score'))return workingScore?route.fulfill({json:{job_id:source.job_id,revision_id:'rev',score:workingScore}}):route.fulfill({status:404,json:{detail:'none'}});
   if(url.pathname.endsWith('/song-structure/history'))return route.fulfill({json:state.history});
   if(url.pathname.endsWith('/song-structure/audio')){const body=wav(),m=/bytes=(\d+)-(\d*)/.exec(r.headers().range??'');if(m){const start=Number(m[1]),end=m[2]?Number(m[2]):body.length-1;return route.fulfill({status:206,body:body.subarray(start,end+1),contentType:'audio/wav',headers:{'content-range':`bytes ${start}-${end}/${body.length}`,'accept-ranges':'bytes'}});}return route.fulfill({body,contentType:'audio/wav'});}
   if(!['GET','HEAD'].includes(r.method()))state.otherWrites++;
@@ -204,4 +205,60 @@ test('candidate audition and current structure never play two recordings togethe
  await page.getByRole('button',{name:/預覽回聽 前奏/}).click();await expect.poll(()=>page.locator('.ss-player audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);
  await expect.poll(()=>page.locator('.ss-analysis-preview audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(false);
  await page.getByRole('button',{name:'聽這段',exact:true}).click();await expect.poll(()=>page.locator('.ss-analysis-preview audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);
+});
+
+// PBI-09b step 2: the structure page lines sections up with the chord score's bar lines (PO 2026-12-18: follow bar numbers).
+import {alignStructure,onlySmallMoves} from '../src/scoreSections';
+import {applyConstantGrid} from '../src/constantBeatGrid';
+import {readFileSync as readFixture} from 'node:fs';
+const fixture=JSON.parse(readFixture(new URL('./fixtures/accepted-chord-grid.json',import.meta.url),'utf8'));
+// 120 BPM 4/4 with the first downbeat at 0.5 s: bar lines at 0.5, 2.5, 4.5, 6.5, 8.5, 10.5.
+const gridScore=(sections?:any[],version?:number)=>({...applyConstantGrid({...fixture,song:{...fixture.song,duration_seconds:12,source_start_seconds:0}},{bpm:120,beatsPerBar:4,anchor:.5}),
+  ...(sections?{sections,sections_from:{structure_version:version}}:{})});
+const mirrored=(version:number)=>gridScore([{id:'a',label:'intro',display_label:'前奏',from_bar:0,snap_seconds:0},{id:'b',label:'verse',display_label:'主歌',from_bar:2,snap_seconds:0},{id:'c',label:'chorus',display_label:'副歌',from_bar:4,snap_seconds:0}],version);
+test('sections follow the bar numbers the score holds; otherwise they snap to the nearest bar line and big moves are flagged',()=>{
+  const follow=alignStructure(seed,mirrored(1) as any,1)!;
+  expect(follow.follow).toBe(true);
+  expect(follow.document.sections.map(s=>[s.id,s.start,s.end,s.boundary_review_status])).toEqual([['a',0,2.5,'user_confirmed'],['b',2.5,6.5,'user_confirmed'],['c',6.5,12,'unreviewed']]);
+  // A section whose bar was a far guess when it entered the score still needs the user, even when following.
+  const guessed=mirrored(1);guessed.sections[2]={...guessed.sections[2],snap_seconds:-3};
+  const careful=alignStructure(seed,guessed as any,1)!;
+  expect(careful.follow).toBe(true);
+  expect(careful.moves.map(m=>[m.id,m.big])).toEqual([['b',false],['c',true]]);
+  expect(onlySmallMoves(seed,careful).sections.map(s=>[s.start,s.end])).toEqual([[0,2.5],[2.5,8],[8,12]]);
+  // The score holds an older structure version: never pull back the user's newer boundaries; snap instead.
+  const snap=alignStructure(seed,mirrored(1) as any,2)!;
+  expect(snap.follow).toBe(false);
+  expect(snap.document.sections.map(s=>[s.start,s.end])).toEqual([[0,4.5],[4.5,8.5],[8.5,12]]);
+  expect(snap.moves.map(m=>[m.id,m.from,m.to,m.big])).toEqual([['b',4,4.5,true],['c',8,8.5,true]]);
+  expect(alignStructure(snap.document,gridScore() as any,3)).toBeNull();
+  expect(alignStructure(seed,{...fixture,song:{...fixture.song,duration_seconds:12},analysis:{...fixture.analysis,timing_status:'unmetered',bpm:0,time_signature:''},beats:[]} as any,1)).toBeNull();
+});
+test('after a grid change the structure page moves sections to their bars by itself and keeps their checks',async({page})=>{
+  const server=await setup(page,false,mirrored(1));
+  await expect.poll(()=>server.document!.sections.map(s=>s.start)).toEqual([0,2.5,6.5]);
+  expect(server.document!.sections.map(s=>s.boundary_review_status)).toEqual(['user_confirmed','user_confirmed','unreviewed']);
+  await expect(page.getByRole('status').filter({hasText:'已依和弦譜的小節線對齊段落'})).toBeVisible();
+  expect(server.otherWrites).toBe(0);
+});
+test('a first alignment that moves boundaries a lot waits for the user and lists each move',async({page})=>{
+  const server=await setup(page,false,gridScore());
+  const panel=page.getByRole('region',{name:'對齊小節線'});
+  await expect(panel).toContainText('主歌');await expect(panel).toContainText('+0.50 秒');await expect(panel).toContainText('移動較多');
+  await page.waitForTimeout(800);expect(server.writes).toBe(0);
+  await panel.getByRole('button',{name:'全部對齊小節線',exact:true}).click();
+  await expect.poll(()=>server.document!.sections.map(s=>s.start)).toEqual([0,4.5,8.5]);
+  await expect(panel).toHaveCount(0);
+});
+test('following bar numbers still asks first when a section was placed on a far-away bar line',async({page})=>{
+  const guessed=mirrored(1);guessed.sections[2]={...guessed.sections[2],snap_seconds:-3};
+  const server=await setup(page,false,guessed);
+  const panel=page.getByRole('region',{name:'對齊小節線'});
+  await expect(panel).toContainText('副歌');await expect(panel).toContainText('移動較多');
+  await page.waitForTimeout(800);expect(server.writes).toBe(0);
+  await expect(panel.getByRole('button',{name:'聽 副歌 原位置',exact:true})).toBeEnabled();
+  await expect(panel.getByRole('button',{name:'聽 副歌 小節線位置',exact:true})).toBeEnabled();
+  // Small moves can go now; the far guess keeps its seconds.
+  await panel.getByRole('button',{name:'只對齊小幅移動',exact:true}).click();
+  await expect.poll(()=>server.document!.sections.map(s=>s.start)).toEqual([0,2.5,8]);
 });

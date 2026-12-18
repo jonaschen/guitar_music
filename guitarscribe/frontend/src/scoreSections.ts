@@ -31,3 +31,35 @@ export function sectionTimes(score:SongScore){
   const startOf=(bar:number)=>bars.find(b=>b.number===bar)?.start??(bar<(bars[0]?.number??0)?0:duration);
   return sections.map((s,i)=>({...s,start:i===0?0:startOf(s.from_bar),end:i+1<sections.length?startOf(sections[i+1].from_bar):duration}));
 }
+
+export type SectionMove={id:string;display_label:string;from:number;to:number;big:boolean};
+/**
+ * The structure lined up with the score's bar lines.
+ * follow: the score already holds this structure version, so sections keep their bar numbers (grid changed);
+ *   a section placed far from its original seconds when it entered the score is still "big".
+ * Otherwise every cut snaps to the nearest bar line; moves over half a beat are "big" and need the user.
+ * Null when nothing moves or the song has no bar grid. Review marks are kept: the music did not change.
+ */
+export function alignStructure(doc:StructureDocument,score:SongScore,structureVersion:number){
+  const ids=doc.sections.map(s=>s.id).join('|');
+  const follow=score.sections_from?.structure_version===structureVersion&&(score.sections??[]).map(s=>s.id).join('|')===ids;
+  const placed=follow?score:sectionsFromStructure({...score,sections_from:null},doc,structureVersion);
+  if(!placed||(placed.sections??[]).map(s=>s.id).join('|')!==ids)return null;
+  const times=sectionTimes(placed),halfBeat=30/(score.analysis.bpm||120),moves:SectionMove[]=[];
+  const sections=doc.sections.map((s,i)=>{
+    const start=i===0?0:+times[i].start.toFixed(6),end=i+1<doc.sections.length?+times[i+1].start.toFixed(6):doc.source.duration;
+    // Following: the grid moved the bar, but a bar that was a far guess on entry still needs the user.
+    const guess=Math.abs(placed.sections?.[i]?.snap_seconds??0);
+    if(Math.abs(start-s.start)>1e-3)moves.push({id:s.id,display_label:s.display_label,from:s.start,to:start,big:(follow?guess:Math.abs(start-s.start))>halfBeat+1e-9});
+    return {...s,start,end};
+  });
+  if(!moves.length||sections.some(s=>s.end<=s.start))return null;
+  return {document:{...doc,sections},moves,follow};
+}
+
+/** Apply only the small moves; sections with a big move keep their seconds until the user decides. */
+export function onlySmallMoves(doc:StructureDocument,aligned:{document:StructureDocument;moves:SectionMove[]}):StructureDocument{
+  const big=new Set(aligned.moves.filter(m=>m.big).map(m=>m.id));
+  const starts=doc.sections.map((s,i)=>big.has(s.id)?s.start:aligned.document.sections[i].start);
+  return {...doc,sections:doc.sections.map((s,i)=>({...s,start:starts[i],end:i+1<starts.length?starts[i+1]:doc.source.duration}))};
+}
