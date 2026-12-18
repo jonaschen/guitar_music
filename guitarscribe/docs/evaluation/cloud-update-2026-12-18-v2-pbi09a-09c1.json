@@ -1,0 +1,20 @@
+{
+  "release": "releases/2026-12-18-v2",
+  "app_commit": "98db53ffa35affec89b5aeef3146287bd0865e7a",
+  "app_sha256": "aca15db9fb344aa361efb3dce2b38d9d0ca8ad257253a3f76acf91d92b4842da",
+  "app_bytes": 2060399,
+  "previous_release": "releases/2026-12-18-v1 (f560ff6), kept at /srv/guitarscribe/releases/2026-12-18-v2/previous",
+  "authorized_by": "PO 2026-12-18「部署 然後下一步 09c-2」",
+  "scope": ["PBI-09a bar lyrics/jianpu in the working score by bar number", "PBI-09b-1 sections into the working score by bar number (+ fix: merged section ids with '+')", "PBI-09b-2a structure page aligns sections to bar lines", "PBI-09b-2b read-only section views follow score bars", "PBI-09c-1 root decisions into the working score in seconds"],
+  "remote_ci": {"98db53f": "50290123588 success (3 jobs)", "53a620e": "50282183129 failure: pre-existing WebKit flake learning-practice-fullstack (failed 4/11 on ffa64dd)"},
+  "local_tests": {"backend": "1547 passed", "build": "ok", "product_playwright": "129 passed", "ci_playwright": "415 passed / 4 skipped / 0 failed", "learning_chromium": "5 passed x2"},
+  "pre_release_backup": {"manifest": "backups/manifests/20261218T121330Z-9c6dff3987b84ab9bc32f09484dd245b.json", "sha256": "22b90a7ab1f061b8ec7dc68855be5b6c0a09ec959c955c013e749c08c0879b08", "files": 175, "generation": "1797596187065039"},
+  "pre_release_state": {"current_commit": "f560ff6e0ace0c4523addc17049d2f633c0d33b1", "jobs": {"completed": 27, "failed": 14, "cancelled": 1}, "queued_or_running": 0, "locks": 0, "vm_woken_by_this_maintenance": true},
+  "apply_result": {"databases": 6, "files": 169, "allowed_additions": [], "saved_progress_unchanged": true, "finished_utc": "12:17:09"},
+  "live_checks": {"anonymous": 401, "library": [200, 27], "audio_range": 206, "job_read": [200, "completed"], "worksheet_read": 200, "bundle": "assets/index-D_JJNY0w.js (same name as local build of the release commit)", "bundle_features": {"已依和弦譜的小節線對齊段落": true, "只對齊小幅移動": true, "roots_from": true, "sections_from": true, "bar_notes": true, "拍格以和弦譜為準": true}, "working_score_unknown_song": 404, "keep_songs": "GUITARSCRIBE_KEEP_SONGS=true (read from the running app process)", "backup_timer": "active"},
+  "post_release_backup": {"manifest": "backups/manifests/20261218T121757Z-37d0ff6f26994cc285d468caec93e72b.json", "sha256": "64568ab47673c791e4159d25c0bff91834cedb4b5b567779c7b61e5ab78b7f2e", "files": 175, "generation": "1797596385836788"},
+  "pre_stop_backup": {"manifest": "backups/manifests/20261218T122014Z-8f58c7da84bf4b29bf64856e8e19a0e3.json", "sha256": "e933f81e2b79e738c701e3eb310097476610c455c4f74cdbb9ad7944a89c9711", "generation": "1797596476204043"},
+  "vm_after": {"state": "stopped", "used_seconds": 52278, "remaining_seconds": 91722},
+  "limits": ["No live save test on real songs (formal songs are not written); new score fields are only written when the PO opens a song.", "Old cloud songs gain sections/roots/bar_notes in the working score only when opened in the new version."],
+  "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-18-v2/previous; new score fields are optional and ignored-safe for data, but the previous app would drop unknown score fields on its next save (pydantic extra=ignore)."
+}
