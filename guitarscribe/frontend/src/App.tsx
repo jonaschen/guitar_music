@@ -2391,7 +2391,8 @@ export function App() {
                   onPlay={(range, beats) => { setGridListening(true); void toggleSynthPlayback({start: range.start, end: range.end, loop: true, from: range.from, reviewMode: "source", clickBeats: beats}); }}
                   onStop={() => { setGridListening(false); audioRef.current?.pause(); stopSynth(false); }}
                   onChange={grid => { const base = scoreRef.current; if (!base) return; const next = applyConstantGrid(base, grid); if (gridSessionRef.current) replaceScoreInSession(next); else if (recordScoreChange(next)) gridSessionRef.current = true; }}
-                  onClose={() => { gridSessionRef.current = false; setGridPageOpen(false); }}/> : <ReviewComponent score={score} sourceAvailable={!!analysisJob && analysisJob.status === "completed" && sourceJobId(score) === analysisJob.id}
+                  onClose={() => { gridSessionRef.current = false; setGridPageOpen(false); }}
+                  sourceVolume={sourceVolume} clickVolume={synthVolumes.metronome} onSourceVolume={updateSourceVolume} onClickVolume={v => setSynthVolumes(current => ({...current, metronome: v}))}/> : <ReviewComponent score={score} sourceAvailable={!!analysisJob && analysisJob.status === "completed" && sourceJobId(score) === analysisJob.id}
                   playing={activeReview !== null && isSynthPlaying} preparing={isSynthPreparing}
                   playhead={playbackTime} guitarVolume={synthVolumes.guitar} onVolume={updateGuitarVolume}
                   readPlaybackTime={readPlaybackTime}

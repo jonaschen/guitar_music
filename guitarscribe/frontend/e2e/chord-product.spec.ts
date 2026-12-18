@@ -1349,7 +1349,7 @@ test('a song without a beat grid gets one on the beat-grid page and switches to 
   await expect(page.getByLabel('和弦時間表')).toBeVisible();
   await expect(summary).toContainText('尚未設定拍格');
 });
-test('the beat-grid page nudges tempo and first beat live, refuses bad input, and loops chosen bars',async({page})=>{
+test('the beat-grid page nudges tempo and first beat live, refuses bad input, and loops chosen seconds',async({page})=>{
   await setup(page);
   const summary=page.getByRole('group',{name:'拍格',exact:true});
   await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始');
@@ -1365,15 +1365,28 @@ test('the beat-grid page nudges tempo and first beat live, refuses bad input, an
   await bar.getByLabel('速度（每分鐘拍數）').fill('10');
   await expect(gridPage(page).getByRole('alert')).toHaveText('速度要在每分鐘 20–300 拍之間。');
   await bar.getByLabel('速度（每分鐘拍數）').fill('121.09');
-  await expect(bar.getByText('循環第 1–4 小節',{exact:true})).toBeVisible();
-  await bar.getByLabel('循環長度').selectOption('2');
-  await expect(bar.getByText('循環第 1–2 小節',{exact:true})).toBeVisible();
+  // PO 2026-12-18: the loop is chosen in seconds, because bars are not settled until the grid is.
+  await expect(bar.getByText('循環 0:00–0:08',{exact:true})).toBeVisible();
+  await bar.getByLabel('循環長度').selectOption('4');
+  await expect(bar.getByText('循環 0:00–0:04',{exact:true})).toBeVisible();
   await bar.getByRole('button',{name:'下一段',exact:true}).click();
-  await expect(bar.getByText('循環第 3–4 小節',{exact:true})).toBeVisible();
+  await expect(bar.getByText('循環 0:04–0:08',{exact:true})).toBeVisible();
+  // Changing the tempo does not move the loop.
+  await bar.getByRole('button',{name:'速度 +1',exact:true}).click();
+  await expect(bar.getByText('循環 0:04–0:08',{exact:true})).toBeVisible();
+  await bar.getByRole('button',{name:'速度 −1',exact:true}).click();
   await bar.getByRole('button',{name:'上一段',exact:true}).click();
-  await expect(bar.getByText('循環第 1–2 小節',{exact:true})).toBeVisible();
+  await expect(bar.getByText('循環 0:00–0:04',{exact:true})).toBeVisible();
+  // Volumes for the original and the clicks are on this page, shared with the chord score.
+  await bar.getByLabel('節拍器音量').fill('0.5');await bar.getByLabel('原曲音量').fill('0.3');
+  // Tap tempo says what it is for.
+  await expect(bar.getByRole('button',{name:'跟著拍子連按（估速度）',exact:true})).toBeVisible();
+  await expect(bar).toContainText('跟著歌曲的拍子連按 4 下以上，會自動估出速度。');
   await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
   await expect(summary).toContainText('♩=121.09');
+  await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
+  await expect(metronome(page).getByLabel('節拍器音量')).toHaveValue('0.5');await expect(metronome(page).getByLabel('原曲音量')).toHaveValue('0.3');
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
   await expect(summary).toContainText('第 1 小節從 0.05 秒開始');
   await page.getByText('練習與編輯',{exact:true}).click();
   await page.getByRole('button',{name:'復原',exact:true}).click();
