@@ -364,7 +364,7 @@ PO 選擇（2026-12-19）：
 | `EXT-Q1` | 代表性華語流行歌獨立結構／和聲真值標註 | `awaiting_music_reference` | 工程評估管線已就緒；缺未見曲獨立盲標真值，目前不宣稱跨曲自動辨識準確率。 |
 | `EXT-Q2` | 實體 iPhone Safari 與真實行動網路驗收 | `awaiting_physical_device` | Linux WebKit 觸控與 2 小時隔離長測已通過；待 PO 實際用手機自然練習或示範時驗證。 |
 | `EXT-BILL` | GCP Cloud Billing 實際月帳單明細核對 | `awaiting_external_report` | `cloud_status.py` 僅為 VM 運行秒數帳本；實際台幣費用須從 Cloud Billing 區分同專案其他服務後核對。 |
-| `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `needs_vm_check` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。 |
+| `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `needs_vm_check` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。**同日 Cloud Run 請求日誌推論（未在 VM 證實）**：`POST /cloud/stop` 兩次重疊（13:06:51 起 35 秒回 200、13:06:57 起 1.5 秒回 202）。疑似第二次的停機前備份撞到第一次的備份鎖 → `backup_work.py` 丟 `BackupSkipped` 卻以 exit 0 結束 → `host_activity._default_backup_runner` 視為成功 → `prepare_stop` 放行、VM 關機並中斷第一次備份，沒有 manifest。缺陷候選：停機前備份把「跳過」當「成功」。開機 15 分鐘的定時備份（約 12:44Z）也沒有 manifest，原因未明。 |
 | `PO-UX` | 歷史候選（`A14`/`A15`/`A24`）與新上線級數／Capo 主觀順手度 | `awaiting_po_review` | 工程與資料保護均已通過；PO 日常練習有空時自然回饋即可，無須專程跑測試清單。 |
 
 ---
