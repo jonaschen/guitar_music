@@ -152,3 +152,19 @@ def test_prepare_stop_blocks_on_active_analysis_or_failed_backup_and_marks_stop_
 
     assert host.recover_boot_state(tmp_path, 'fresh-kernel-boot', stop_marker=stop_marker)
     assert not stop_marker.exists()
+
+
+def test_default_backup_runner_treats_a_skipped_backup_as_not_backed_up(tmp_path, monkeypatch):
+    # 2026-12-19: an overlapping stop request hit the backup lock; backup_work.py
+    # printed "skipped" with exit 0 and the VM stopped with no new manifest.
+    import subprocess
+    from types import SimpleNamespace
+    monkeypatch.setenv('GUITARSCRIBE_BACKUP_BUCKET', 'private-bucket')
+    outputs = {
+        'skipped': SimpleNamespace(returncode=0, stdout='{"status": "skipped", "reason": "analysis_or_backup_active"}\n', stderr=''),
+        'complete': SimpleNamespace(returncode=0, stdout='{"manifest": "backups/manifests/x.json", "files": 3}\n', stderr=''),
+        'failed': SimpleNamespace(returncode=1, stdout='', stderr='{"status": "failed"}\n'),
+    }
+    for name, expected in (('skipped', False), ('complete', True), ('failed', False)):
+        monkeypatch.setattr(subprocess, 'run', lambda *a, _o=outputs[name], **k: _o)
+        assert host._default_backup_runner(tmp_path) is expected, name

@@ -146,7 +146,9 @@ def _default_backup_runner(work: Path) -> bool:
             timeout=150,
             check=False,
         )
-        return proc.returncode == 0
+        # "skipped" (another backup holds the lock, or analysis is active) exits 0
+        # but publishes no manifest: it must not let the VM stop.
+        return proc.returncode == 0 and '"skipped"' not in (proc.stdout or '')
     except (OSError, subprocess.TimeoutExpired):
         return False
 
