@@ -1,0 +1,87 @@
+{
+  "release": "releases/2026-12-19-v2",
+  "app_commit": "f3203262fdbed5f61e3b7abdeb3801ad3f6c8e9a",
+  "app_sha256": "78e08857b97600b7ad99353c74960e7c1fbef19ae7165bc55cdb5aac660e6591",
+  "app_bytes": 2069428,
+  "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-19-v2/",
+  "previous_release": "releases/2026-12-19-v1 (1496b3e)",
+  "authorized_by": "PO 2026-12-19: 照你建議推進吧 把建議的都做一做然後部署 我明天再試用",
+  "scope": [
+    "PBI-10a play from any bar by its number",
+    "PBI-10b chord start ±half beat, delete leaving a blank, add chord in free bar space",
+    "OPS-BK1 skipped pre-stop backup no longer lets the VM stop (host_activity.py)",
+    "OBS-01 practice activity log via GET /backend/api/v1/activity (gateway request log), activity_timeline.py"
+  ],
+  "remote_ci": {
+    "run": 50496629200,
+    "commit": "f320326",
+    "result": "success (gateway/backup, backend, frontend build+E2E)"
+  },
+  "local_tests": {
+    "backend": "1556 passed",
+    "infra_on_demand": "119 passed, 5 skipped (local Hypercorn/google-api-core missing; remote CI green)",
+    "frontend_ci_playwright": "426 passed, 4 skipped, 0 failed",
+    "chord_product": "138 tests incl. new PBI-10/activity tests",
+    "build": "ok"
+  },
+  "pre_release_state": {
+    "woken_by": "this maintenance via authenticated gateway (ready in 58 s)",
+    "active_analysis": false,
+    "current_commit": "1496b3e5a4f533c7895b7e4ab612c3ccd6db80e7"
+  },
+  "backup_diagnosis": {
+    "timer_backup_12_44Z": "failed RuntimeError (prepare_release: progress changed during backup while the PO was saving at 12:45:17Z); next timer run would have been 13:14Z",
+    "pre_stop_backup_13_06Z": "backup-status state=interrupted, InterruptedError at 13:07:33Z: overlapping stop request's backup was skipped (lock) yet counted as success, VM stopped mid-backup",
+    "result": "no manifest for the 12:29–13:07Z session until the manual backup below"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261219T142147Z-7beaa06e60fe412ebaba540e80c5142b.json",
+    "sha256": "79e6ee30fb96892406cb91048edc7e4924a253ca6232d0beebb36e97ea68442b",
+    "generation": "1797690270437285",
+    "files": 175,
+    "new_blobs": 3,
+    "note": "captures the PO's 2026-12-19 practice edits"
+  },
+  "apply_result": {
+    "commit": "f3203262fdbed5f61e3b7abdeb3801ad3f6c8e9a",
+    "databases": 6,
+    "files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-19-v2/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "songs": 27,
+    "asset": "/assets/index-CtU8gOwE.js (matches package)",
+    "activity_endpoint": "204 valid / 422 malformed",
+    "activity_in_cloud_logging": "deploy_check events read back by activity_timeline.py",
+    "song_read_only": "completed, 146 chords, audio Range 206; working-score 404 = none saved yet for that song (expected)",
+    "keep_songs": true,
+    "deployed_host_activity_sha256_prefix": "5e51dcdc62e527df",
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261219T142652Z-b345a93c5bec4011bc9251b898c0d369.json",
+    "sha256": "1ddc06180b3a14b0fd2fabe99c7a63b56daeac9c831b214112409a4e2b704c2f",
+    "generation": "1797690516642186",
+    "files": 175
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261219T142843Z-f36cc8ca8d2244ee9217cf0ea0acae22.json",
+    "note": "created by POST /cloud/stop through the new prepare-stop"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 56894,
+    "remaining_seconds": 87106
+  },
+  "limits": [
+    "PBI-10a/10b and the activity log not tried by the PO on a phone or real song yet.",
+    "No live save test on real songs (formal songs are not written); activity events from real edits will first appear on the PO's next practice.",
+    "Activity events cover the chord page (App); root/structure pages show only raw request lines (saves).",
+    "Timer backups fail while the PO is actively saving (protective); retry interval is still 30 min (follow-up)."
+  ],
+  "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-19-v2/previous (v1, 1496b3e). No schema change; the activity endpoint only logs."
+}

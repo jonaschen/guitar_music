@@ -25,12 +25,12 @@
   "previous_gateway_image": "asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:fed46c46892ee6db613b8874b049245a2f3c6ad84d3bc4300f149c2fac187e74",
   "gateway_memory": "1Gi",
   "initial_release": "releases/2026-11-20-v3",
-  "app_release": "releases/2026-12-19-v1",
+  "app_release": "releases/2026-12-19-v2",
   "keep_songs": true,
-  "app_commit": "1496b3e5a4f533c7895b7e4ab612c3ccd6db80e7",
-  "app_sha256": "6be15e21706e46e3adf2cb8ca7419e0b8c0189be2441a8d599e655ab0022f841",
+  "app_commit": "f3203262fdbed5f61e3b7abdeb3801ad3f6c8e9a",
+  "app_sha256": "78e08857b97600b7ad99353c74960e7c1fbef19ae7165bc55cdb5aac660e6591",
   "youtube_cloud_import": "blocked_by_source_bot_check_on_2026-11-20",
   "app_manifest": "/srv/guitarscribe/app-release-manifest.json",
-  "previous_app_release": "releases/2026-12-18-v2",
+  "previous_app_release": "releases/2026-12-19-v1",
   "backup_status_file": "/srv/guitarscribe/maintenance/backup-status.json"
 }
