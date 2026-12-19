@@ -5,6 +5,7 @@ const acceptedGrid=JSON.parse(readFileSync(new URL("./fixtures/accepted-chord-gr
 import {anchorStatus,fullNotePositions,localNotePositions,notesInRange,readingBars} from '../src/songNoteTimeline';
 import {newLine} from '../src/worksheetDocument';
 import {removeChordSlice} from "../src/chordSlice";
+import {insertionStarts, insertChord} from "../src/chordInsertion";
 import {beatCoordinate, shiftByBeats, retimeChord} from "../src/chordTiming";
 import {test, expect} from '@playwright/test';
 import {applyFingeringPlan, parseStructureSections, planFingeringScope} from '../src/fingeringScope';
@@ -336,6 +337,59 @@ test('bar deletion preserves outside spans and gaps without mutating original',(
   expect(new Set(removed.map(x=>x.id)).size).toBe(2);expect(c.end).toBe(8);
   const gap:any=[{...c,id:'p',end:1},{...c,id:'g',symbol:'G',start:1.5,end:4}];
   expect(removeChordSlice(gap,'g',{start:0,end:2,bar:1}).map(x=>[x.start,x.end])).toEqual([[0,1],[2,4]]);
+});
+
+test('PBI-10b deleting can leave a blank instead of letting the previous chord fill',()=>{
+  const chords:any=[{...score.chords[0],id:'c',end:1},{...score.chords[0],id:'f',symbol:'F',start:1,end:2}];
+  expect(removeChordSlice(chords,'f',{start:0,end:2,bar:1}).map(x=>[x.id,x.start,x.end])).toEqual([['c',0,2]]);
+  expect(removeChordSlice(chords,'f',{start:0,end:2,bar:1},{fill:false}).map(x=>[x.id,x.start,x.end])).toEqual([['c',0,1]]);
+});
+
+test('PBI-10b insertion offers free half-beat starts and refuses overlaps',()=>{
+  const s:any={...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'g',symbol:'G',start:3,end:8}]};
+  const starts=insertionStarts(s,{start:2,end:4,bar:2});
+  expect(starts.map(o=>[o.beat,o.maxBeats])).toEqual([[1,2],[1.5,1.5],[2,1],[2.5,.5]]);
+  expect(starts[1].time).toBeCloseTo(2.25);
+  const next=insertChord(s,2.5,3,'Am');
+  const added=next.chords.find((c:any)=>c.symbol==='Am')!;
+  expect([added.start,added.end,added.origin,added.edited]).toEqual([2.5,3,'user',true]);
+  expect(s.chords).toHaveLength(2);
+  expect(()=>insertChord(s,2.5,3.5,'Am')).toThrow(/重疊/);
+  expect(()=>insertChord(s,2.5,2.5,'Am')).toThrow();
+  expect(()=>insertChord(s,2.5,3,' ')).toThrow(/名稱/);
+});
+
+test('PBI-10b sheet editing: add a chord to an empty bar, move its start by half beats, delete leaving a blank',async({page})=>{
+  const working={...score,chords:[{...score.chords[0],end:1},{...score.chords[0],id:'f',symbol:'F',start:1,end:2},{...score.chords[0],id:'g',symbol:'G',start:4,end:8}]};
+  await setup(page,working);let saved:any;
+  await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'edited'}});});
+  await page.getByText('練習與編輯',{exact:true}).click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await expect(page.getByRole('button',{name:'在 Bar 1 加和弦',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'在 Bar 2 加和弦',exact:true}).click();
+  const panel=page.getByRole('region',{name:'加和弦'});
+  await panel.getByLabel('從第幾拍',{exact:true}).selectOption('2');
+  await panel.getByLabel('幾拍長',{exact:true}).selectOption('2');
+  await panel.getByLabel('新和弦名稱',{exact:true}).fill('Am');
+  await panel.getByRole('button',{name:'加入和弦',exact:true}).click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(()=>saved?.score?.chords.find((c:any)=>c.symbol==='Am')?.start).toBe(2.5);
+  expect(saved.score.chords.find((c:any)=>c.symbol==='Am').end).toBe(3.5);
+  await page.getByRole('button',{name:'編輯 Bar 2 的 Am',exact:true}).click();
+  await page.getByRole('button',{name:'開頭提早半拍',exact:true}).click();
+  await expect.poll(()=>saved.score.chords.find((c:any)=>c.symbol==='Am').start).toBeCloseTo(2.25);
+  await page.getByRole('button',{name:'開頭延後半拍',exact:true}).click();
+  await page.getByRole('button',{name:'開頭延後半拍',exact:true}).click();
+  await expect.poll(()=>saved.score.chords.find((c:any)=>c.symbol==='Am').start).toBeCloseTo(2.75);
+  expect(saved.score.chords.find((c:any)=>c.symbol==='Am').end).toBe(3.5);
+  await page.getByRole('button',{name:'關閉編輯',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 1 的 F',exact:true}).click();
+  await page.getByRole('button',{name:'刪除並留白',exact:true}).click();
+  await expect(page.getByRole('button',{name:'編輯 Bar 1 的 F',exact:true})).toHaveCount(0);
+  await expect.poll(()=>saved.score.chords.some((c:any)=>c.symbol==='F')).toBe(false);
+  expect(saved.score.chords.find((c:any)=>c.id==='c').end).toBe(1);
+  await expect(page.getByRole('button',{name:'在 Bar 1 加和弦',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(page.getByRole('button',{name:'編輯 Bar 1 的 F',exact:true})).toBeVisible();
 });
 
 test('deleting trailing fragment fills with previous chord, preserves next bar, saves and undoes',async({page})=>{

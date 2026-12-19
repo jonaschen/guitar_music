@@ -1234,3 +1234,5 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .beat-timeline-note{margin:6px 0 0;font-size:.85rem;opacity:.85}
 /* On phones the sticky bar would cover the timeline; it sits right below it instead. */
 @media (max-width: 640px){.beat-grid-page .metronome-bar{position:static;box-shadow:none}}
+
+.song-sheet .measure-chords button.measure-add { min-width: 36px; min-height: 32px; font-size: 18px; font-weight: 600; color: #8fd3a8; border: 1px dashed #5c6b62; border-radius: 6px; margin-left: auto; }

@@ -13,6 +13,8 @@ import { applyConstantGrid, gridClicks, gridFromScore } from './constantBeatGrid
 import {DownbeatRhythmControl} from "./DownbeatRhythmControl";
 import {editChordSlice, removeChordSlice, type ChordEditScope} from "./chordSlice";
 import {beatCoordinate, shiftByBeats, retimeChord} from "./chordTiming";
+import {insertChord} from "./chordInsertion";
+import {ChordInsertPanel} from "./ChordInsertPanel";
 import { ChordSongPage } from "./ChordSongPage";
 import { AccompanimentReview, type ReviewMode } from "./AccompanimentReview";
 import { ChangeEvent, FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -386,6 +388,7 @@ export function App() {
   const [compactEditOpen, setCompactEditOpen] = useState(false);
   const [chordDraft, setChordDraft] = useState("");
   const [chordStartDraft, setChordStartDraft] = useState("");
+  const [insertScope, setInsertScope] = useState<ChordEditScope | null>(null);
   const [chordEndDraft, setChordEndDraft] = useState("");
   const [candidateVoicings, setCandidateVoicings] = useState<ScoreChord["available_voicings"]>([]);
   const [fingeringScope, setFingeringScope] = useState<FingeringScope>("single");
@@ -1992,6 +1995,19 @@ export function App() {
     try { applyChordTiming(selectedChord.start, shiftByBeats(score, selectedChord.end, delta)); }
     catch (error) { setError(error instanceof Error ? error.message : "目前無法調整拍長。"); }
   }
+  function changeChordStart(delta: number) {
+    if (!score || !selectedChord) return;
+    try { applyChordTiming(shiftByBeats(score, selectedChord.start, delta), selectedChord.end); }
+    catch (error) { setError(error instanceof Error ? error.message : "目前無法移動和弦起點。"); }
+  }
+  function insertChordInBar(start: number, end: number, symbol: string) {
+    if (!score) return;
+    try {
+      const next = insertChord(score, start, end, symbol);
+      audioRef.current?.pause(); stopSynth(false); setError("");
+      recordScoreChange(next); setInsertScope(null);
+    } catch (error) { setError(error instanceof Error ? error.message : "無法加入和弦，原譜已保留。"); }
+  }
   const selectedChordBeats = (() => {
     if (!score || !selectedChord) return null;
     try {return beatCoordinate(score,selectedChord.end)-beatCoordinate(score,selectedChord.start);}
@@ -2054,11 +2070,11 @@ export function App() {
     );
   }
 
-  function removeSelectedBarChord() {
+  function removeSelectedBarChord(fill = true) {
     if (!selectedChordId || !chordEditScope) return;
     try {
       audioRef.current?.pause(); stopSynth(false); setError("");
-      updateChords(chords => removeChordSlice(chords,selectedChordId,chordEditScope));
+      updateChords(chords => removeChordSlice(chords,selectedChordId,chordEditScope,{fill}));
       setCompactEditOpen(false); setChordEditScope(null); setSelectedChordId(null);
     } catch (error) {setError(error instanceof Error ? error.message : "刪除失敗，原譜保留。");}
   }
@@ -2211,8 +2227,9 @@ export function App() {
                   {chordEditScope && selectedChordBeats !== null && score ? <p aria-label="本小節片段拍長">本小節內：{Number((beatCoordinate(score,Math.min(selectedChord.end,chordEditScope.end))-beatCoordinate(score,Math.max(selectedChord.start,chordEditScope.start))).toFixed(2))} 拍</p> : null}
                   <p aria-label="目前和弦拍長">整段拍長（含跨小節部分）：{selectedChordBeats === null ? "拍點不足" : `${Number(selectedChordBeats.toFixed(2))} 拍`}</p>
                   <div><button type="button" disabled={selectedChordBeats === null} onClick={()=>changeChordBeats(-.5)}>減少半拍</button><button type="button" disabled={selectedChordBeats === null} onClick={()=>changeChordBeats(.5)}>增加半拍</button></div>
-                  <p>拍長按鈕會立即套用並自動保存；已有休止不移動下一和弦，不能跨越其他和弦。</p>
-                  {chordEditScope ? <div className="chord-removal"><p>只刪除此小節內的片段：前面相連的和弦會接續；沒有則留白。下一小節保留，可用「復原」取消。</p><button type="button" onClick={removeSelectedBarChord}>刪除此小節內的片段</button></div> : null}
+                  <div aria-label="和弦起點"><button type="button" disabled={selectedChordBeats === null} onClick={()=>changeChordStart(-.5)}>開頭提早半拍</button><button type="button" disabled={selectedChordBeats === null} onClick={()=>changeChordStart(.5)}>開頭延後半拍</button></div>
+                  <p>拍長與起點按鈕會立即套用並自動保存；相連的前後和弦會一起讓位，已有休止不移動，不能跨越其他和弦。起點移動的是整段和弦（含跨小節部分）。</p>
+                  {chordEditScope ? <div className="chord-removal"><p>只刪除此小節內的片段，下一小節保留，可用「復原」取消。「刪除此小節內的片段」：前面相連的和弦會接續，沒有則留白；「刪除並留白」：一律留白，吉他不彈、原曲照常。</p><button type="button" onClick={()=>removeSelectedBarChord()}>刪除此小節內的片段</button><button type="button" onClick={()=>removeSelectedBarChord(false)}>刪除並留白</button></div> : null}
                   </>}
                   <label htmlFor="compact-chord-name">和弦名稱</label>
                   <input id="compact-chord-name" value={chordDraft} onChange={e=>setChordDraft(e.target.value)} placeholder="例如 C、Am、G7" />
@@ -2400,7 +2417,8 @@ export function App() {
                   performanceLabel={chordPerformance === "original" ? "原版刷奏" : chordPerformance === "continuous" ? "換和弦即彈・連續刷奏" : "換和弦只彈一下"}
                   onStop={() => { audioRef.current?.pause(); stopSynth(false); }} onTools={openPerformanceControls}
                   onPlay={(mode, start, end, loop, from) => void toggleSynthPlayback({start, end, loop, from, reviewMode: mode})}
-                  editPanel={compactChordEditor} speed={playbackRate} onSpeed={setSpeed}
+                  editPanel={insertScope && score ? <ChordInsertPanel key={`${insertScope.bar}-${insertScope.start}`} score={score} scope={insertScope} onInsert={insertChordInBar} onClose={()=>setInsertScope(null)}/> : compactChordEditor}
+                  onAddChord={scope=>{setCompactEditOpen(false);setInsertScope(scope);window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#insert-chord-name")?.focus());}} speed={playbackRate} onSpeed={setSpeed}
                   fingeringGuide={!MELODY_ENABLED?<><ChordFingerings score={score} apiBase={API_BASE}/><CapoAdvice score={score} apiBase={API_BASE} disabled={isRetuningScore} onChoose={(value,plan)=>void retuneScore(score.key_context.target.key,value,undefined,plan)}/></>:null}
                   playbackControls={!MELODY_ENABLED?<AuditionControls score={score} content={auditionContent} pulse={auditionPulse} onContent={v=>changeAudition(v,auditionPulse)} onPulse={v=>changeAudition(auditionContent,v)} sourceVolume={sourceVolume} guitarVolume={synthVolumes.guitar} onSourceVolume={updateSourceVolume} onGuitarVolume={updateGuitarVolume}/>:null}
                   keyControls={!MELODY_ENABLED ? <><small className="key-estimate">原曲推估：{score.key_context.source.key}{score.key_context.source.mode==="minor"?"小調":"大調"}（和弦估計，未確認）</small><label title="只移調伴奏，不更正原曲調性推估">伴奏移調（{score.key_context.target.mode==="minor"?"小調":"大調"}） <select aria-label="歌曲調性" value={score.key_context.target.key} disabled={isRetuningScore} onChange={e=>void retuneScore(e.target.value)}>{PITCH_TO_FLAT_KEY.map(key=><option key={key} value={key}>{key}</option>)}{!PITCH_TO_FLAT_KEY.includes(score.key_context.target.key)?<option value={score.key_context.target.key}>{score.key_context.target.key}</option>:null}</select></label><label>Capo <select aria-label="歌曲 Capo" value={capo} disabled={isRetuningScore} onChange={e=>void retuneScore(score.key_context.target.key,Number(e.target.value))}>{Array.from({length:9},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label></>:null}
@@ -2409,7 +2427,7 @@ export function App() {
                   secondaryActions={!MELODY_ENABLED ? <><PerformanceDraftControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><DownbeatRhythmControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);setChordPerformance('original');return recordScoreChange(next);}}/><ChordSimplificationControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><button type="button" disabled={!undoHistory.length} onClick={undoScoreChange}>復原</button><button type="button" disabled={!redoHistory.length} onClick={redoScoreChange}>重做</button></>:null}
                   onScoreChange={(base, next) => { if (scoreRef.current !== base) return false; return recordScoreChange(next); }}
                   onScoreMigrate={(base, next) => { if (scoreRef.current !== base) return false; return replaceScoreInSession(next); }}
-                  onEditChord={(id, scope) => { const chord=score.chords.find(c=>c.id===id); if (!chord) return; selectChord(chord, Math.max(chord.start, scope?.start ?? chord.start)); setChordEditScope(scope ?? null); setCompactEditOpen(true); window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#compact-chord-name")?.focus()); }} />}
+                  onEditChord={(id, scope) => { const chord=score.chords.find(c=>c.id===id); if (!chord) return; setInsertScope(null); selectChord(chord, Math.max(chord.start, scope?.start ?? chord.start)); setChordEditScope(scope ?? null); setCompactEditOpen(true); window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#compact-chord-name")?.focus()); }} />}
                 {!MELODY_ENABLED ? <section className="compact-exports" aria-label="保存與匯出">
                   <details><summary>下載與備份</summary><p>{score.analysis.timing_status === "unmetered" ? "下載附秒數的和弦文字或完整工作檔。" : "下載和弦文字、伴奏 MIDI 或完整工作檔。"}</p>
                   <div><button type="button" onClick={()=>void downloadChordPro()}>下載和弦譜</button>

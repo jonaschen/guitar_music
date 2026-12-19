@@ -7,16 +7,19 @@ import {BarLine} from './BarLyric';
 import {BarMelody} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
+import {insertionStarts} from './chordInsertion';
+import type {ChordEditScope} from './chordSlice';
 
 type Props=ComponentProps<typeof AccompanimentReview> & {
   playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
   /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
   speed?:number; onSpeed?:(rate:number)=>void;
+  /** Editing: open the add-chord panel for a bar with free space. */ onAddChord?:(scope:ChordEditScope)=>void;
 } & ScoreWrites;
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -75,7 +78,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
       <p>原曲合奏維持原速；切換「吉他」可調整練習速度。</p>
     </details>
     {!score.provenance.parameters?.chord_grid_candidate ? <p className="sheet-hint">辨識草稿：和弦邊界尚未整理成拍格；精確時值可點選編輯查看。</p> : <p className="sheet-hint">拍格譜 · 開頭與結尾可能因音訊裁切而不足一小節。</p>}
-    <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱或刪除片段。':'點和弦即可從該處播放。'}</p>
+    <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱、起點、長度或刪除；點「＋」在空位加和弦。':'點和弦即可從該處播放。'}</p>
     {editing?editPanel:null}
     {gridControl}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
@@ -95,6 +98,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
           }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>;
             return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
           }):<span className="no-chord">—</span>}
+          {editing&&onAddChord&&insertionStarts(score,{start:bar.start,end:bar.end,bar:bar.number}).length?<button type="button" className="measure-add" aria-label={`在 ${barName(bar.number)} 加和弦`} onClick={()=>{onStop();onAddChord({start:bar.start,end:bar.end,bar:bar.number});}}>＋</button>:null}
           <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
           {positions[barIndex]?<BarLine bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} melody={<BarMelody bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>}/>:null}
           <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing} exclude={positions[barIndex]}/>
