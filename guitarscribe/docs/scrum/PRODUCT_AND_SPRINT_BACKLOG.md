@@ -329,6 +329,16 @@ PO 選擇（2026-12-19）：
 2. `PBI-10b` 和弦起點提早／延後半拍；刪除可選「留白」（不由前一和弦補滿）；空小節加和弦（第幾拍、幾拍長、名稱）。全部自動保存、可復原，只改選到的範圍。— **`done (local)` 2026-12-19，未部署**：修改面板加「開頭提早半拍／延後半拍」（整段和弦，用既有 `retimeChord`，相連前後和弦讓位、休止不動）、「刪除並留白」（`removeChordSlice` 新增 `fill:false`；原「刪除此小節內的片段」行為不變）；編輯模式下有空位（≥半拍）的小節出現「＋」，開「加和弦」面板（`ChordInsertPanel.tsx`、`chordInsertion.ts`）：選從第幾拍（半拍）、幾拍長（到下一和弦或小節線為止）、名稱，不可重疊。無拍格的秒數時間軸頁不在此範圍。TDD：純規則 2 項＋E2E 1 項先紅後綠；product 136 passed；build 通過。未實機（手機）驗證。
 3. `PBI-10c` 標記歌曲起點：工作譜新增向後相容欄位；起點前的小節／和弦不顯示、播放與循環從起點開始；可清除恢復原樣；不改其他資料層。範圍待細化：根音頁、結構頁、拍格頁是否也隱藏起點前內容。
 
+### 2.0d `OBS-01` 練習操作紀錄（PO 2026-12-19：「讓你可以從 log 中看到我操作的意圖與結果，推敲改善方向」）
+
+盤點（2026-12-19）：VM 應用除分析進度外不記使用者操作；uvicorn 存取紀錄只在 VM journald（停機讀不到、不備份）。Cloud Run 入口的請求日誌會保留**完整 URL（含 query）**，停機也讀得到（約 30 天）。
+
+PO 選擇「照建議」：不改入口（免 Cloud Run 部署），事件放 query string 由入口請求日誌承載。
+- 後端 `GET /backend/api/v1/activity?ev=<json>`（`api.py`）：驗證 JSON 物件、`t` ≤40 字、`ev` ≤1500 字，回 204 `no-store`，並記 `guitarscribe.activity` 一行。測試 `tests/test_activity_api.py`。
+- 前端 `activityLog.ts`（每分頁 `sid`、歌曲前 8 字 `j`，字串截 300，失敗忽略）＋`scoreChangeSummary.ts`（依小節：`和弦 Bar 12 C→Am`、`時間`、`加`、`刪`、`按法`、`歌詞／簡譜 Bar N`（不含文字）、capo、調性、拍格、段落、根音等；切分剩餘段不算新增；≤400 字）。App 記：`open`、`edit`、`undo`、`redo`、`save`（ok／ok_older／error）、`play`、`stop`、`error`（畫面提示）。範圍：和弦主頁（App）；根音、結構等獨立頁仍只有入口原始請求（保存 PUT 可見）。
+- 讀取工具 `skills/guitarscribe-autopilot/scripts/activity_timeline.py`（唯讀 `gcloud logging read`，台北時間時間軸；無事件的舊版改列原始保存／播放）。測試 `test_activity_timeline.py`。
+- 隱私：只在本人 GCP 專案；不記歌詞文字與音訊。
+
 ### 2.1 `PBI-06` 詳細驗收規格（Given / When / Then）與架構師 TDD 切片規劃
 
 - **為什麼現況需要跨層重構（架構盤點結論）**：
@@ -364,7 +374,7 @@ PO 選擇（2026-12-19）：
 | `EXT-Q1` | 代表性華語流行歌獨立結構／和聲真值標註 | `awaiting_music_reference` | 工程評估管線已就緒；缺未見曲獨立盲標真值，目前不宣稱跨曲自動辨識準確率。 |
 | `EXT-Q2` | 實體 iPhone Safari 與真實行動網路驗收 | `awaiting_physical_device` | Linux WebKit 觸控與 2 小時隔離長測已通過；待 PO 實際用手機自然練習或示範時驗證。 |
 | `EXT-BILL` | GCP Cloud Billing 實際月帳單明細核對 | `awaiting_external_report` | `cloud_status.py` 僅為 VM 運行秒數帳本；實際台幣費用須從 Cloud Billing 區分同專案其他服務後核對。 |
-| `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `needs_vm_check` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。**同日 Cloud Run 請求日誌推論（未在 VM 證實）**：`POST /cloud/stop` 兩次重疊（13:06:51 起 35 秒回 200、13:06:57 起 1.5 秒回 202）。疑似第二次的停機前備份撞到第一次的備份鎖 → `backup_work.py` 丟 `BackupSkipped` 卻以 exit 0 結束 → `host_activity._default_backup_runner` 視為成功 → `prepare_stop` 放行、VM 關機並中斷第一次備份，沒有 manifest。缺陷候選：停機前備份把「跳過」當「成功」。開機 15 分鐘的定時備份（約 12:44Z）也沒有 manifest，原因未明。 |
+| `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `needs_vm_check` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。**同日 Cloud Run 請求日誌推論（未在 VM 證實）**：`POST /cloud/stop` 兩次重疊（13:06:51 起 35 秒回 200、13:06:57 起 1.5 秒回 202）。疑似第二次的停機前備份撞到第一次的備份鎖 → `backup_work.py` 丟 `BackupSkipped` 卻以 exit 0 結束 → `host_activity._default_backup_runner` 視為成功 → `prepare_stop` 放行、VM 關機並中斷第一次備份，沒有 manifest。缺陷候選：停機前備份把「跳過」當「成功」。開機 15 分鐘的定時備份（約 12:44Z）也沒有 manifest，原因未明。**修正（2026-12-19，PO 核准「照建議推進並部署」）**：`host_activity._default_backup_runner` 把 stdout 含 `"skipped"` 視為未備份 → 停機前備份回 503、主機保持開啟（重疊的那次請求由第一次完成備份後關機）。TDD：`test_default_backup_runner_treats_a_skipped_backup_as_not_backed_up` 先紅後綠。定時備份未產生 manifest 的原因，部署時在 VM 查 `backup-status.json`／journal。 |
 | `PO-UX` | 歷史候選（`A14`/`A15`/`A24`）與新上線級數／Capo 主觀順手度 | `awaiting_po_review` | 工程與資料保護均已通過；PO 日常練習有空時自然回饋即可，無須專程跑測試清單。 |
 
 ---

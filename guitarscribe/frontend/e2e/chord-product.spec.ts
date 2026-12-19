@@ -6,6 +6,7 @@ import {anchorStatus,fullNotePositions,localNotePositions,notesInRange,readingBa
 import {newLine} from '../src/worksheetDocument';
 import {removeChordSlice} from "../src/chordSlice";
 import {insertionStarts, insertChord} from "../src/chordInsertion";
+import {scoreChangeSummary} from "../src/scoreChangeSummary";
 import {beatCoordinate, shiftByBeats, retimeChord} from "../src/chordTiming";
 import {test, expect} from '@playwright/test';
 import {applyFingeringPlan, parseStructureSections, planFingeringScope} from '../src/fingeringScope';
@@ -337,6 +338,39 @@ test('bar deletion preserves outside spans and gaps without mutating original',(
   expect(new Set(removed.map(x=>x.id)).size).toBe(2);expect(c.end).toBe(8);
   const gap:any=[{...c,id:'p',end:1},{...c,id:'g',symbol:'G',start:1.5,end:4}];
   expect(removeChordSlice(gap,'g',{start:0,end:2,bar:1}).map(x=>[x.start,x.end])).toEqual([[0,1],[2,4]]);
+});
+
+test('activity log: a score change is summarised by bar, without lyric text',()=>{
+  const base:any={...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'f',symbol:'F',start:2,end:4},{...score.chords[0],id:'g',symbol:'G',start:4,end:8}],bar_notes:[{bar:1,lyric:'秘密歌詞',notation:''}]};
+  expect(scoreChangeSummary(base,base)).toBe('');
+  const renamed={...base,chords:base.chords.map((c:any)=>c.id==='f'?{...c,symbol:'Am'}:c)};
+  expect(scoreChangeSummary(base,renamed)).toBe('和弦 Bar 2 F→Am');
+  const edited={...base,chords:[{...base.chords[0],end:2.5},{...base.chords[1],start:2.5},base.chords[2],{...base.chords[0],id:'n',symbol:'D',start:7,end:8}].filter((c:any)=>c.id!=='g'),bar_notes:[{bar:1,lyric:'新的歌詞',notation:'1 2'}],analysis:{...base.analysis,capo:2}};
+  const summary=scoreChangeSummary(base,edited);
+  expect(summary).toContain('時間 Bar 1 C');
+  expect(summary).toContain('時間 Bar 2 F');
+  expect(summary).toContain('刪 Bar 3 G');
+  expect(summary).toContain('加 Bar 4 D');
+  expect(summary).toContain('歌詞 Bar 1');
+  expect(summary).toContain('簡譜 Bar 1');
+  expect(summary).toContain('capo 0→2');
+  expect(summary).not.toContain('歌詞 Bar 1 新');expect(summary).not.toContain('秘密');
+  const many={...base,chords:Array.from({length:30},(_,i)=>({...score.chords[0],id:'m'+i,start:i*.25,end:i*.25+.25}))};
+  expect(scoreChangeSummary(base,many).length).toBeLessThanOrEqual(400);
+});
+
+test('activity log: renaming a chord on the sheet sends the edit and the save result',async({page})=>{
+  const events:any[]=[];
+  await page.route('**/api/v1/activity?*',r=>{events.push(JSON.parse(new URL(r.request().url()).searchParams.get('ev')!));return r.fulfill({status:204,body:''});});
+  await setup(page,{...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'f',symbol:'F',start:2,end:8}]});
+  await expect.poll(()=>events.find(e=>e.t==='open')?.j).toBe('product-');
+  await page.getByText('練習與編輯',{exact:true}).click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'編輯 Bar 2 的 F',exact:true}).click();
+  await page.locator('#compact-chord-name').fill('Am');
+  await page.getByRole('button',{name:'套用和弦修改',exact:true}).click();
+  await expect.poll(()=>events.find(e=>e.t==='edit')?.s).toBe('和弦 Bar 2 F→Am');
+  await expect.poll(()=>events.find(e=>e.t==='save')?.r).toBe('ok');
+  expect(new Set(events.map(e=>e.sid)).size).toBe(1);
 });
 
 test('PBI-10b deleting can leave a blank instead of letting the previous chord fill',()=>{

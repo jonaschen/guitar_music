@@ -14,6 +14,8 @@ import {DownbeatRhythmControl} from "./DownbeatRhythmControl";
 import {editChordSlice, removeChordSlice, type ChordEditScope} from "./chordSlice";
 import {beatCoordinate, shiftByBeats, retimeChord} from "./chordTiming";
 import {insertChord} from "./chordInsertion";
+import {logActivity, setActivityJob} from "./activityLog";
+import {scoreChangeSummary} from "./scoreChangeSummary";
 import {ChordInsertPanel} from "./ChordInsertPanel";
 import { ChordSongPage } from "./ChordSongPage";
 import { AccompanimentReview, type ReviewMode } from "./AccompanimentReview";
@@ -373,6 +375,7 @@ export function App() {
   const [beatTimingDraft, setBeatTimingDraft] = useState<{ index: number; time: number } | null>(null);
   const [beatNudgeMeasures, setBeatNudgeMeasures] = useState(1);
   const [error, setError] = useState<string>("");
+  useEffect(() => { if (error) logActivity({ t: "error", m: error }); }, [error]);
   const [lyricsDraft, setLyricsDraft] = useState("");
   const [editingLyricLineId, setEditingLyricLineId] = useState<string | null>(null);
   const [editingLyricText, setEditingLyricText] = useState("");
@@ -505,9 +508,15 @@ export function App() {
     if (!isCurrentWork()) return false;
     workGenerationRef.current++;
     setRedoHistory([]);
+    logScoreEdit(scoreRef.current, nextScore);
     scoreRef.current = nextScore;
     setScore(nextScore);
     return true;
+  }
+  function logScoreEdit(previous: SongScore | null, nextScore: SongScore, kind = "edit") {
+    if (!previous) return;
+    const summary = scoreChangeSummary(previous, nextScore);
+    if (summary) logActivity({ t: kind, s: summary });
   }
   function recordScoreChange(nextScore: SongScore) {
     if (!isCurrentWork()) {
@@ -517,6 +526,7 @@ export function App() {
     workGenerationRef.current++;
     if (score) setUndoHistory((history) => [...history, score].slice(-50));
     setRedoHistory([]);
+    logScoreEdit(score, nextScore);
     scoreRef.current = nextScore;
     setScore(nextScore);
     return true;
@@ -526,6 +536,7 @@ export function App() {
     if (!score || undoHistory.length === 0) return;
     workGenerationRef.current++;
     const previous = undoHistory[undoHistory.length - 1];
+    logScoreEdit(score, previous, "undo");
     scoreRef.current = previous;
     setUndoHistory((history) => history.slice(0, -1));
     setRedoHistory((history) => [score, ...history].slice(0, 50));
@@ -536,6 +547,7 @@ export function App() {
     if (!score || redoHistory.length === 0) return;
     workGenerationRef.current++;
     const next = redoHistory[0];
+    logScoreEdit(score, next, "redo");
     scoreRef.current = next;
     setRedoHistory((history) => history.slice(1));
     setUndoHistory((history) => [...history, score].slice(-50));
@@ -719,6 +731,11 @@ export function App() {
     };
   }, [analysisJob?.id, analysisJob?.status]);
 
+  const activityJob = analysisJob?.id ?? (score ? sourceJobId(score) : undefined);
+  useEffect(() => {
+    setActivityJob(activityJob);
+    if (activityJob) logActivity({ t: "open", page: new URLSearchParams(window.location.search).get("practice") ?? "chords", w: window.innerWidth });
+  }, [activityJob]);
   const structureSections = useStructureSections(API_BASE, analysisJob?.id ?? (score ? sourceJobId(score) : undefined), score);
   useEffect(() => { setFingeringScope("single"); setFingeringNotice(""); }, [selectedChordId]);
 
@@ -1496,8 +1513,9 @@ export function App() {
   async function toggleSynthPlayback(segment?: { start: number; end: number; loop: boolean; from?: number; guitarOnly?: boolean; reviewMode?: ReviewMode; clickBeats?: SongScore["beats"] }) {
     referenceStopRef.current();
     if (!score) return;
-    if (isSynthPlaying && !segment) { stopSynth(false); return; }
+    if (isSynthPlaying && !segment) { stopSynth(false); logActivity({ t: "stop" }); return; }
     stopSynth(false);
+    logActivity({ t: "play", m: segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined });
     const selectedRange = segment ? clipRange(segment.start, segment.end, score) : null;
     if (selectedRange && selectedRange.end <= selectedRange.start) return;
     const reviewMode = segment?.reviewMode;
@@ -2102,6 +2120,7 @@ export function App() {
         window.localStorage.setItem("guitarscribe.savedVersion", JSON.stringify(remembered));
         if (jobId) window.localStorage.setItem(`guitarscribe.melodyRevision.${jobId}`, response.revision_id);
       } catch { storageWarning = " 瀏覽器無法記住版本，請抄下此 ID。"; }
+      logActivity({ t: "save", r: scoreRef.current !== score || generation !== workGenerationRef.current ? "ok_older" : "ok" });
       if (scoreRef.current !== score || generation !== workGenerationRef.current) {
         setSaveStatus(`Saved snapshot ${response.revision_id}; subsequent changes are not saved.${storageWarning}`);
         return;
@@ -2113,6 +2132,7 @@ export function App() {
       setSaveStatus(`Saved revision ${response.revision_id}.${storageWarning}`);
     } catch (saveError) {
       const message = MELODY_ENABLED ? saveError instanceof Error ? saveError.message : "Revision save failed." : "暫時無法保存，修改仍保留在這個頁面。請保持頁面開啟，並在版本歷史中按保存重試。";
+      logActivity({ t: "save", r: "error", m: saveError instanceof Error ? saveError.message : String(saveError) });
       setError(message); setSaveStatus(message);
     } finally {
       saveInFlightRef.current = false;

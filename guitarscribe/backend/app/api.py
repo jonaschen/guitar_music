@@ -1,11 +1,13 @@
 import tempfile
 import asyncio
 import math
+import json
+import logging
 from typing import Literal
 from uuid import uuid4
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
@@ -240,6 +242,26 @@ app.include_router(create_studio_sync_router(get_job_service, get_revision_store
 @app.get("/health", response_model=HealthResponse, tags=["System"], summary="Check service health")
 async def health() -> HealthResponse:
     return HealthResponse()
+
+
+_ACTIVITY_LOG = logging.getLogger("guitarscribe.activity")
+
+
+@app.get("/api/v1/activity", status_code=204, tags=["System"], summary="Record one practice-activity event")
+async def record_activity(ev: str = Query(..., max_length=1500)) -> Response:
+    """The owner's practice actions (what was edited, and how it ended), for improving the app.
+
+    The event travels in the query string on purpose: the cloud gateway's request log keeps
+    the full URL, so events are readable while the VM is stopped. No lyrics or audio.
+    """
+    try:
+        event = json.loads(ev)
+    except ValueError:
+        raise HTTPException(422, "Activity event must be JSON.") from None
+    if not isinstance(event, dict) or not isinstance(event.get("t"), str) or not 0 < len(event["t"]) <= 40:
+        raise HTTPException(422, "Activity event needs a short type.")
+    _ACTIVITY_LOG.info("user_activity %s", json.dumps(event, ensure_ascii=False, separators=(",", ":")))
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/v1/capabilities", tags=["System"], summary="Read configured analysis capabilities")
