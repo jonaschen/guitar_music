@@ -231,6 +231,24 @@ test('normal chord click seeks and plays; editing is explicit',async({page})=>{
   await page.getByRole('button',{name:'暫停',exact:true}).click();
 });
 
+test('PBI-10a bar number plays from that bar, also an empty bar and while editing',async({page})=>{
+  // Bar 2 (2–4 s) has no chord.
+  await setup(page,{...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'g',symbol:'G',start:4,end:8}]});
+  await page.route('**/scores/playback/manifest',r=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[{id:'g',track:'guitar',start:0,end:8,sustain_end:8,pitches:[48],pitch_offsets:[0],pitch_velocities:[98],velocity:98,source_id:'c'}]}}));
+  await page.getByLabel('播放聲音',{exact:true}).selectOption('guitar');
+  await page.getByRole('button',{name:'從 Bar 2 播放',exact:true}).click();
+  await expect(page.getByRole('button',{name:'暫停',exact:true})).toBeVisible();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [2-3]\./);
+  await page.getByRole('button',{name:'暫停',exact:true}).click();
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  await page.getByRole('button',{name:'從 Bar 4 播放',exact:true}).click();
+  await expect(page.getByRole('button',{name:'暫停',exact:true})).toBeVisible();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [6-7]\./);
+  await expect(page.getByRole('button',{name:'完成編輯',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'暫停',exact:true}).click();
+});
+
 
 test('beat editing follows variable beat durations and protects gaps and neighbours',()=>{
   const s:any={...score,beats:[0,.4,1,1.8,2.8,4].map((time,i)=>({time,beat:i%4+1,measure:1})),chords:[{...score.chords[0],end:1},{...score.chords[0],id:'g',symbol:'G',start:1,end:4}]};

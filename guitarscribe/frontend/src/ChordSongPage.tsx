@@ -84,7 +84,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         const entries=score.chords.filter(c=>c.end>bar.start&&c.start<bar.end);
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
         return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
-          <span className="measure-number">{bar.number===0?'起始':bar.number}</span>
+          <button type="button" className="measure-number" aria-label={`從 ${barName(bar.number)} 播放`} title="從這一小節播放" disabled={unavailable||preparing} onClick={()=>playNote(bar.start)}>{bar.number===0?'起始':bar.number}</button>
           <div className="measure-chords">{entries.length?entries.flatMap((c,i)=>{
             // Width follows beats, so a chord's length in the bar is visible at a glance.
             const from=Math.max(c.start,bar.start),to=Math.min(c.end,bar.end),left=layout.fraction(from),width=layout.fraction(to)-left;
