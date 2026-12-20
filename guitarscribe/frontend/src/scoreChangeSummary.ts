@@ -43,6 +43,8 @@ export function scoreChangeSummary(previous:SongScore,next:SongScore):string {
   }
   if(previous.analysis.capo!==next.analysis.capo)parts.push(`capo ${previous.analysis.capo}→${next.analysis.capo}`);
   if(previous.key_context?.target?.key!==next.key_context?.target?.key)parts.push(`調性 ${previous.key_context?.target?.key}→${next.key_context?.target?.key}`);
+  const startBefore=previous.song_range?.start??0,startAfter=next.song_range?.start??0;
+  if(startBefore!==startAfter)parts.push(`起點 ${+startBefore.toFixed(1)}→${+startAfter.toFixed(1)} 秒`);
   const same=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
   if(!same(previous.beats,next.beats))parts.push('拍格');
   if(!same(previous.sections,next.sections))parts.push('段落');

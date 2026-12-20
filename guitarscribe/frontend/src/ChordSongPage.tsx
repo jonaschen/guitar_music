@@ -19,7 +19,7 @@ type Props=ComponentProps<typeof AccompanimentReview> & {
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -41,6 +41,13 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking]);
 
 
+  // PBI-10c: the sheet's bars already stop at score.song_range (notationBars); the start menu lists every bar so it can move back.
+  const allBars=useMemo(()=>readingBars({...score,song_range:null}),[score]);
+  const songStart=score.song_range?.start??0;
+  const hiddenBars=allBars.filter(bar=>bar.end<=songStart+1e-6).length;
+  const startBar=allBars.reduce((found,bar,i)=>bar.start<=songStart+1e-6?i:found,0);
+  const markSongStart=(barIndex:number)=>{const from=allBars[barIndex]?.start??0,end=score.song_range&&score.song_range.end>from?score.song_range.end:score.song.duration_seconds;
+    onStop();onScoreChange?.(score,{...score,song_range:from>1e-6?{start:from,end}:null});};
   const [startIndex,setStartIndex]=useState(0),[count,setCount]=useState(4);
   const index=Math.min(startIndex,Math.max(0,bars.length-1));
   const start=loop ? bars[index]?.start??0 : 0;
@@ -71,6 +78,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         <label><input type="checkbox" checked={loop} onChange={e=>change(()=>setLoop(e.target.checked))}/>循環選取小節</label>
         {loop?<><label>從 <select aria-label="核對起始小節" value={index} onChange={e=>change(()=>setStartIndex(Number(e.target.value)))}>{bars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label><label>範圍 <select aria-label="核對小節數" value={count} onChange={e=>change(()=>setCount(Number(e.target.value)))}>{[2,4,8].map(n=><option key={n} value={n}>{n} 小節</option>)}</select></label></>:null}
         <label>吉他練習速度 <select aria-label="吉他練習速度" disabled={mode!=='guitar'} value={mode==='guitar'?speed:1} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{[.5,.75,1,1.25].map(n=><option key={n} value={n}>{n*100}%</option>)}</select></label>
+        {onScoreChange?<label title="前面不是歌曲的小節會隱藏，播放從這裡開始；原曲與分析不變">歌曲從哪一小節開始 <select aria-label="歌曲從哪一小節開始" value={startBar} onChange={e=>markSongStart(Number(e.target.value))}>{allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label>:null}
         <button type="button" onClick={()=>change(()=>setEditing(v=>!v))} aria-pressed={editing}>{editing?'完成編輯':'編輯和弦'}</button>
         <button type="button" onClick={()=>{onStop();play(start);}} disabled={unavailable||preparing}>從頭播放</button>
         {secondaryActions}
@@ -79,6 +87,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     </details>
     {!score.provenance.parameters?.chord_grid_candidate ? <p className="sheet-hint">辨識草稿：和弦邊界尚未整理成拍格；精確時值可點選編輯查看。</p> : <p className="sheet-hint">拍格譜 · 開頭與結尾可能因音訊裁切而不足一小節。</p>}
     <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱、起點、長度或刪除；點「＋」在空位加和弦。':'點和弦即可從該處播放。'}</p>
+    {songStart>1e-6?<p className="sheet-hint song-start-hint" role="note" aria-label="歌曲起點">歌曲從 {barName(allBars[startBar]?.number??0)} 開始{hiddenBars?`，前面 ${hiddenBars} 小節已隱藏`:''}（原曲與分析未改）。{onScoreChange?<button type="button" onClick={()=>markSongStart(0)}>顯示全部</button>:null}</p>:null}
     {editing?editPanel:null}
     {gridControl}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>

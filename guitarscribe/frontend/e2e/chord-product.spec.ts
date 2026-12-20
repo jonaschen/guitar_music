@@ -426,6 +426,41 @@ test('PBI-10b sheet editing: add a chord to an empty bar, move its start by half
   await expect(page.getByRole('button',{name:'編輯 Bar 1 的 F',exact:true})).toBeVisible();
 });
 
+test('PBI-10c song start: bars before it are hidden, playback starts there, clearing shows everything again',async({page})=>{
+  // Bar 1 C, Bar 2 empty, Bar 3–4 G; the song really starts at Bar 3 (4 s).
+  const working={...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'g',symbol:'G',start:4,end:8}]};
+  await setup(page,working);let saved:any;
+  await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'edited'}});});
+  await page.route('**/scores/playback/manifest',r=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[{id:'g',track:'guitar',start:4,end:8,sustain_end:8,pitches:[48],pitch_offsets:[0],pitch_velocities:[98],velocity:98,source_id:'g'}]}}));
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByLabel('歌曲從哪一小節開始',{exact:true}).selectOption({label:'Bar 3'});
+  await expect.poll(()=>saved?.score?.song_range).toEqual({start:4,end:8});
+  expect(saved.score.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['c',0,2],['g',4,8]]);
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'從 Bar 2 播放',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'從 Bar 3 播放',exact:true})).toBeVisible();
+  await expect(page.getByRole('note',{name:'歌曲起點'})).toContainText('前面 2 小節');
+  await page.getByRole('checkbox',{name:'循環選取小節'}).check();
+  await expect(page.getByLabel('核對起始小節',{exact:true}).locator('option')).toHaveText(['Bar 3','Bar 4']);
+  await page.getByRole('checkbox',{name:'循環選取小節'}).uncheck();
+  await page.getByLabel('播放聲音',{exact:true}).selectOption('guitar');
+  await page.getByRole('button',{name:'從頭播放',exact:true}).click();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [4-5]\./);
+  await page.getByRole('button',{name:'暫停',exact:true}).click();
+  await page.getByRole('note',{name:'歌曲起點'}).getByRole('button',{name:'顯示全部',exact:true}).click();
+  await expect.poll(()=>saved.score.song_range).toBeNull();
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toBeVisible();
+  await expect(page.getByRole('note',{name:'歌曲起點'})).toHaveCount(0);
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toHaveCount(0);
+});
+
+test('PBI-10c activity summary records the song start change',()=>{
+  const base:any={...score,chords:[...score.chords]};
+  expect(scoreChangeSummary(base,{...base,song_range:{start:4,end:8}})).toBe('起點 0→4 秒');
+  expect(scoreChangeSummary({...base,song_range:{start:4,end:8}},{...base,song_range:null})).toBe('起點 4→0 秒');
+});
+
 test('deleting trailing fragment fills with previous chord, preserves next bar, saves and undoes',async({page})=>{
   const working={...score,chords:[{...score.chords[0],end:1.99},{...score.chords[0],id:'g',symbol:'G',start:1.99,end:8}]};
   await setup(page,working);let saved:any;
