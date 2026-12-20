@@ -1,0 +1,66 @@
+{
+  "release": "releases/2026-12-20-v1",
+  "app_commit": "686599ab97275411c6a511ea458d8c62bb4b4a1c",
+  "app_sha256": "7c6830eaddb284757711b325b8d66b1e2a7eacf9bf3270ef678fb51d011e60ee",
+  "app_bytes": 2069915,
+  "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-20-v1/",
+  "previous_release": "releases/2026-12-19-v2 (f320326)",
+  "authorized_by": "PO 2026-12-20: 好，先做 10c 和弦主頁 → asked to commit and deploy after the VM stops → 主機休息中",
+  "scope": [
+    "PBI-10c chord page: menu 歌曲從哪一小節開始 sets the existing score.song_range; bars before it hidden, playback/loops start there, 顯示全部 clears; chords/audio/analysis untouched; activity summary records 起點 a→b 秒"
+  ],
+  "remote_ci": {"run": 50624929622, "commit": "686599a", "result": "success (frontend build+E2E, gateway/backup, backend)"},
+  "local_tests": {
+    "frontend_ci_playwright": "428 passed, 4 skipped, 0 failed",
+    "chord_product": "140 passed (incl. 2 new PBI-10c tests, red first)",
+    "build": "ok",
+    "backend": "not run locally (no backend change); remote CI backend green"
+  },
+  "pre_release_state": {
+    "woken_by": "this maintenance via authenticated gateway",
+    "active_analysis": false,
+    "current_commit": "f3203262fdbed5f61e3b7abdeb3801ad3f6c8e9a",
+    "po_session_pre_stop_backup": "backups/manifests/20261220T121908Z-4136a30409df4c328400fb0e890cc9df.json (complete; PO practice 2026-12-20 evening)"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261220T124637Z-d85a4d993b33441fa3220d1c3d4cc185.json",
+    "sha256": "8451c247c1b860187934a3cfd55aa07d065083fb654d00320ee2b047b4ed726e",
+    "generation": "1797770982178232",
+    "files": 175
+  },
+  "apply_result": {
+    "commit": "686599ab97275411c6a511ea458d8c62bb4b4a1c",
+    "databases": 6,
+    "files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-20-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-OCbYvyhi.js (matches package)",
+    "songs": 27,
+    "song_read_only": "completed, 146 chords, audio Range 206",
+    "keep_songs": true,
+    "backup_timer": "active",
+    "live_manifest_commit": "686599ab97275411c6a511ea458d8c62bb4b4a1c"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261220T125116Z-d85cffbf7d5546548f607a0ad1058483.json",
+    "sha256": "0272866082263ca8798ec68027bcfca8f2016c00016d9bbf94e0d7827efd0b05",
+    "generation": "1797771189000726",
+    "files": 175
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261220T125318Z-f6cfb28ed26149e09e83f4958f9561d1.json",
+    "note": "created by POST /cloud/stop; the client read timed out after 60 s but the stop completed (not re-sent)"
+  },
+  "vm_after": {"state": "stopped", "can_wake": true, "used_seconds": 59040, "remaining_seconds": 84960},
+  "limits": [
+    "PBI-10c not yet tried by the PO on a phone or real song.",
+    "No live save test on real songs (formal songs are not written).",
+    "Only the chord main page hides bars before the start; root/structure/beat-grid pages and the unmetered seconds page still show everything.",
+    "Hiding does not rule out that the leading non-music audio affected whole-song beat grid or key; the offline full-vs-trimmed comparison is still pending PO input."
+  ],
+  "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-20-v1/previous (2026-12-19-v2, f320326). No schema change; song_range already existed."
+}
