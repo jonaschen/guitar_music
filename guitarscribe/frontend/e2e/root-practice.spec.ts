@@ -5,6 +5,7 @@ import {rootClock} from '../src/rootPracticeAudio';
 import {applyConstantGrid} from '../src/constantBeatGrid';
 import {makeSpectrum, midiHz, spectrumMidi, spectrumColor, SPECTRUM_RATE} from '../src/rootSpectrum';
 import {parseRootDocument,splitRootSegment,mergeRootSegment} from '../src/rootPracticeDocument';
+import {panView,zoomView,resizeView,centerView} from '../src/spectrumView';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/accepted-chord-grid.json',import.meta.url),'utf8'));
 const source={job_id:'root-job',fingerprint:'a'.repeat(64),duration:8,source_start:0};
 const seed={schema_version:1 as const,source,segments:[{id:'a',start:0,end:4,original_root:0,root:null,status:'pending' as const},{id:'b',start:4,end:8,original_root:7,root:null,status:'pending' as const}]};
@@ -102,6 +103,62 @@ test('workflow visual selection preserves the zoomed view and A-B when the segme
   expect(server.writes).toBe(0);
   await page.getByRole('button',{name:'以目前段落設定 A–B',exact:true}).click();
   await expect(page.getByLabel('主要播放範圍')).toContainText('0:00.0–0:04.0');
+});
+
+test('PBI-11 view rules keep the window inside the song and never below the minimum width',()=>{
+  const bounds={min:0,max:100};
+  expect(panView({start:10,end:30},15,bounds)).toEqual({start:25,end:45});
+  expect(panView({start:10,end:30},-50,bounds)).toEqual({start:0,end:20});
+  expect(panView({start:70,end:90},50,bounds)).toEqual({start:80,end:100});
+  expect(zoomView({start:10,end:30},.5,bounds)).toEqual({start:15,end:25});
+  expect(zoomView({start:10,end:30},2,bounds)).toEqual({start:0,end:40});
+  expect(zoomView({start:0,end:100},2,bounds)).toEqual({start:0,end:100});
+  expect(zoomView({start:10,end:11},.1,bounds).end-zoomView({start:10,end:11},.1,bounds).start).toBeCloseTo(1);
+  expect(resizeView({start:10,end:30},'start',20,bounds)).toEqual({start:20,end:30});
+  expect(resizeView({start:10,end:30},'start',29.9,bounds)).toEqual({start:29,end:30});
+  expect(resizeView({start:10,end:30},'end',-5,bounds)).toEqual({start:10,end:11});
+  expect(resizeView({start:10,end:30},'end',120,bounds)).toEqual({start:10,end:100});
+  expect(centerView({start:10,end:30},95,bounds)).toEqual({start:80,end:100});
+  expect(centerView({start:10,end:30},50,bounds)).toEqual({start:40,end:60});
+});
+
+test('PBI-11 overview strip pans and zooms the spectrum without touching A-B or saved work',async({page})=>{
+  const server=await setup(page,false);
+  await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
+  const overview=page.getByRole('group',{name:'全曲位置'});
+  const windowBox=overview.getByRole('slider',{name:'目前畫面範圍'});
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:00.0–0:08.0');
+  const axis=page.locator('.rs-time-axis');
+  await page.getByRole('button',{name:'放大',exact:true}).click();
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:02.0–0:06.0');
+  await expect(axis).toContainText('0:02.0');await expect(axis).toContainText('0:06.0');
+  await overview.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const strip=(await overview.locator('.rs-overview-track').boundingBox())!;
+  const y=strip.y+strip.height/2,at=(t:number)=>strip.x+strip.width*t/8;
+  // Drag the window body two seconds to the right.
+  await page.mouse.move(at(4),y);await page.mouse.down();await page.mouse.move(at(6),y,{steps:6});await page.mouse.up();
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:04.0–0:08.0');
+  await expect(axis).toContainText('0:04.0');
+  // Drag the left edge back to 2 s: wider view, right edge stays.
+  const handle=(await overview.getByRole('slider',{name:'畫面開頭'}).boundingBox())!;
+  await page.mouse.move(handle.x+handle.width/2,y);await page.mouse.down();await page.mouse.move(at(2),y,{steps:6});await page.mouse.up();
+  await expect(windowBox).toHaveAttribute('aria-valuetext',/0:0[12]\.\d–0:08\.0/);
+  // Tap outside the window: it centres there.
+  await page.getByRole('button',{name:'縮小',exact:true}).click();
+  await page.getByRole('button',{name:'放大',exact:true}).click();
+  await page.getByRole('button',{name:'放大',exact:true}).click();
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:03.0–0:05.0');
+  await overview.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const again=(await overview.locator('.rs-overview-track').boundingBox())!;
+  await page.mouse.click(again.x+again.width*7/8,again.y+again.height/2);
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:06.0–0:08.0');
+  await windowBox.focus();await page.keyboard.press('ArrowLeft');
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:05.0–0:07.0');
+  await page.getByRole('button',{name:'縮小',exact:true}).click();await page.getByRole('button',{name:'縮小',exact:true}).click();
+  await expect(windowBox).toHaveAttribute('aria-valuetext','0:00.0–0:08.0');
+  await expect(page.getByRole('button',{name:'縮小',exact:true})).toBeDisabled();
+  await expect(page.getByLabel('主要播放範圍')).not.toContainText('0:06.0–0:08.0');
+  expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
 
 test('workflow visual A-B controls work with tools closed and explain start and end',async({page})=>{
@@ -367,7 +424,7 @@ test('spectrum worker, zoom, drag, keyboard and loop use local time without writ
   await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
   await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
   await expect(page.getByLabel('頻譜狀態')).toContainText('已就緒',{timeout:30000});
-  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','true');
   await expect(page.getByLabel('原分析和弦時間軸').getByRole('button')).toHaveCount(2);
   await expect(page.getByLabel('已採用根音音級圖').getByRole('button')).toHaveCount(2);
   for(const width of [320,390,768,1440]){
@@ -446,7 +503,7 @@ test('spectrum missing audio and cancellation keep the saved roots available',as
   await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
   await page.getByRole('button',{name:'取消產生',exact:true}).click();release();
   await expect(page.getByLabel('頻譜狀態')).toContainText('已取消');
-  await page.waitForTimeout(300);await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','false');
+  await page.waitForTimeout(300);await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','false');
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
 
@@ -457,7 +514,7 @@ test('spectrum hides chords from mismatched or replaced original sources',async(
   await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
   await expect(page.getByLabel('頻譜狀態')).toContainText('已隱藏和弦層');
   await expect(page.getByLabel('原分析和弦時間軸').getByRole('button')).toHaveCount(0);
-  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','true');
   server.score.song.source_start_seconds=0;
   await page.route('**/api/v1/jobs/root-job/root-practice/audio?*',r=>{
     server.score.chords[0].symbol='F';
@@ -498,7 +555,7 @@ test('spectrum cancellation terminates an active worker and ignores its late res
   await page.getByRole('button',{name:'取消產生',exact:true}).click();
   await page.evaluate(()=>(window as any).__lateSpectrum());
   await expect(page.getByLabel('頻譜狀態')).toContainText('已取消');
-  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','false');
+  await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','false');
   expect(await page.evaluate(()=>(window as any).__spectrumWorker)).toEqual({started:true,terminated:true});
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
@@ -1036,7 +1093,7 @@ test('whole-song spectrum downloads the derived low-frequency stream instead of 
   await page.route('**/api/v1/jobs/root-job/root-practice/audio/spectrum?*',r=>r.fulfill({body:wav(),contentType:'audio/wav'}));
   await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
   await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
-  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','true');
   expect(urls).toEqual(['/api/v1/jobs/root-job/root-practice/audio/spectrum']);
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
@@ -1048,7 +1105,7 @@ test('whole-song spectrum falls back to the original recording when the derived 
   await page.route('**/api/v1/jobs/root-job/root-practice/audio/spectrum?*',r=>r.fulfill({status:503,json:{detail:'unavailable'}}));
   await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
   await page.getByRole('button',{name:'產生低頻圖',exact:true}).click();
-  await expect(page.locator('.root-spectrum canvas')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.root-spectrum canvas[data-ready]')).toHaveAttribute('data-ready','true');
   expect(urls).toEqual(['/api/v1/jobs/root-job/root-practice/audio/spectrum','/api/v1/jobs/root-job/root-practice/audio']);
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });

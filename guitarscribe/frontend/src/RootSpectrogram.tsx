@@ -1,9 +1,11 @@
-import {useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode} from 'react';
+import {useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode} from 'react';
 import {ROOT_NAMES, rootStamp, type RootDocument} from './rootPracticeDocument';
 import {rootGridBeats, type RootGrid} from './rootPracticeGrid';
 import {SPECTRUM_LOW_MIDI, SPECTRUM_HIGH_MIDI, spectrumColor, type SpectrumData} from './rootSpectrum';
 import {loadSpectrumAudio} from './spectrumAudioLoader';
 import type {StudioBar} from './studioHarmonyTiming';
+import {SpectrumOverview} from './SpectrumOverview';
+import {zoomView} from './spectrumView';
 import './rootSpectrogram.css';
 
 type Chord = {start: number; end: number; symbol: string};
@@ -116,9 +118,9 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
     }
   }
 
-  useEffect(() => {
-    if (!data || !canvas.current || !open) return;
-    const ctx = canvas.current.getContext('2d'); if (!ctx) return;
+  // The coloured picture of the whole generated spectrum, shared by the chart and the overview strip.
+  const picture = useMemo(() => {
+    if (!data) return null;
     const source = window.document.createElement('canvas'); source.width = data.columns; source.height = data.rows;
     const off = source.getContext('2d')!; const bitmap = off.createImageData(data.columns, data.rows);
     for (let x = 0; x < data.columns; x++) for (let y = 0; y < data.rows; y++) {
@@ -126,10 +128,16 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
       bitmap.data.set([...color, 255], pixel);
     }
     off.putImageData(bitmap, 0, 0);
+    return source;
+  }, [data, contrast]);
+  useEffect(() => {
+    if (!data || !picture || !canvas.current || !open) return;
+    const ctx = canvas.current.getContext('2d'); if (!ctx) return;
+    const source = picture;
     ctx.fillStyle = '#142440'; ctx.fillRect(0, 0, 1400, 360);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(source, (view.start-dataOffset) * data.rate / data.hop, 0, length * data.rate / data.hop, data.rows, 0, 0, 1400, 360);
-  }, [data, dataOffset, contrast, view.start, view.end, open]);
+  }, [data, picture, dataOffset, view.start, view.end, open]);
 
   function zoom(seconds: number, center = position) {
     const width = Math.min(maxTime-minTime, Math.max(.1, seconds));
@@ -187,6 +195,7 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         <button onClick={() => zoom(10)}>看 10 秒</button><button onClick={() => zoom(30)}>看 30 秒</button><button onClick={() => zoom(60)}>看 60 秒</button><button onClick={() => zoom(120)}>看 120 秒</button><button onClick={() => setView({start: minTime, end: maxTime})}>{focusRange?'看整段':'看全曲'}</button>
         <button disabled={!rangeValid} onClick={() => setView({start: range.start, end: range.end})}>放大 A–B</button>
         <button disabled={view.start <= minTime} onClick={() => zoom(length, (view.start + view.end) / 2 - length * .8)}>往前看</button><button disabled={view.end >= maxTime} onClick={() => zoom(length, (view.start + view.end) / 2 + length * .8)}>往後看</button>
+        <button disabled={length <= Math.min(1, maxTime - minTime) + 1e-6} onClick={() => setView(zoomView(view, .5, {min: minTime, max: maxTime}))}>放大</button><button disabled={view.start <= minTime && view.end >= maxTime} onClick={() => setView(zoomView(view, 2, {min: minTime, max: maxTime}))}>縮小</button>
       </div>
       <label className="rs-size">圖的高度 <select aria-label="頻譜高度" value={heightScale} onChange={e => {const value = Number(e.target.value); setHeightScale(value); try {sessionStorage.setItem('guitarscribe.spectrum-height', String(value));} catch {}}}>
         <option value="1">1 倍（精簡）</option><option value="2">2 倍</option><option value="3">3 倍</option><option value="4">4 倍</option>
@@ -202,6 +211,8 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         </div>
         <p role="status">{rangeMessage || (presentation?'選好範圍後，按「播放目前範圍」。勾選「A–B 循環」就會反覆播放。':'選好範圍後，按上方「播放原曲範圍」。勾選「A–B 循環」就會反覆播放。')}</p>
       </div>
+      <SpectrumOverview bounds={{min: minTime, max: maxTime}} view={view} onView={setView} selection={shownRange} position={position}
+        image={picture && data ? {canvas: picture, start: dataOffset, secondsPerColumn: data.hop / data.rate} : null}/>
       <div className="rs-time-axis">{ticks.map((t, i) => <span key={i} style={{left: `${i * 25}%`}}>{rootStamp(t)}</span>)}</div>
       <div className="rs-chart-title"><h3>低頻頻譜 · E1–E4</h3><span className="rs-legend">弱 <i/> 強</span></div>
       <div className="rs-plot rs-spectrum-plot" tabIndex={0} role="slider" aria-label="頻譜定位時間" aria-valuemin={minTime} aria-valuemax={maxTime} aria-valuenow={position} aria-valuetext={rootStamp(position)}
