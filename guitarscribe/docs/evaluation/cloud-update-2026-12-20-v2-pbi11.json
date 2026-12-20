@@ -1,0 +1,60 @@
+{
+  "release": "releases/2026-12-20-v2",
+  "app_commit": "c738d5d28991acdee76ab3bdf651886ade04d7a9",
+  "app_sha256": "4b896685073b527114e4954f7c5d2c83779d086407275b2eeea1773f0b5598d0",
+  "app_bytes": 2071557,
+  "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-20-v2/",
+  "previous_release": "releases/2026-12-20-v1 (686599a)",
+  "authorized_by": "PO 2026-12-20: 照你建議 (PBI-11 overview strip) → PBI-11 做完也部署吧",
+  "scope": [
+    "PBI-11 spectrum whole-song overview strip: drag the box to move, its edges to zoom, tap to jump; 放大/縮小 buttons; display only"
+  ],
+  "remote_ci": {"run": 50631745128, "commit": "c738d5d", "result": "success (frontend build+E2E, gateway/backup, backend)"},
+  "local_tests": {
+    "frontend_ci_playwright": "430 passed, 4 skipped, 0 failed",
+    "root_practice": "60 passed (incl. 2 new PBI-11 tests, red first; 6 old selectors narrowed to canvas[data-ready])",
+    "build": "ok",
+    "backend": "not run locally (no backend change); remote CI backend green"
+  },
+  "pre_release_state": {
+    "woken_by": "this maintenance via authenticated gateway",
+    "active_analysis": false,
+    "current_commit": "686599ab97275411c6a511ea458d8c62bb4b4a1c"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261220T134950Z-29e38331068f4cb5bf4daed523c9ae57.json",
+    "sha256": "5a84fb14969283b5d8fc3bb423fb3ee33bb0903918c1c2292398ff3cd01430e4",
+    "generation": "1797774748081318",
+    "files": 175
+  },
+  "apply_result": {
+    "commit": "c738d5d28991acdee76ab3bdf651886ade04d7a9",
+    "databases": 6,
+    "files": 169,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-20-v2/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-D5GOxmuD.js (matches package)",
+    "songs": 27,
+    "song_read_only": "completed, 146 chords, audio Range 206",
+    "keep_songs": true,
+    "backup_timer": "active",
+    "live_manifest_commit": "c738d5d28991acdee76ab3bdf651886ade04d7a9"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261220T135306Z-250568266858485582c27fba53d5229c.json",
+    "sha256": "da73ce2f71fab9060658ce38c77d466e7eb14f79ab86ae6ed8c96129056e3e27",
+    "generation": "1797774889983347",
+    "files": 175
+  },
+  "pre_stop_backup": {"manifest": "backups/manifests/20261220T135457Z-7c419f4db7ec443aa8356a9fca4d9a1e.json", "note": "created by POST /cloud/stop"},
+  "vm_after": {"state": "stopped", "can_wake": true, "used_seconds": 59606, "remaining_seconds": 84394},
+  "limits": [
+    "PBI-11 not yet tried by the PO on a phone or real song (touch dragging is untested on a real device).",
+    "No live save test on real songs (PBI-11 writes nothing)."
+  ],
+  "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-20-v2/previous (2026-12-20-v1, 686599a). No schema change."
+}

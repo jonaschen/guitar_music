@@ -334,7 +334,7 @@ PO 選擇（2026-12-19）：
 
 盤點（依程式碼，未實機）：`RootSpectrogram.tsx` 縮放只有固定按鈕「看 10／30／60／120 秒、看全曲、放大 A–B」（以游標為中心）；移動只有「往前看／往後看」（一次跳 0.8 個畫面）；在圖上拖曳是**選 A–B**，不是平移；沒有滾輪縮放、雙指縮放或拖曳平移。
 
-PO 選擇（2026-12-20）：照建議——全曲縮圖拖框。— **`implemented, not committed/deployed`（2026-12-20）**：`SpectrumOverview.tsx`（圖時間軸上方「全曲位置」條：整首低頻縮圖、A–B 與游標；白框＝大圖目前範圍，拖框移動、拖左右把手縮放、點框外把畫面移到該處；鍵盤左右鍵移動半個畫面／把手微調）；純規則 `spectrumView.ts`（`panView`／`zoomView`／`resizeView`／`centerView`，永遠留在歌曲內、最窄 1 秒）；縮放列加「放大」「縮小」（以畫面中心、一次 2 倍）。大圖上拖曳仍是選 A–B，既有按鈕不變。低頻上色圖改 `useMemo` 讓大圖與縮圖共用。只改瀏覽器顯示，不寫任何資料層。TDD：規則 1 項＋E2E 1 項先紅後綠；舊測試 6 處 `.root-spectrum canvas` 選擇器因新增縮圖 canvas 而改為 `canvas[data-ready]`（行為不變）；root-practice 60 passed；build 通過。未實機（手機）驗證。
+PO 選擇（2026-12-20）：照建議——全曲縮圖拖框。— **`deployed releases/2026-12-20-v2`（commit `c738d5d`）**：`SpectrumOverview.tsx`（圖時間軸上方「全曲位置」條：整首低頻縮圖、A–B 與游標；白框＝大圖目前範圍，拖框移動、拖左右把手縮放、點框外把畫面移到該處；鍵盤左右鍵移動半個畫面／把手微調）；純規則 `spectrumView.ts`（`panView`／`zoomView`／`resizeView`／`centerView`，永遠留在歌曲內、最窄 1 秒）；縮放列加「放大」「縮小」（以畫面中心、一次 2 倍）。大圖上拖曳仍是選 A–B，既有按鈕不變。低頻上色圖改 `useMemo` 讓大圖與縮圖共用。只改瀏覽器顯示，不寫任何資料層。TDD：規則 1 項＋E2E 1 項先紅後綠；舊測試 6 處 `.root-spectrum canvas` 選擇器因新增縮圖 canvas 而改為 `canvas[data-ready]`（行為不變）；root-practice 60 passed；CI E2E 430 passed／4 skipped；遠端 CI run `50631745128` 全綠；build 通過。未實機（手機）驗證。
 
 ### 2.0d `OBS-01` 練習操作紀錄 — `deployed releases/2026-12-19-v2`（commit `f320326`）（PO 2026-12-19：「讓你可以從 log 中看到我操作的意圖與結果，推敲改善方向」）
 
