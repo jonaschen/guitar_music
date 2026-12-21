@@ -5,11 +5,13 @@ import {sourceJobId} from './scoreVersion';
 import {anchorMatchesSource,anchorStatus,fullNotePositions,notesInRange,readingBars,type NotePosition} from './songNoteTimeline';
 import {migrateBarNotes,movedLineIds} from './barNotes';
 import {sectionsFromStructure} from './scoreSections';
+import {hideOpening} from './songOpening';
 import {rootsFromPractice} from './scoreRoots';
 import {parseRootDocument,type RootSnapshot} from './rootPracticeDocument';
 import type {StructureSnapshot} from './songStructureDocument';
 import {isBarLine} from './barLyrics';
 type Notes={job:string;api:string;score:SongScore;sheet:ReturnType<typeof useWorksheet>;selected:string|null;editRequest:number;scrollToEditor:boolean;marking:boolean;setMarking:(value:boolean)=>void;select:(id:string|null,scroll?:boolean)=>void;
+  /** The saved song structure, when it matches this recording (PBI-10d). */structure:StructureSnapshot|null;
   /** Write bar lyrics/jianpu into the working score (one undo step). */changeScore?:(next:SongScore)=>boolean};
 const Context=createContext<Notes|null>(null);
 function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:string;score:SongScore;children:ReactNode}&ScoreWrites){
@@ -35,6 +37,12 @@ function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:stri
     const next=sectionsFromStructure(score,structure.document,structure.version);
     if(next)onScoreMigrate(score,next);
   },[structure,score]);
+  // PBI-10d: a confirmed "開頭" section is skipped on the chord sheet once; the player's own start (or "show all") wins.
+  useEffect(()=>{
+    if(!onScoreMigrate||!structure)return;
+    const next=hideOpening(score,structure);
+    if(next)onScoreMigrate(score,next);
+  },[structure,score]);
   // PBI-09c: root decisions are copied into the working score in seconds; the root practice data stays as it is.
   const [rootSnapshot,setRootSnapshot]=useState<RootSnapshot|null>(null);
   useEffect(()=>{
@@ -50,7 +58,7 @@ function SourceNotes({job,score,children,onScoreChange,onScoreMigrate}:{job:stri
     if(next)onScoreMigrate(score,next);
   },[rootSnapshot,score]);
   const changeScore=onScoreChange?(next:SongScore)=>onScoreChange(score,next):undefined;
-  return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select,changeScore}}>{children}</Context.Provider>;
+  return <Context.Provider value={{job,api,score,sheet,selected:request.id,editRequest:request.nonce,scrollToEditor:request.scroll,marking,setMarking,select,changeScore,structure:structure?.source_matches===false?null:structure}}>{children}</Context.Provider>;
 }
 export type ScoreWrites={onScoreChange?:(base:SongScore,next:SongScore)=>boolean;onScoreMigrate?:(base:SongScore,next:SongScore)=>boolean};
 export function SongNotesProvider({score,children,onScoreChange,onScoreMigrate}:{score:SongScore;children:ReactNode}&ScoreWrites){

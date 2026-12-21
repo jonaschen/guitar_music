@@ -9,6 +9,7 @@ import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
 import {insertionStarts} from './chordInsertion';
 import type {ChordEditScope} from './chordSlice';
+import {openingRange,structureOpening} from './songOpening';
 
 type Props=ComponentProps<typeof AccompanimentReview> & {
   playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
@@ -46,8 +47,17 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const songStart=score.song_range?.start??0;
   const hiddenBars=allBars.filter(bar=>bar.end<=songStart+1e-6).length;
   const startBar=allBars.reduce((found,bar,i)=>bar.start<=songStart+1e-6?i:found,0);
+  // PBI-10d: the structure's "開頭" section. "Show all" is kept as a full range so the opening is not hidden again.
+  const opening=structureOpening(notes?.structure?.document),openingAt=opening?openingRange(score,opening.end):null;
+  const fromStructure=!!openingAt&&songStart>1e-6&&Math.abs(openingAt.start-songStart)<1e-6;
   const markSongStart=(barIndex:number)=>{const from=allBars[barIndex]?.start??0,end=score.song_range&&score.song_range.end>from?score.song_range.end:score.song.duration_seconds;
-    onStop();onScoreChange?.(score,{...score,song_range:from>1e-6?{start:from,end}:null});};
+    onStop();onScoreChange?.(score,{...score,song_range:from>1e-6?{start:from,end}:openingAt?{start:0,end:score.song.duration_seconds}:null});};
+  const sections=score.sections??[],sectionAt=new Map(sections.map(s=>[s.from_bar,s]));
+  const sectionOptions=sections.map(s=>({s,i:allBars.findIndex(b=>b.number===s.from_bar)})).filter(o=>o.i>=0);
+  // The first bar shown names the section it is in, unless that is the hidden opening.
+  const firstShown=bars[0]?[...sections].reverse().find(s=>s.from_bar<=bars[0].number):undefined;
+  const sectionLabel=(number:number,barIndex:number)=>{const own=sectionAt.get(number);if(own)return own.display_label;
+    return barIndex===0&&firstShown&&!(firstShown.label==='start'&&songStart>1e-6)?firstShown.display_label:null;};
   const [startIndex,setStartIndex]=useState(0),[count,setCount]=useState(4);
   const index=Math.min(startIndex,Math.max(0,bars.length-1));
   const start=loop ? bars[index]?.start??0 : 0;
@@ -78,7 +88,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         <label><input type="checkbox" checked={loop} onChange={e=>change(()=>setLoop(e.target.checked))}/>循環選取小節</label>
         {loop?<><label>從 <select aria-label="核對起始小節" value={index} onChange={e=>change(()=>setStartIndex(Number(e.target.value)))}>{bars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label><label>範圍 <select aria-label="核對小節數" value={count} onChange={e=>change(()=>setCount(Number(e.target.value)))}>{[2,4,8].map(n=><option key={n} value={n}>{n} 小節</option>)}</select></label></>:null}
         <label>吉他練習速度 <select aria-label="吉他練習速度" disabled={mode!=='guitar'} value={mode==='guitar'?speed:1} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{[.5,.75,1,1.25].map(n=><option key={n} value={n}>{n*100}%</option>)}</select></label>
-        {onScoreChange?<label title="前面不是歌曲的小節會隱藏，播放從這裡開始；原曲與分析不變">歌曲從哪一小節開始 <select aria-label="歌曲從哪一小節開始" value={startBar} onChange={e=>markSongStart(Number(e.target.value))}>{allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label>:null}
+        {onScoreChange?<label title="前面不是歌曲的小節會隱藏，播放從這裡開始；原曲與分析不變">歌曲從哪一小節開始 <select aria-label="歌曲從哪一小節開始" value={startBar} onChange={e=>markSongStart(Number(e.target.value))}>{sectionOptions.length?<><optgroup label="段落">{sectionOptions.map(({s,i})=><option key={s.id} value={i}>{barName(allBars[i].number)} · {s.display_label}</option>)}</optgroup><optgroup label="所有小節">{allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</optgroup></>:allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label>:null}
         <button type="button" onClick={()=>change(()=>setEditing(v=>!v))} aria-pressed={editing}>{editing?'完成編輯':'編輯和弦'}</button>
         <button type="button" onClick={()=>{onStop();play(start);}} disabled={unavailable||preparing}>從頭播放</button>
         {secondaryActions}
@@ -87,7 +97,8 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     </details>
     {!score.provenance.parameters?.chord_grid_candidate ? <p className="sheet-hint">辨識草稿：和弦邊界尚未整理成拍格；精確時值可點選編輯查看。</p> : <p className="sheet-hint">拍格譜 · 開頭與結尾可能因音訊裁切而不足一小節。</p>}
     <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱、起點、長度或刪除；點「＋」在空位加和弦。':'點和弦即可從該處播放。'}</p>
-    {songStart>1e-6?<p className="sheet-hint song-start-hint" role="note" aria-label="歌曲起點">歌曲從 {barName(allBars[startBar]?.number??0)} 開始{hiddenBars?`，前面 ${hiddenBars} 小節已隱藏`:''}（原曲與分析未改）。{onScoreChange?<button type="button" onClick={()=>markSongStart(0)}>顯示全部</button>:null}</p>:null}
+    {songStart>1e-6?<p className="sheet-hint song-start-hint" role="note" aria-label="歌曲起點">歌曲從 {barName(allBars[startBar]?.number??0)} 開始{fromStructure?`，已依歌曲結構隱藏「${opening!.display_label}」（0–${+opening!.end.toFixed(1)} 秒）`:''}{hiddenBars?`，前面 ${hiddenBars} 小節已隱藏`:''}（原曲與分析未改）。{onScoreChange?<button type="button" onClick={()=>markSongStart(0)}>顯示全部</button>:null}</p>:null}
+    {opening&&!opening.confirmed&&!score.song_range&&openingAt&&onScoreChange?<p className="sheet-hint song-start-hint" role="note" aria-label="歌曲開頭建議">歌曲結構把 0–{+opening.end.toFixed(1)} 秒標為「{opening.display_label}」，可能不是歌曲。<button type="button" onClick={()=>{onStop();onScoreChange(score,{...score,song_range:openingAt});}}>隱藏開頭</button></p>:null}
     {editing?editPanel:null}
     {gridControl}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
@@ -96,6 +107,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         const entries=score.chords.filter(c=>c.end>bar.start&&c.start<bar.end);
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
         return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
+          {sectionLabel(bar.number,barIndex)?<span className="measure-section" aria-label="段落">{sectionLabel(bar.number,barIndex)}</span>:null}
           <button type="button" className="measure-number" aria-label={`從 ${barName(bar.number)} 播放`} title="從這一小節播放" disabled={unavailable||preparing} onClick={()=>playNote(bar.start)}>{bar.number===0?'起始':bar.number}</button>
           <div className="measure-chords">{entries.length?entries.flatMap((c,i)=>{
             // Width follows beats, so a chord's length in the bar is visible at a glance.

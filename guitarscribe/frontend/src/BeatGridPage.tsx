@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SongScore} from './types';
 import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 import {BeatMarkTimeline} from './BeatMarkTimeline';
+import {barPhaseSuggestion,shiftBeats} from './barPhase';
 
 const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
@@ -40,6 +41,8 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
     if(nextText.bpm.trim()&&nextText.anchor.trim()&&!validateGrid(next,duration)){setGrid(next);onChange(next);}
   };
   const nudge=(delta:{bpm?:number;anchor?:number})=>set(nudgeGrid(heard,delta,duration));
+  // PBI-10d: which beat is beat 1 is decided by ear; the chord changes only hint at it, and moves are whole beats.
+  const phase=barPhaseSuggestion(score,heard);
 
   // While listening, any change restarts the loop from where the music is, with clicks from the new grid.
   const key=`${heard.bpm}|${heard.beatsPerBar}|${heard.anchor}|${window_.start}|${window_.end}|${clickVolume}`;
@@ -67,6 +70,10 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
       <li>再調<strong>第一拍</strong>，讓重音落在小節的第一拍上。</li>
       <li>重複 1、2 微調；可把循環移到歌曲後段，檢查後面也對得上。</li>
     </ol>
+    {phase?<p className="beat-grid-note beat-phase-hint" role="note" aria-label="小節對齊建議">{phase.best===0
+      ?`目前排法和換和弦位置一致：換和弦最常落在第 1 拍（${phase.counts[0]}/${phase.total} 次）。`
+      :<>換和弦最常落在目前的第 {phase.best+1} 拍（{phase.counts[phase.best]}/{phase.total} 次，第 1 拍 {phase.counts[0]} 次）{phase.clear?'':'，差距不大'}。和弦時間也是估計，請到鼓聲清楚的段落聽重音再決定。
+        <button type="button" onClick={()=>set(shiftBeats(heard,phase.best,duration))}>{`試聽：把第 ${phase.best+1} 拍當第 1 拍`}</button></>}</p>:null}
     <p className="beat-grid-note">每次調整都會立刻存入樂譜，其他畫面同步生效；整段調整可用「復原」一次還原。</p>
     <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
     {error?<p role="alert">{error}</p>:null}
@@ -97,7 +104,8 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
         <input aria-label="第一拍（秒）" type="number" inputMode="decimal" min={0} step={0.001} value={text.anchor} onChange={e=>typed('anchor',e.target.value)}/>
         <div className="metronome-steps">{[.05,.01].map(d=><button key={d} type="button" aria-label={`第一拍提早 ${d} 秒`} onClick={()=>nudge({anchor:-d})}>{`−${d}`}</button>)}</div>
         <div className="metronome-steps">{[.01,.05].map(d=><button key={d} type="button" aria-label={`第一拍延後 ${d} 秒`} onClick={()=>nudge({anchor:d})}>{`+${d}`}</button>)}</div>
-        <div className="metronome-extra"><button type="button" onClick={()=>set(nudgeGrid({...heard,anchor:playhead},{},duration))}>設為目前位置</button></div>
+        <div className="metronome-extra"><button type="button" onClick={()=>set(nudgeGrid({...heard,anchor:playhead},{},duration))}>設為目前位置</button>
+          <button type="button" onClick={()=>set(shiftBeats(heard,-1,duration))}>小節線提早一拍</button><button type="button" onClick={()=>set(shiftBeats(heard,1,duration))}>小節線延後一拍</button></div>
       </div>
     </div>
   </section>;

@@ -1920,3 +1920,89 @@ test('opening a song loads the server working score instead of the original anal
   await page.getByText('版本歷史與還原',{exact:true}).click();
   await expect(page.getByLabel('Current working version')).toContainText('已保存');
 });
+
+// PBI-10d (PO 2026-12-21): the chord sheet follows the song structure. A confirmed "開頭" section is skipped from the bar that
+// holds its end (the whole bar stays, so a pickup is never cut); an unconfirmed one is only suggested. Bar phase is suggested
+// from where the chord changes land, and the player moves bar lines a whole beat at a time by ear.
+import {structureOpening,openingRange,hideOpening} from '../src/songOpening';
+import {barPhaseSuggestion,shiftBeats} from '../src/barPhase';
+const openingDoc=(end:number,status='user_confirmed')=>({...structureDoc([[0,end,'start'],[end,8,'intro']]),
+  sections:structureDoc([[0,end,'start'],[end,8,'intro']]).sections.map((s:any,i:number)=>i===0?{...s,display_label:'開頭',name_review_status:status}:s)});
+const structureSnapshot=(doc:any,extra:any={})=>({job_id:'product-job',version:7,updated_at:null,document:doc,current_source:null,source_matches:true,source_error:null,...extra});
+test('PBI-10d the structure opening gives a song start on the bar holding its end',()=>{
+  expect(structureOpening(openingDoc(2.3) as any)).toEqual({end:2.3,display_label:'開頭',confirmed:true});
+  expect(structureOpening(openingDoc(2.3,'unreviewed') as any)?.confirmed).toBe(false);
+  expect(structureOpening(structureDoc([[0,4,'intro'],[4,8,'chorus']]) as any)).toBeNull();
+  // Bars are 0–2, 2–4, 4–6, 6–8: 2.3 s is inside the 2–4 bar, so that whole bar stays.
+  expect(openingRange(score as any,2.3)).toEqual({start:2,end:8});
+  expect(openingRange(score as any,4)).toEqual({start:4,end:8});
+  expect(openingRange(score as any,1.7)).toBeNull();
+  const hidden=hideOpening(score as any,structureSnapshot(openingDoc(2.3)) as any)!;
+  expect(hidden.song_range).toEqual({start:2,end:8});
+  expect(hidden.chords).toEqual(score.chords);
+  // Nothing is written when the player already chose a start (also "show all"), when unconfirmed, or for another recording.
+  expect(hideOpening({...score,song_range:{start:0,end:8}} as any,structureSnapshot(openingDoc(2.3)) as any)).toBeNull();
+  expect(hideOpening(score as any,structureSnapshot(openingDoc(2.3,'unreviewed')) as any)).toBeNull();
+  expect(hideOpening(score as any,structureSnapshot(openingDoc(2.3),{source_matches:false}) as any)).toBeNull();
+});
+test('PBI-10d a confirmed opening is hidden on open, sections are named on the sheet, and show-all is remembered',async({page})=>{
+  await page.route('**/api/v1/jobs/product-job/song-structure',(r:any)=>r.fulfill({json:structureSnapshot(openingDoc(2.3))}));
+  const {saves}=await barNotesSetup(page);
+  await expect.poll(()=>saves.at(-1)?.score?.song_range).toEqual({start:2,end:8});
+  const note=page.getByRole('note',{name:'歌曲起點'});
+  await expect(note).toContainText('依歌曲結構隱藏「開頭」');
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Bar 2',{exact:true}).getByLabel('段落',{exact:true})).toHaveText('前奏');
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await expect(page.getByLabel('歌曲從哪一小節開始',{exact:true}).locator('optgroup[label="段落"] option')).toHaveText(['Bar 1 · 開頭','Bar 2 · 前奏']);
+  await note.getByRole('button',{name:'顯示全部',exact:true}).click();
+  await expect.poll(()=>saves.at(-1).score.song_range).toEqual({start:0,end:8});
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toBeVisible();
+  const count=saves.length;await page.waitForTimeout(2000);expect(saves.length).toBe(count);
+  await expect(page.getByRole('button',{name:'從 Bar 1 播放',exact:true})).toBeVisible();
+  await expect(page.getByRole('note',{name:'歌曲開頭建議'})).toHaveCount(0);
+  await page.getByLabel('歌曲從哪一小節開始',{exact:true}).selectOption({label:'Bar 2 · 前奏'});
+  await expect.poll(()=>saves.at(-1).score.song_range).toEqual({start:2,end:8});
+});
+test('PBI-10d an unconfirmed opening is only suggested; one tap hides it',async({page})=>{
+  await page.route('**/api/v1/jobs/product-job/song-structure',(r:any)=>r.fulfill({json:structureSnapshot(openingDoc(2.3,'unreviewed'))}));
+  const {saves}=await barNotesSetup(page);
+  const hint=page.getByRole('note',{name:'歌曲開頭建議'});
+  await expect(hint).toContainText('0–2.3 秒');
+  await page.waitForTimeout(1500);expect(saves.some(s=>s.score?.song_range)).toBe(false);
+  await hint.getByRole('button',{name:'隱藏開頭',exact:true}).click();
+  await expect.poll(()=>saves.at(-1)?.score?.song_range).toEqual({start:2,end:8});
+  await expect(hint).toHaveCount(0);
+});
+test('PBI-10d bar phase is suggested from chord changes and moves a whole beat at a time',()=>{
+  const grid={bpm:120,beatsPerBar:4,anchor:0};
+  // Changes at 1, 3, 5, 7 s are all on the third beat of this grid.
+  const chords=[[0,1,'C'],[1,3,'G'],[3,5,'C'],[5,7,'G'],[7,8,'C']].map(([start,end,symbol],i)=>({...score.chords[0],id:`k${i}`,start,end,symbol}));
+  const s={...score,chords} as any;
+  expect(barPhaseSuggestion(s,grid)).toEqual({counts:[0,0,4,0],total:4,best:2,clear:true});
+  expect(barPhaseSuggestion(s,shiftBeats(grid,2,8))?.best).toBe(0);
+  expect(barPhaseSuggestion({...score} as any,grid)).toBeNull();
+  expect(shiftBeats(grid,1,8).anchor).toBe(.5);
+  expect(shiftBeats(grid,-1,8).anchor).toBe(1.5);
+  expect(shiftBeats({...grid,anchor:1.5},1,8).anchor).toBe(0);
+});
+test('PBI-10d the beat-grid page offers the suggested phase and whole-beat moves, all undoable',async({page})=>{
+  const chords=[[0,1,'C'],[1,3,'G'],[3,5,'C'],[5,7,'G'],[7,8,'C']].map(([start,end,symbol],i)=>({...score.chords[0],id:`k${i}`,start,end,symbol}));
+  await setup(page,{...score,chords});
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
+  const hint=gridPage(page).getByRole('note',{name:'小節對齊建議'});
+  await expect(hint).toContainText('換和弦最常落在目前的第 3 拍（4/4 次，第 1 拍 0 次）');
+  await hint.getByRole('button',{name:'試聽：把第 3 拍當第 1 拍',exact:true}).click();
+  await expect(gridPage(page).getByRole('status').first()).toContainText('第 1 小節從 1.00 秒開始');
+  await expect(hint).toContainText('目前排法和換和弦位置一致');
+  await gridPage(page).getByRole('button',{name:'小節線延後一拍',exact:true}).click();
+  await expect(gridPage(page).getByRole('status').first()).toContainText('第 1 小節從 1.50 秒開始');
+  await gridPage(page).getByRole('button',{name:'小節線提早一拍',exact:true}).click();
+  await gridPage(page).getByRole('button',{name:'小節線提早一拍',exact:true}).click();
+  await expect(gridPage(page).getByRole('status').first()).toContainText('第 1 小節從 0.50 秒開始');
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(summary).toContainText('第 1 小節從 0.00 秒開始');
+});

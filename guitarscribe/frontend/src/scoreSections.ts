@@ -13,7 +13,8 @@ export type ScoreSection={id:string;label:string;display_label:string;from_bar:n
 export function sectionsFromStructure(score:SongScore,doc:StructureDocument,version:number):SongScore|null{
   if(score.sections_from?.structure_version===version||!doc.sections.length)return null;
   if(Math.abs(doc.source.duration-score.song.duration_seconds)>1e-6)return null;
-  const bars=readingBars(score);if(!bars.length)return null;
+  // Bars of the whole recording: a hidden opening (song_range) must not move where sections land.
+  const bars=readingBars({...score,song_range:null});if(!bars.length)return null;
   const sections:ScoreSection[]=[];
   doc.sections.forEach((s,i)=>{
     let at=i===0?0:bars.reduce((best,b,j)=>Math.abs(b.start-s.start)<Math.abs(bars[best].start-s.start)?j:best,0);
@@ -27,7 +28,7 @@ export function sectionsFromStructure(score:SongScore,doc:StructureDocument,vers
 
 /** Seconds of each score section on the current grid: a new grid keeps sections on their bars. */
 export function sectionTimes(score:SongScore){
-  const sections=score.sections??[],bars=readingBars(score),duration=score.song.duration_seconds;
+  const sections=score.sections??[],bars=readingBars({...score,song_range:null}),duration=score.song.duration_seconds;
   const startOf=(bar:number)=>bars.find(b=>b.number===bar)?.start??(bar<(bars[0]?.number??0)?0:duration);
   return sections.map((s,i)=>({...s,start:i===0?0:startOf(s.from_bar),end:i+1<sections.length?startOf(sections[i+1].from_bar):duration}));
 }

@@ -1,4 +1,4 @@
-export const STRUCTURE_NAMES={intro:'前奏',verse:'主歌',prechorus:'副歌前段',chorus:'副歌',bridge:'橋段',outro:'尾奏',inst:'器樂段／間奏候選',solo:'獨奏段／間奏候選',break:'停頓／過渡',start:'開頭未判定',end:'結尾未判定',unknown:'未判定',closing:'收尾段',custom:'自訂名稱'};
+export const STRUCTURE_NAMES={intro:'前奏',verse:'主歌',prechorus:'副歌前段',chorus:'副歌',bridge:'橋段',outro:'尾奏',inst:'器樂段／間奏候選',solo:'獨奏段／間奏候選',break:'停頓／過渡',start:'開頭（可忽略）',end:'結尾未判定',unknown:'未判定',closing:'收尾段',custom:'自訂名稱'};
 export type StructureLabel=keyof typeof STRUCTURE_NAMES;
 export type StructureSource={job_id:string;fingerprint:string;audio_sha256:string;duration:number;source_start:number};
 export type ModelSection={id:string;start:number;end:number;label:string;model_end:number|null;original_number:number|null};
