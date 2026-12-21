@@ -1,0 +1,77 @@
+{
+  "release": "releases/2026-12-21-v1",
+  "app_commit": "3e857caa807cd467d076c7ce192cd9bf364d4fbb",
+  "app_sha256": "e6f63695a579e1e351a782695da8318af09b6e0bfa7020ffb9fe9b7951d20bad",
+  "app_bytes": 2074696,
+  "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-21-v1/",
+  "previous_release": "releases/2026-12-20-v2 (c738d5d)",
+  "authorized_by": "PO 2026-12-21: 好，照這樣做，做完部署 (PBI-10d); 把我們剛剛討論的一起整理後一起處理吧; 我先暫停練習跟試用了 你可以放心處理了 (PBI-08c jianpu fixes bundled)",
+  "scope": [
+    "PBI-10d chord sheet follows song structure: confirmed first 'start' section hidden from the bar holding its end; unconfirmed only suggested; show-all remembered as full range; section groups in the start menu; section names on bars; beat-grid whole-beat moves and a chord-change bar-phase hint (never auto-applied)",
+    "PBI-08c (part) jianpu: full-width input from Chinese keyboards normalised; triplets (1_ 2_ 3_); lyric syllables shown under their notes with a fit note"
+  ],
+  "remote_ci": [
+    {
+      "run": 50802015241,
+      "commit": "6052886",
+      "result": "success"
+    },
+    {
+      "run": 50805767944,
+      "commit": "3e857ca",
+      "result": "success"
+    }
+  ],
+  "local_tests": {
+    "frontend_ci_playwright": "439 passed, 4 skipped, 0 failed (at 3e857ca); 435 passed, 4 skipped at 6052886",
+    "chord_product": "145 passed at 6052886",
+    "build": "ok",
+    "tdd": "PBI-10d tests red first (missing modules); PBI-08c tests written first but the red run was not executed separately",
+    "backend": "no backend change; remote CI backend green"
+  },
+  "pre_release_state": {
+    "woken_by": "PO practice session (VM already running); PO said practice paused and to go ahead",
+    "current_commit": "c738d5d28991acdee76ab3bdf651886ade04d7a9"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261221T131709Z-12ecbfc3ee294b318094f7a90a71b74f.json",
+    "generation": "1797859223198039"
+  },
+  "apply_result": {
+    "commit": "3e857caa807cd467d076c7ce192cd9bf364d4fbb",
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-21-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-D4u18GcU.js (matches package)",
+    "songs": 28,
+    "song_read_only": "愛久見人心 job read, 126 chords, audio Range 206, song-structure v55 first section start 0-15.0 s source_matches true",
+    "keep_songs": true,
+    "backup_timer": "active",
+    "live_manifest_commit": "3e857caa807cd467d076c7ce192cd9bf364d4fbb"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261221T132140Z-45e3200d575c48308eaf199baeba5a8d.json",
+    "generation": "1797859453086279"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261221T132648Z-d8a2c28f4a0945c6981d0564bafc830d.json",
+    "note": "created by POST /cloud/stop"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 62341,
+    "remaining_seconds": 81659
+  },
+  "limits": [
+    "Not yet tried by the PO on a phone or real song; the auto-hide writes song_range into the working score the first time each song with a confirmed 開頭 is opened (undo/顯示全部 restores).",
+    "Bar-phase hint is evidence-weak by design (chord times are estimates); the PO decides by ear.",
+    "No live save test on real songs."
+  ],
+  "rollback": "Follow APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-21-v1/previous (2026-12-20-v2, c738d5d). No schema change."
+}
