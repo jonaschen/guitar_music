@@ -1761,7 +1761,7 @@ test('jianpu bar text becomes notes with beat lengths, octaves and accidentals',
   const quick=parseJianpuBar('3_ 2_ #4__ b7,__ 0 5. 1_',4);
   expect(quick.notes.map(n=>[n.degree,n.octave,n.accidental,n.start,n.beats])).toEqual([[3,0,'',0,.5],[2,0,'',.5,.5],[4,0,'#',1,.25],[7,-1,'b',1.25,.25],[0,0,'',1.5,1],[5,0,'',2.5,1.5],[1,0,'',4,.5]]);
   expect(quick).toMatchObject({total:4.5,error:'這小節是 4 拍，目前填了 4½ 拍，多了 ½ 拍。'});
-  expect(parseJianpuBar('1 2 x',4).error).toBe('看不懂「x」：用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、. 附點、\' 高八度、, 低八度。');
+  expect(parseJianpuBar('1 2 x',4).error).toBe('看不懂「x」：用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、__ ¼ 拍、. 附點、\' 高八度、, 低八度、(1_ 2_ 3_) 三連音。');
   expect(parseJianpuBar('',4)).toMatchObject({notes:[],total:0,error:''});
   expect(parseJianpuBar('1 2 3',4).total).toBe(3);
 });
@@ -2005,4 +2005,58 @@ test('PBI-10d the beat-grid page offers the suggested phase and whole-beat moves
   await page.getByText('練習與編輯',{exact:true}).click();
   await page.getByRole('button',{name:'復原',exact:true}).click();
   await expect(summary).toContainText('第 1 小節從 0.00 秒開始');
+});
+
+// PBI-08c (PO 2026-12-21: "現在好像連二分之一拍都沒辦法填"; needs triplets; lyrics do not line up with the notes).
+// A phone's Chinese keyboard types full-width symbols; triplets are written (1_ 2_ 3_); each lyric syllable sits under its note.
+import {normalizeJianpu} from '../src/jianpu';
+import {alignLyric} from '../src/jianpuLyrics';
+test('PBI-08c full-width input from a Chinese keyboard is read as jianpu',()=>{
+  expect(normalizeJianpu('５＿　６＿ １＇ －，（１）')).toBe("5_ 6_ 1' -,(1)");
+  const bar=parseJianpuBar('５＿ ６＿ １ － ３',4);
+  expect(bar).toMatchObject({total:4,error:''});
+  expect(bar.notes.map(n=>n.beats)).toEqual([.5,.5,2,1]);
+});
+test('PBI-08c triplets share the time of two: (1_ 2_ 3_) is one beat',()=>{
+  const bar=parseJianpuBar('(1_ 2_ 3_) 5 6 -',4);
+  expect(bar.error).toBe('');expect(bar.total).toBeCloseTo(4,9);
+  expect(bar.notes.slice(0,3).map(n=>[n.degree,+n.beats.toFixed(4),n.tuplet])).toEqual([[1,.3333,true],[2,.3333,true],[3,.3333,true]]);
+  expect(bar.notes[3].start).toBeCloseTo(1,9);
+  expect(parseJianpuBar('( 1_ 2_ 3_ ) 4 5 6',4)).toMatchObject({error:''});
+  expect(parseJianpuBar('(1 2 3) 5 6',4).total).toBeCloseTo(4,9);
+  expect(parseJianpuBar('(1_ 2_) 3',4).error).toBe('三連音的括號裡要放 3 個音（例：(1_ 2_ 3_)）。');
+  expect(parseJianpuBar('(1_ 2_ 3_ 4',4).error).toBe('三連音少了「)」。');
+});
+test('PBI-08c lyric syllables line up with sung notes; rests and held beats take none; - keeps a syllable going',()=>{
+  const notes=parseJianpuBar('1 2 0 3_ 4_ 5',4).notes;
+  expect(alignLyric('我愛你，啊',notes)).toEqual({syllables:['我','愛',null,'你','啊',null],extra:0,missing:1});
+  expect(alignLyric('我愛你 - 啊',notes).syllables).toEqual(['我','愛',null,'你','–','啊']);
+  expect(alignLyric('I love you so much',notes)).toEqual({syllables:['I','love',null,'you','so','much'],extra:0,missing:0});
+  expect(alignLyric('一二三四五六七',notes)).toMatchObject({extra:2,missing:0});
+  expect(alignLyric('',notes)).toMatchObject({syllables:[null,null,null,null,null,null],extra:0,missing:0});
+});
+test('PBI-08c a bar takes full-width jianpu with a triplet and shows its lyric under the notes',async({page})=>{
+  const {saves}=await barNotesSetup(page);
+  const bar2=page.getByLabel('Bar 2',{exact:true}),input=bar2.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});
+  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  await input.fill('１＿ ２＿');
+  await expect(input).toHaveValue('1_ 2_');
+  await bar2.getByRole('button',{name:'加入 (（三連音開始）',exact:true}).click();
+  await input.press('End');await input.pressSequentially('3_ 4_ 5_');
+  await bar2.getByRole('button',{name:'加入 )（三連音結束）',exact:true}).click();
+  await input.pressSequentially(' 6 -');
+  await expect(input).toHaveValue('1_ 2_ (3_ 4_ 5_) 6 -');
+  await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
+  await input.press('Enter');
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'',notation:'1_ 2_ (3_ 4_ 5_) 6 -'}]);
+  const shown=bar2.getByRole('button',{name:'編輯 Bar 2 簡譜：1_ 2_ (3_ 4_ 5_) 6 -',exact:true});
+  await expect(shown.locator('.jianpu-tuplet')).toHaveText('3');
+  await bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('小手拉大手啊');
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
+  await expect(shown.locator('.jianpu-lyric')).toHaveText(['小','手','拉','大','手','啊']);
+  await bar2.getByRole('button',{name:'編輯 Bar 2 歌詞：小手拉大手啊',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('小手拉大手啊啊');
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
+  await expect(bar2.getByRole('note',{name:'Bar 2 歌詞對齊',exact:true})).toHaveText('歌詞比音符多 1 字：一字一音，拖長音在歌詞打 -');
 });

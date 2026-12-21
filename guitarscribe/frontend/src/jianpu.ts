@@ -1,9 +1,18 @@
 /** Jianpu (numbered notation) for one bar, typed the usual way; lengths are in beats of the bar's grid. */
-export type JianpuNote={degree:number;octave:number;accidental:''|'#'|'b';start:number;beats:number;text:string};
+export type JianpuNote={degree:number;octave:number;accidental:''|'#'|'b';start:number;beats:number;text:string;
+  /** Inside a triplet: three notes share the time of two (PBI-08c). */tuplet?:boolean};
 export type JianpuBar={notes:JianpuNote[];total:number;error:string};
 
 const TOKEN=/^([#b]?)([0-7])([',]*)(_{0,2})(\.?)$/;
-export const HELP='用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、. 附點、\' 高八度、, 低八度。';
+export const HELP='用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、__ ¼ 拍、. 附點、\' 高八度、, 低八度、(1_ 2_ 3_) 三連音。';
+
+/**
+ * A phone's Chinese keyboard types full-width digits and symbols (５＿．－＇，（）) and curly quotes; read them as the
+ * usual half-width jianpu. Spaces collapse to one.
+ */
+export function normalizeJianpu(text:string){
+  return text.normalize('NFKC').replace(/[‘’`´]/g,"'").replace(/[—–ー一−]/g,'-').replace(/[。．]/g,'.').replace(/[\s]+/g,' ').replace(/^ /,'');
+}
 
 /** 4.5 → "4½", 0.25 → "¼"; other values keep two decimals. */
 export function beatsLabel(value:number){
@@ -14,9 +23,20 @@ export function beatsLabel(value:number){
 }
 
 export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
-  const notes:JianpuNote[]=[];let cursor=0;
-  for(const token of text.trim().split(/\s+/).filter(Boolean)){
+  const notes:JianpuNote[]=[];let cursor=0,group:JianpuNote[]|null=null;
+  const tokens=normalizeJianpu(text).replace(/[()]/g,m=>` ${m} `).trim().split(/\s+/).filter(Boolean);
+  for(const token of tokens){
+    if(token==='('){if(group)return {notes,total:cursor,error:'三連音少了「)」。'};group=[];continue;}
+    if(token===')'){
+      if(!group)return {notes,total:cursor,error:`看不懂「)」：${HELP}`};
+      if(group.length!==3)return {notes,total:cursor,error:'三連音的括號裡要放 3 個音（例：(1_ 2_ 3_)）。'};
+      // Three notes in the time of two: squeeze the group to two thirds from where it started.
+      const from=group[0].start;let at=from;
+      for(const n of group){n.start=at;n.beats=n.beats*2/3;n.tuplet=true;at+=n.beats;}
+      cursor=at;group=null;continue;
+    }
     if(token==='-'){
+      if(group)return {notes,total:cursor,error:'三連音裡不能用 -，請用音符長度。'};
       const last=notes.at(-1);
       if(last)last.beats+=1;else notes.push({degree:0,octave:0,accidental:'',start:0,beats:1,text:'0'});
       cursor+=1;continue;
@@ -26,9 +46,11 @@ export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
     const [,accidental,degree,marks,underline,dot]=match;
     const base=underline.length===2?.25:underline.length===1?.5:1,beats=dot?base*1.5:base;
     const octave=[...marks].reduce((sum,mark)=>sum+(mark==="'"?1:-1),0);
-    notes.push({degree:Number(degree),octave,accidental:accidental as JianpuNote['accidental'],start:cursor,beats,text:token});
+    const note:JianpuNote={degree:Number(degree),octave,accidental:accidental as JianpuNote['accidental'],start:cursor,beats,text:token};
+    notes.push(note);group?.push(note);
     cursor+=beats;
   }
+  if(group)return {notes,total:cursor,error:'三連音少了「)」。'};
   const over=cursor-beatsPerBar;
   return {notes,total:cursor,error:over>1e-9?`這小節是 ${beatsPerBar} 拍，目前填了 ${beatsLabel(cursor)} 拍，多了 ${beatsLabel(over)} 拍。`:''};
 }
