@@ -1,0 +1,65 @@
+{
+  "release": "releases/2026-12-22-v2",
+  "app_commit": "c26d388cfa78ae1e6f32ce0456ed0a5a200e3e9e",
+  "app_sha256": "2d8fd94ca2ff6b37b36b54d385f3b47d238bbcfbf7f6a4cb56c12cfb3023630a",
+  "app_bytes": 2080731,
+  "previous_release": "releases/2026-12-22-v1 (8f32eee)",
+  "authorized_by": "PO 2026-12-22: 你完成後可以直接部署; melody-length guidance requested the same evening",
+  "scope": [
+    "PBI-13a tap the sung rhythm to get jianpu lengths, beat ruler, counting guide, replay and next bar"
+  ],
+  "remote_ci": [
+    {
+      "run": 51062536686,
+      "commit": "c26d388",
+      "result": "success",
+      "frontend_e2e": "450 passed, 7 skipped",
+      "webkit": "30 passed (includes PBI-12a/13a on an iPhone 13 profile)",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "16 passed (Chromium)",
+    "tdd": "5 PBI-13a tests red first"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261222T131136Z-40955b6298084bb5a4e2905082984405.json",
+    "sha256": "3ea2cedfa0318bae686aad254dca40b4e3ee1f391967ce4a33525ca349741e55"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-22-v2/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-BMgnKER9.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261222T131624Z-9b85e092f2ff4fb5817d87cf91334deb.json",
+    "sha256": "308c0923de73d46b8f337a94467d1d9d3396ffc62dc16a6a100c9136de3bf6d5"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261222T131836Z-46f6dd9b11794a5cb74c6c0c1336e106.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 60874,
+    "remaining_seconds": 83126
+  },
+  "limits": [
+    "Tapping was tested with synthetic audio and scripted taps, not a real song, person or phone.",
+    "Triplets are not recognised from taps; gaps inside a bar need a manual 0."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-22-v2/previous. No schema change."
+}

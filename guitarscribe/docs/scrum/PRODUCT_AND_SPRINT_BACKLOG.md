@@ -363,7 +363,7 @@ PO 選擇（2026-12-19）：
 
 ### 2.0c-4 `PBI-13` 填旋律的拍長指引（PO 2026-12-22：「填歌詞變容易了，我覺得很好」「大概抓得到旋律音高，但確切拍長比較難以判斷」）
 
-1. `PBI-13a` 拍節奏換成拍長。— 狀態見 `MAINTENANCE_HANDOFF.md`
+1. `PBI-13a` 拍節奏換成拍長。— **`deployed releases/2026-12-22-v2`（commit `c26d388`，遠端 CI `51062536686` 全綠）**，未用真歌／實機驗證
    - 簡譜欄先打音高；「拍節奏」從前一小節開始播當預備，每唱一個音點一下（或按空白鍵），換成最近的半拍位置（兩下落在同一半拍時改用 ¼ 拍），填好拍長但不改音高、不自動保存。
    - 一致的反應延遲會先扣掉；另有整體提早／延後半拍、「有 ¼ 拍的短音」。音數與點數不同時說明差幾個，改好可再套用。
    - 簡譜欄上方標 1 2 3 4 拍，下面即時預覽；「拍長怎麼判斷？」教數拍；顯示本小節歌詞字數；重聽、Enter 到下一小節比照歌詞。
@@ -423,6 +423,7 @@ PO 選擇「照建議」：不改入口（免 Cloud Run 部署），事件放 qu
 | `EXT-BILL` | GCP Cloud Billing 實際月帳單明細核對 | `awaiting_external_report` | `cloud_status.py` 僅為 VM 運行秒數帳本；實際台幣費用須從 Cloud Billing 區分同專案其他服務後核對。 |
 | `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `fixed, deployed 2026-12-19-v2` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。**同日 Cloud Run 請求日誌推論（未在 VM 證實）**：`POST /cloud/stop` 兩次重疊（13:06:51 起 35 秒回 200、13:06:57 起 1.5 秒回 202）。疑似第二次的停機前備份撞到第一次的備份鎖 → `backup_work.py` 丟 `BackupSkipped` 卻以 exit 0 結束 → `host_activity._default_backup_runner` 視為成功 → `prepare_stop` 放行、VM 關機並中斷第一次備份，沒有 manifest。缺陷候選：停機前備份把「跳過」當「成功」。開機 15 分鐘的定時備份（約 12:44Z）也沒有 manifest，原因未明。**修正（2026-12-19，PO 核准「照建議推進並部署」）**：`host_activity._default_backup_runner` 把 stdout 含 `"skipped"` 視為未備份 → 停機前備份回 503、主機保持開啟（重疊的那次請求由第一次完成備份後關機）。TDD：`test_default_backup_runner_treats_a_skipped_backup_as_not_backed_up` 先紅後綠。定時備份未產生 manifest 的原因，部署時在 VM 查 `backup-status.json`／journal。 |
 | `OPS-BK2` | 編輯中定時備份失敗後要等 30 分鐘才重試 | `backlog` | 2026-12-19 VM 證實：12:44Z 定時備份因 PO 正在保存（12:45:17Z）而 `RuntimeError: Progress changed during backup`（保護性），下次 13:14Z，PO 13:07Z 已關機。建議失敗後數分鐘內重試；不阻塞。 |
+| `OPS-BK3` | 「備份並休息」等待中再按一次會顯示失敗 | `backlog` | 2026-12-22 12:49:30Z 按下後備份約 2 分鐘，12:51:29Z 又送出一次 → 503；主機仍於 12:52Z 正常關機，`20261222T124931Z` 備份存在。建議等待時停用按鈕並顯示進度；不影響資料。 |
 | `PO-UX` | 歷史候選（`A14`/`A15`/`A24`）與新上線級數／Capo 主觀順手度 | `awaiting_po_review` | 工程與資料保護均已通過；PO 日常練習有空時自然回饋即可，無須專程跑測試清單。 |
 
 ---
