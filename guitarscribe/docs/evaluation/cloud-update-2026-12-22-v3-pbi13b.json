@@ -1,0 +1,66 @@
+{
+  "release": "releases/2026-12-22-v3",
+  "app_commit": "e7bac4e3cddca58456b8df8b90f4b60237d832f9",
+  "app_sha256": "2e528583d45fb489856cd119632d1787f6b22a209baa03dc7f2a074f6b8b3b1f",
+  "app_bytes": 2081641,
+  "previous_release": "releases/2026-12-22-v2 (c26d388)",
+  "authorized_by": "PO 2026-12-22: 你完成後可以直接部署; 先幫我做放慢原曲但不變調",
+  "scope": [
+    "PBI-13b slow or speed up the original at its own pitch (WSOLA in the browser), also in the melody editor"
+  ],
+  "remote_ci": [
+    {
+      "run": 51071924266,
+      "commit": "e7bac4e",
+      "result": "success",
+      "frontend_e2e": "454 passed, 7 skipped",
+      "webkit": "34 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "44 passed (Chromium)",
+    "tdd": "4 PBI-13b tests red first; one click test range corrected after the jump was traced to the hard end of the test tone",
+    "cost": "slowest half-second chunk 5.9 ms on the development host"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261222T135941Z-1a076fe13ca94f51a4e1b8daf3aa2718.json",
+    "sha256": "6b33751179c38e1daa808760f0024133ecf64de9a2f98973e443fd738b4bd332"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-22-v3/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-jxL0r0JW.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261222T140337Z-0de8bca21200490282851dff4d55b350.json",
+    "sha256": "b60a44b7bac7154f9b945c5733adf1867fb61b6b23d7d1131e6f4107cd923d46"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261222T140451Z-306fe8bb48e6437d8fb00139acf7364b.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 61409,
+    "remaining_seconds": 82591
+  },
+  "limits": [
+    "Sound quality on real songs has not been judged by ear; drums and plucks may sound doubled at low speeds.",
+    "Not tried on a real phone."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-22-v3/previous. No schema change."
+}
