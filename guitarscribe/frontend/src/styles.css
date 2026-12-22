@@ -1241,3 +1241,14 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 @media (max-width: 640px){.beat-grid-page .metronome-bar{position:static;box-shadow:none}}
 
 .song-sheet .measure-chords button.measure-add { min-width: 36px; min-height: 32px; font-size: 18px; font-weight: 600; color: #8fd3a8; border: 1px dashed #5c6b62; border-radius: 6px; margin-left: auto; }
+
+/* PBI-12a: hear the bar and go on to the next without leaving the lyric line. */
+.bar-lyric-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.song-sheet .bar-lyric-actions button { flex: 1 1 auto; padding: 4px; font-size: 14px; white-space: nowrap; }
+
+/* PBI-12b: chord explanations stay with the transport, so they are in view wherever the player is. */
+.song-sheet button[aria-pressed="true"] { border-color: var(--accent); }
+.chord-guide { margin: 8px 0 0; max-height: 40vh; overflow-y: auto; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.chord-guide p { margin: 0 0 4px; }
+.chord-guide strong { font-size: 20px; }
+.song-sheet .measure-chords .chord-degree { font-size: 14px; font-weight: 400; color: var(--text-muted); }

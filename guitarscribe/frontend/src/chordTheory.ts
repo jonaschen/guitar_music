@@ -4,7 +4,7 @@ export type TheoryChord={symbol:string;root:string;bass:string|null;tones:Theory
 const letters='CDEFGAB',natural=[0,2,4,5,7,9,11];
 const mod=(x:number)=>((x%12)+12)%12;
 export function pitchClass(note:string){const m=/^([A-G])([#b]?)$/.exec(note);return m?mod(natural[letters.indexOf(m[1])]+(m[2]==='#'?1:m[2]==='b'?-1:0)):null;}
-function spelled(root:string,degree:number,semitones:number){
+export function spelled(root:string,degree:number,semitones:number){
  const letter=(letters.indexOf(root[0])+degree-1)%7,target=mod(pitchClass(root)!+semitones);
  let difference=mod(target-natural[letter]);if(difference>6)difference-=12;
  return letters[letter]+(difference>0?'#'.repeat(difference):'b'.repeat(-difference));

@@ -2060,3 +2060,124 @@ test('PBI-08c a bar takes full-width jianpu with a triplet and shows its lyric u
   await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
   await expect(bar2.getByRole('note',{name:'Bar 2 歌詞對齊',exact:true})).toHaveText('歌詞比音符多 1 字：一字一音，拖長音在歌詞打 -');
 });
+
+// PBI-12a: fill lyrics bar after bar without leaving the keyboard: hear this bar, keep it, go on to the next.
+async function lyricFlowSetup(page:any){
+  const kept=await barNotesSetup(page);
+  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>r.fulfill({body:sourceWav(),contentType:'audio/wav'}));
+  await page.route('**/scores/playback/manifest',(r:any)=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
+  const lyric=(n:number)=>page.getByRole('textbox',{name:`Bar ${n} 歌詞`,exact:true});
+  return {...kept,lyric};
+}
+test('PBI-12a Enter keeps the lyric and opens the next bar; the last bar just closes',async({page})=>{
+  const {saves,lyric}=await lyricFlowSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await lyric(2).fill('小手拉大手');await lyric(2).press('Enter');
+  await expect(lyric(2)).toHaveCount(0);await expect(lyric(3)).toBeFocused();
+  await lyric(3).fill('一起郊遊');await page.getByRole('button',{name:'存好，到下一小節',exact:true}).click();
+  await expect(lyric(4)).toBeFocused();
+  await expect(page.getByRole('button',{name:'存好，到下一小節',exact:true})).toHaveCount(0);
+  await lyric(4).fill('今天');await lyric(4).press('Enter');
+  await expect(page.locator('.bar-lyric-input')).toHaveCount(0);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes?.map((n:any)=>[n.bar,n.lyric])).toEqual([[2,'小手拉大手'],[3,'一起郊遊'],[4,'今天']]);
+});
+test('PBI-12a Enter that confirms Chinese input does not save or move on',async({page})=>{
+  const {lyric}=await lyricFlowSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await lyric(2).fill('小手');
+  await lyric(2).dispatchEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true});
+  await lyric(2).dispatchEvent('keydown',{key:'Enter',keyCode:229,bubbles:true,cancelable:true});
+  await expect(lyric(2)).toHaveValue('小手');await expect(lyric(3)).toHaveCount(0);
+});
+test('PBI-12a the bar can be replayed while typing: original only, this bar only, text and focus stay',async({page})=>{
+  const {lyric}=await lyricFlowSetup(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await lyric(2).fill('小手');
+  const replay=page.getByRole('button',{name:'重聽 Bar 2',exact:true});
+  for(const button of [replay,page.getByRole('button',{name:'存好，到下一小節',exact:true})])expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await replay.click();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);
+  await expect(lyric(2)).toBeFocused();await expect(lyric(2)).toHaveValue('小手');
+  // Stops by itself at the end of the bar.
+  await expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:6000});
+  await expect(page.getByLabel('播放聲音',{exact:true})).toHaveValue('mix');
+  await lyric(2).press('Shift+Enter');
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);
+  await expect(lyric(2)).toHaveValue('小手');
+  // Once listening, moving on plays the next bar too.
+  await lyric(2).press('Enter');await expect(lyric(3)).toBeFocused();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [45]\./);
+  await lyric(3).press('Escape');await expect(page.locator('.bar-lyric-input')).toHaveCount(0);
+});
+test('PBI-12a tabbing to the replay button keeps the editor; leaving it saves',async({page})=>{
+  const {lyric}=await lyricFlowSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await lyric(2).fill('小手');await lyric(2).press('Tab');
+  await expect(page.getByRole('button',{name:'重聽 Bar 2',exact:true})).toBeFocused();await expect(lyric(2)).toHaveValue('小手');
+  await page.getByLabel('播放聲音',{exact:true}).focus();
+  await expect(page.getByRole('button',{name:'編輯 Bar 2 歌詞：小手',exact:true})).toBeVisible();
+});
+
+// PBI-12b: what a chord does in this song, from fixed theory rules on the estimated key.
+import {chordInsight, chordMove} from '../src/chordInsight';
+test('PBI-12b chord roles follow the key; quality must fit before a role is claimed',()=>{
+  const role=(s:string,t='C',m='major')=>chordInsight(s,t,m)?.role;
+  expect(['C','Dm7','Em','F','G7','Am','Bdim','Bm7b5'].map(s=>role(s))).toEqual(['home','away','bridge','away','tension','home','tension','tension']);
+  expect(['Am','Bm7b5','C','Dm','E7','Em','F','G'].map(s=>role(s,'A','minor'))).toEqual(['home','away','bridge','away','tension','tension','away','tension']);
+  // The same shape changes role with the key.
+  expect([role('G','G'),role('G','C'),role('G','D')]).toEqual(['home','tension','away']);
+  // Outside the key: a dominant pointing at a chord of the key, a chord borrowed from the parallel minor, or no claim.
+  expect(chordInsight('D7','C','major')).toMatchObject({role:'outside',roman:'II7',target:'G'});
+  expect(chordInsight('C7','C','major')).toMatchObject({role:'outside',target:'F'});
+  expect(chordInsight('E','C','major')).toMatchObject({role:'outside',target:'Am'});
+  expect(chordInsight('Fm','C','major')).toMatchObject({role:'outside',borrowed:true});
+  expect(chordInsight('Bb','C','major')).toMatchObject({role:'outside',borrowed:true});
+  expect(chordInsight('F#m','C','major')).toMatchObject({role:'outside',borrowed:false,target:null});
+  expect(chordInsight('N.C.','C','major')).toBeNull();expect(chordInsight('C','C','dorian')).toBeNull();
+});
+test('PBI-12b chord moves name the step and shared notes',()=>{
+  expect(chordMove('G7','C','C','major')).toMatchObject({kind:'resolve',shared:['G']});
+  expect(chordMove('G','Am','C','major')).toMatchObject({kind:'deceptive',shared:[]});
+  expect(chordMove('F','C','C','major')).toMatchObject({kind:'plagal',shared:['C']});
+  expect(chordMove('Am','Dm','C','major')).toMatchObject({kind:'fifth',shared:['A']});
+  expect(chordMove('C','Am','C','major')).toMatchObject({kind:'shared',shared:['C','E']});
+  expect(chordMove('F','G','C','major')).toMatchObject({kind:'step',shared:[]});
+  expect(chordMove('C','C','C','major')).toBeNull();expect(chordMove('C','N.C.','C','major')).toBeNull();
+});
+test('PBI-12b the guide is off by default, shows degrees and follows the chord; it never edits the score',async({page})=>{
+  const working={...score,chords:[['c','C',0,2],['f','F',2,4],['g','G7',4,6],['x','C',6,8]].map(([id,symbol,start,end])=>({...score.chords[0],id,symbol,start,end}))};
+  let writes=0;await setup(page,working);await page.route('**/revisions',r=>{writes++;return r.fulfill({json:{revision_id:'unexpected'}});});
+  await page.route('**/scores/playback/manifest',r=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
+  await expect(page.locator('.chord-degree')).toHaveCount(0);await expect(page.getByLabel('看懂這個和弦',{exact:true})).toHaveCount(0);
+  const toggle=page.getByRole('button',{name:'看懂和弦',exact:true});await expect(toggle).toHaveAttribute('aria-pressed','false');
+  await toggle.click();
+  await expect(page.locator('.chord-degree')).toHaveText(['I','IV','V7','I']);
+  const guide=page.getByLabel('看懂這個和弦',{exact:true});
+  await page.getByLabel('播放聲音',{exact:true}).selectOption('guitar');
+  await page.getByRole('button',{name:'播放 Bar 3 的 G7',exact:true}).click();
+  await expect(guide).toContainText('G7');await expect(guide).toContainText('V7');await expect(guide).toContainText('緊張');await expect(guide).toContainText('下一個 C');
+  await page.getByRole('button',{name:'暫停',exact:true}).click();
+  await guide.getByText('組成音與說明',{exact:true}).click();
+  await expect(guide).toContainText('G（1）、B（3）、D（5）、F（♭7）');await expect(guide).toContainText('C 大調是和弦推估，尚未確認');
+  for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+  await page.waitForTimeout(1400);expect(writes).toBe(0);
+  await page.reload();await expect(page.getByRole('button',{name:'看懂和弦',exact:true})).toHaveAttribute('aria-pressed','true');
+});
+
+// PBI-12c: automatic accessibility check of the new controls on a phone-sized sheet.
+import AxeBuilder from '@axe-core/playwright';
+test('PBI-12c the chord guide and lyric editor pass the accessibility rules on a phone',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await barNotesSetup(page);
+  await page.getByRole('button',{name:'看懂和弦',exact:true}).click();
+  await page.getByText('組成音與說明',{exact:true}).click();
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  const {violations}=await new AxeBuilder({page}).include('.chord-guide').include('.bar-lyric-editor').include('.measure-chords').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  // The pinned transport must not cover the line being typed.
+  await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+  const input=page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true});await input.scrollIntoViewIfNeeded();
+  expect(await input.evaluate(el=>{const r=el.getBoundingClientRect();return r.top<0||document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el;})).toBe(true);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT});
+});

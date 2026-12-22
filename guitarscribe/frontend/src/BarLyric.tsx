@@ -1,33 +1,62 @@
-import {useRef, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barNoteFor, setBarNote} from './barNotes';
 import {barBeatCount} from './barLyrics';
 import {parseJianpuBar} from './jianpu';
 import type {NotePosition} from './songNoteTimeline';
 
-/** Quick lyric capture inside one bar: Enter keeps, Esc cancels, empty removes. Saved in the working score by bar number. */
-export function BarLyric({bar,label,onEdit}:{bar:NotePosition;label:string;onEdit?:()=>void}){
-  const notes=useSongNotes(),[draft,setDraft]=useState<string|null>(null);
-  // Esc removes the input; a blur fired by that removal must not save the cancelled text.
-  const open=useRef(false);
+/** While Chinese input is being confirmed, Enter belongs to the keyboard, not to us (Safari reports only keyCode 229). */
+export const isComposing=(e:KeyboardEvent)=>e.nativeEvent.isComposing||e.keyCode===229;
+
+/** Which bar's lyric is open, shared by the sheet so one bar can hand over to the next. */
+export type LyricFlow={bar:number|null;open:(bar:number)=>void;close:()=>void;/** Go on to a bar after keeping this one. */advance:(bar:number)=>void;
+  next:number|null;/** Hear the original for this bar only. */replay?:()=>void};
+
+function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:LyricFlow;onSave:(text:string)=>void}){
+  const [draft,setDraft]=useState(saved),wrapper=useRef<HTMLDivElement>(null);
+  // Closing removes the input; a blur fired by that removal must not save again (or save a cancelled text).
+  const live=useRef(true);
+  const save=()=>{if(draft.trim()!==saved)onSave(draft);};
+  const leave=(then:()=>void,keep=true)=>{if(!live.current)return;live.current=false;if(keep)save();then();};
+  const close=flow.close,next=flow.next;
+  // Leaving by pointer: save now, but fold the row only after that click has landed, or the page would move under it.
+  const folding=useRef<(()=>void)|null>(null);
+  const cancelFold=()=>{folding.current?.();folding.current=null;};
+  const foldSoon=()=>{cancelFold();const later=()=>window.setTimeout(()=>leave(close,false),0);
+    const timer=window.setTimeout(()=>leave(close,false),400);window.addEventListener('click',later,{once:true});
+    folding.current=()=>{window.clearTimeout(timer);window.removeEventListener('click',later);};};
+  useEffect(()=>cancelFold,[]);
+  const goOn=()=>leave(next===null?close:()=>flow.advance(next));
+  const hold=(e:{preventDefault():void})=>e.preventDefault(); // Keep typing focus (and the phone keyboard) when a button is tapped.
+  return <div className="bar-lyric-editor" ref={wrapper} onBlur={e=>{if(!wrapper.current?.contains(e.relatedTarget)){if(live.current){save();foldSoon();}}}} onFocus={cancelFold}
+    onKeyDown={e=>{if(e.key==='Escape'&&!isComposing(e)){e.preventDefault();leave(close,false);}}}>
+    <input className="bar-lyric-input" aria-label={`${label} 歌詞`} autoFocus value={draft} maxLength={2000} placeholder="一字一音；拖長音打 -" enterKeyHint={next===null?'done':'next'}
+      onChange={e=>setDraft(e.target.value)}
+      onKeyDown={e=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(e.shiftKey)flow.replay?.();else goOn();}}/>
+    <div className="bar-lyric-actions">
+      <button type="button" aria-label={`重聽 ${label}`} title="重聽這小節的原曲（Shift＋Enter）" disabled={!flow.replay} onMouseDown={hold} onClick={()=>flow.replay?.()}>▶ 重聽</button>
+      {next!==null?<button type="button" aria-label="存好，到下一小節" title="存好，到下一小節（Enter）" onMouseDown={hold} onClick={goOn}>下一節 →</button>:null}
+    </div>
+  </div>;
+}
+
+/** Lyric capture inside one bar: Enter keeps and goes on, Esc cancels, empty removes. Saved in the working score by bar number. */
+export function BarLyric({bar,label,onEdit,flow}:{bar:NotePosition;label:string;onEdit?:()=>void;flow:LyricFlow}){
+  const notes=useSongNotes();
   if(!notes||!notes.changeScore||typeof bar.number!=='number')return null;
   const number=bar.number,changeScore=notes.changeScore,line=barNoteFor(notes.score,number);
-  const start=(text:string)=>{onEdit?.();open.current=true;setDraft(text);};
-  const commit=()=>{if(open.current&&draft!==null&&draft.trim()!==(line?.lyric??''))changeScore(setBarNote(notes.score,number,'lyric',draft));open.current=false;setDraft(null);};
-  const cancel=()=>{open.current=false;setDraft(null);};
-  if(draft!==null)return <input className="bar-lyric-input" aria-label={`${label} 歌詞`} autoFocus value={draft} maxLength={2000} placeholder="一字一音；拖長音打 -"
-    onChange={e=>setDraft(e.target.value)} onBlur={commit}
-    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commit();}else if(e.key==='Escape'){e.preventDefault();cancel();}}}/>;
+  const start=()=>{onEdit?.();flow.open(number);};
+  if(flow.bar===number)return <LyricEditor label={label} saved={line?.lyric??''} flow={flow} onSave={text=>changeScore(setBarNote(notes.score,number,'lyric',text))}/>;
   // PBI-08c: with readable jianpu the lyric is shown under the notes, so this only opens the editor.
   const fitted=!!line?.notation&&(()=>{const p=parseJianpuBar(line.notation,barBeatCount(notes.score,bar)||4);return !p.error&&p.notes.length>0;})();
   return line?.lyric
-    ?<button type="button" className={`bar-lyric${fitted?' bar-lyric-fitted':''}`} aria-label={`編輯 ${label} 歌詞：${line.lyric}`} onClick={()=>start(line.lyric)}>{fitted?'✎ 歌詞':line.lyric}</button>
-    :<button type="button" className="bar-lyric bar-lyric-empty" aria-label={`填寫 ${label} 歌詞`} onClick={()=>start('')}>＋歌詞</button>;
+    ?<button type="button" className={`bar-lyric${fitted?' bar-lyric-fitted':''}`} aria-label={`編輯 ${label} 歌詞：${line.lyric}`} onClick={start}>{fitted?'✎ 歌詞':line.lyric}</button>
+    :<button type="button" className="bar-lyric bar-lyric-empty" aria-label={`填寫 ${label} 歌詞`} onClick={start}>＋歌詞</button>;
 }
 
 /** One bar's own worksheet line: jianpu above, lyric below; the wrapper carries the line id like a located note. */
-export function BarLine({bar,label,onEdit,melody}:{bar:NotePosition;label:string;onEdit?:()=>void;melody:ReactNode}){
+export function BarLine({bar,label,onEdit,melody,flow}:{bar:NotePosition;label:string;onEdit?:()=>void;melody:ReactNode;flow:LyricFlow}){
   const notes=useSongNotes();if(!notes)return null;
   const line=typeof bar.number==='number'?barNoteFor(notes.score,bar.number):undefined;
-  return <div className="bar-line" data-bar-note={line?String(line.bar):undefined} data-note-id={line?.from_line}>{melody}<BarLyric bar={bar} label={label} onEdit={onEdit}/></div>;
+  return <div className="bar-line" data-bar-note={line?String(line.bar):undefined} data-note-id={line?.from_line}>{melody}<BarLyric bar={bar} label={label} onEdit={onEdit} flow={flow}/></div>;
 }

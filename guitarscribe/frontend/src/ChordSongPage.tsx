@@ -3,7 +3,9 @@ import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
 import {SongNotesProvider,LocatedSongNotes,useSongNotes,type ScoreWrites} from './SongNotes';
 import {LyricsWorksheet} from './LyricsWorksheet';
-import {BarLine} from './BarLyric';
+import {BarLine,type LyricFlow} from './BarLyric';
+import {ChordGuide} from './ChordGuide';
+import {chordInsight} from './chordInsight';
 import {BarMelody} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
@@ -27,19 +29,20 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const barName=(number:number)=>number===0?'起始片段':`Bar ${number}`;
   const [mode,setMode]=useState<ReviewMode>('mix'),[loop,setLoop]=useState(false),[editing,setEditing]=useState(false);
   const [follow,setFollow]=useState(true);
+  const [lyricBar,setLyricBar]=useState<number|null>(null),listening=useRef(false);
   const transportRef=useRef<HTMLDivElement>(null),sheetRef=useRef<HTMLDivElement>(null);
   const current=score.chords.find(c=>playhead>=c.start&&playhead<c.end),next=score.chords.find(c=>c.start>playhead);
   // Follow once per chord (or bar piece) change; in between, the player may scroll freely.
   const followed=useRef('');
   useEffect(()=>{
     if(!playing)followed.current='';
-    if(!playing||editing||!follow||holdScroll||notes?.marking||!current)return;
+    if(!playing||editing||!follow||holdScroll||notes?.marking||lyricBar!==null||!current)return;
     const element=Array.from(sheetRef.current?.querySelectorAll<HTMLButtonElement>('button[data-chord-id]')??[]).find(el=>el.dataset.chordId===current.id&&playhead>=Number(el.dataset.start)&&playhead<Number(el.dataset.end));
     if(!element)return;
     const key=`${current.id}|${element.dataset.start}`;
     if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=transportRef.current?.getBoundingClientRect().bottom??0;
     if(rect.top<top+16||rect.bottom>innerHeight-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
-  },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking]);
+  },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking,lyricBar]);
 
 
   // PBI-10c: the sheet's bars already stop at score.song_range (notationBars); the start menu lists every bar so it can move back.
@@ -66,16 +69,29 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const change=(action:()=>void)=>{onStop();action();};
   const play=(from?:number)=>onPlay(mode,start,end,loop,from);
   const playNote=(from:number)=>{onStop();const within=loop&&from>=start&&from<end;if(!within)setLoop(false);onPlay(mode,within?start:0,within?end:score.song.duration_seconds,within,from);};
+  // PBI-12a: one bar's lyric is open at a time; after a replay, moving on plays the next bar as well.
+  const replayBar=(bar?:{start:number;end:number})=>{if(!bar)return;listening.current=true;onStop();onPlay('source',bar.start,bar.end,false,bar.start);};
+  const lyricFlow=(barIndex:number):LyricFlow=>{const following=bars[barIndex+1],next=following&&positions[barIndex+1]&&typeof positions[barIndex+1].number==='number'?following.number:null;
+    return {bar:lyricBar,next,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex]):undefined,
+      advance:bar=>{setLyricBar(bar);if(listening.current)setUpcoming(following);}};};
+  // Keeping a lyric changes the score, which stops playback; start the next bar once that has settled.
+  const [upcoming,setUpcoming]=useState<{start:number;end:number}|null>(null);
+  useEffect(()=>{if(!upcoming)return;const timer=window.setTimeout(()=>{setUpcoming(null);replayBar(upcoming);},0);return()=>window.clearTimeout(timer);},[upcoming,score]);
+  // PBI-12b: optional chord explanations; only a view, remembered on this device.
+  const [guide,setGuide]=useState(()=>{try{return localStorage.getItem('guitarscribe.chordGuide')==='on';}catch{return false;}});
+  const toggleGuide=()=>{const on=!guide;setGuide(on);try{localStorage.setItem('guitarscribe.chordGuide',on?'on':'off');}catch{/* Works for this visit only. */}};
   const toggleMarking=()=>{if(preparing||playing&&mode!=='guitar'){onStop();return;}const targetMode='source' as const;setMode('source');const from=readPlaybackTime?.()??playhead;onPlay(targetMode,0,score.song.duration_seconds,false,from>=score.song.duration_seconds?0:from);};
   const replayMarking=(from:number)=>{const targetMode='source' as const;setMode('source');onStop();onPlay(targetMode,0,score.song.duration_seconds,false,from);};
   return <section className="song-sheet" aria-label="和弦核對">
     {score.provenance.parameters?.timing_candidate && score.provenance.parameters?.timing_candidate_confirmed !== true ? <p className="sheet-hint" role="note">拍格試驗稿 · 拍子尚待確認；原稿保留，和弦內容與時間未改。</p> : null}
-    <div className="timeline-transport" style={notes?.marking?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
+    <div className="timeline-transport" style={notes?.marking||lyricBar!==null?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
       <button className="primary-action" type="button" disabled={unavailable && !playing && !preparing} onClick={()=>playing||preparing?onStop():play(playhead>=start&&playhead<end?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
+      <button type="button" aria-pressed={guide} title="顯示每個和弦的級數、作用，以及為什麼接到下一個和弦" onClick={toggleGuide}>看懂和弦</button>
     </div>
     {playbackControls}
-    {playing?<p className="chord-follow-cue" aria-label="跟彈提示">目前 <strong>{current?.symbol??'休止'}</strong><span>接著 {next?.symbol??'結束'}</span></p>:null}
+    {guide?<ChordGuide score={score} time={playhead}/>:null}
+    {playing&&!guide?<p className="chord-follow-cue" aria-label="跟彈提示">目前 <strong>{current?.symbol??'休止'}</strong><span>接著 {next?.symbol??'結束'}</span></p>:null}
     </div>
     {keyControls?<div className="song-controls key-controls">{keyControls}</div>:null}
     <p className="playback-status" role="status">{preparing?'正在準備聲音…':playing?'播放中':'已暫停'} · {playhead.toFixed(1)} / {score.song.duration_seconds.toFixed(1)} 秒</p>
@@ -113,15 +129,16 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
             // Width follows beats, so a chord's length in the bar is visible at a glance.
             const from=Math.max(c.start,bar.start),to=Math.min(c.end,bar.end),left=layout.fraction(from),width=layout.fraction(to)-left;
             const prevEnd=i?layout.fraction(Math.min(entries[i-1].end,bar.end)):0,gap=left-prevEnd;
+            const degree=guide&&!editing?chordInsight(c.symbol,score.key_context.target.key,score.key_context.target.mode)?.roman:null;
             const piece=<button key={c.id} style={{flex:`0 0 ${(width*100).toFixed(3)}%`}} data-beats={layout.beats(from,to)??undefined} type="button" data-chord-id={c.id} data-start={Math.max(c.start,bar.start)} data-end={Math.min(c.end,bar.end)} className={playing&&playhead>=Math.max(c.start,bar.start)&&playhead<Math.min(c.end,bar.end)?'current-chord':''} disabled={!editing&&unavailable} aria-label={`${editing?'編輯':'播放'} ${barName(bar.number)} 的 ${c.symbol}`} title={`${c.symbol} · ${layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}`} onClick={()=>{
             if(editing){onStop();onEditChord?.(c.id,{start:bar.start,end:bar.end,bar:bar.number});}
             else {const from=Math.max(c.start,bar.start);onStop();if(loop&&(from<start||from>=end))setLoop(false);onPlay(mode,loop&&from>=start&&from<end?start:0,loop&&from>=start&&from<end?end:score.song.duration_seconds,loop&&from>=start&&from<end,from);}
-          }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>;
+          }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{degree?<small className="chord-degree">{degree}</small>:null}{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>;
             return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
           }):<span className="no-chord">—</span>}
           {editing&&onAddChord&&insertionStarts(score,{start:bar.start,end:bar.end,bar:bar.number}).length?<button type="button" className="measure-add" aria-label={`在 ${barName(bar.number)} 加和弦`} onClick={()=>{onStop();onAddChord({start:bar.start,end:bar.end,bar:bar.number});}}>＋</button>:null}
           <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
-          {positions[barIndex]?<BarLine bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} melody={<BarMelody bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>}/>:null}
+          {positions[barIndex]?<BarLine bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} flow={lyricFlow(barIndex)} melody={<BarMelody bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop}/>}/>:null}
           <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing} exclude={positions[barIndex]}/>
         </div>;
       })}

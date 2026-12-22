@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barBeatCount} from './barLyrics';
+import {isComposing} from './BarLyric';
 import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, normalizeJianpu, parseJianpuBar, type JianpuNote} from './jianpu';
 import {alignLyric} from './jianpuLyrics';
@@ -47,7 +48,7 @@ export function BarMelody({bar,label,onEdit}:{bar:NotePosition;label:string;onEd
   return <div className="bar-melody-editor">
     <input aria-label={`${label} 簡譜`} autoFocus value={draft} maxLength={500} inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false}
       placeholder="例：5 6 1' -" onChange={e=>setDraft(normalizeJianpu(e.target.value))}
-      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();done();}else if(e.key==='Escape'){e.preventDefault();setDraft(null);}}}/>
+      onKeyDown={e=>{if(isComposing(e))return;if(e.key==='Enter'){e.preventDefault();done();}else if(e.key==='Escape'){e.preventDefault();setDraft(null);}}}/>
     <div className="bar-melody-keys">{KEYS.map(([key,name])=><button key={key} type="button" aria-label={`加入 ${key}（${name}）`} onMouseDown={e=>e.preventDefault()} onClick={()=>add(key)}>{key}</button>)}</div>
     {parsed.error?<p role="alert">{parsed.error}</p>:<p aria-label={`${label} 拍數`}>已填 {beatsLabel(parsed.total)}／{beats} 拍</p>}
     <div className="bar-melody-actions"><button type="button" disabled={!!parsed.error} onClick={done}>完成</button><button type="button" onClick={()=>setDraft(null)}>取消</button></div>
