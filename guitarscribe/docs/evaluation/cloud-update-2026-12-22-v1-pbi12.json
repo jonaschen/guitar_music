@@ -1,0 +1,72 @@
+{
+  "release": "releases/2026-12-22-v1",
+  "app_commit": "8f32eee934d7fc636a7efa7f0a0727741d95574c",
+  "app_sha256": "6619fdf2d038fffd42c65e066ac4ae60c719b8347f7faf7e8a6f97f904c8c0e1",
+  "app_bytes": 2077852,
+  "package_gcs": "gs://hanana-491223-guitarscribe-private/releases/2026-12-22-v1/",
+  "previous_release": "releases/2026-12-21-v1 (3e857ca)",
+  "authorized_by": "PO 2026-12-22: 你完成後可以直接部署 我比較好隨時試用",
+  "scope": [
+    "PBI-12a continuous lyric entry with bar replay",
+    "PBI-12b optional chord guide (degrees, role, next chord)",
+    "PBI-12c style ratchet and axe check (tests only)"
+  ],
+  "remote_ci": [
+    {
+      "run": 51051773708,
+      "commit": "8f32eee",
+      "result": "success",
+      "frontend_e2e": "445 passed, 7 skipped",
+      "webkit": "21 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "frontend_ci_playwright": "3 workers: 444 passed, 4 failed, 4 skipped; the 4 failures passed when rerun alone with 1 worker (attributed to host load)",
+    "tdd": "PBI-12a/12b red first (7 failed); covered-input check red first; axe and style checks passed on first run"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261222T121950Z-cabb2b4ce6364806ad0dd3534525cd04.json",
+    "sha256": "010626e457a01f4b3411b761cb829a6cd467a0633c9edc9ebff8ffa6daf2d734",
+    "generation": "1797942191991611"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-22-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-CysNBXpe.js (matches package)",
+    "songs": 28,
+    "song_read_only": "one job read, 122 chords, audio Range 206",
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261222T122412Z-f54682f60a1f4c688fc6847991cf7bf2.json",
+    "sha256": "1d613bc3a199356689c2b6235f2c85889bbb1f4d488bf4d2e4b8e2fd796029e1",
+    "generation": "1797942380261796"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261222T122629Z-55b7dce949ae411ba5c7f49e535a57e9.json",
+    "note": "created by POST /cloud/stop"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 58887,
+    "remaining_seconds": 85113
+  },
+  "limits": [
+    "Not tried on a real phone or by the PO; new features were not operated on the live site.",
+    "Chord roles use the estimated key and fixed rules, not detected function.",
+    "No live save test on real songs."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-22-v1/previous (2026-12-21-v1, 3e857ca). No schema change."
+}
