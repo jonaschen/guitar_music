@@ -7,6 +7,9 @@ import {SPEEDS} from './playbackSpeed';
 import {BarLine,type LyricFlow} from './BarLyric';
 import {ChordGuide} from './ChordGuide';
 import {chordInsight} from './chordInsight';
+import {TuneControls} from './TuneControls';
+import {jianpuOne,setJianpuOne,tuneOfBar,tuneOfScore,beatTimesOf} from './jianpuTune';
+import type {MelodyTone} from './connectedMelody';
 import {BarMelody,type MelodyFlow} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
@@ -17,13 +20,14 @@ import {openingRange,structureOpening} from './songOpening';
 type Props=ComponentProps<typeof AccompanimentReview> & {
   playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
   /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
+  /** Hear written notes from start to end, with or without the recording. */ onPlayTune?:(tones:MelodyTone[],start:number,end:number,withSource:boolean)=>void;
   speed?:number; onSpeed?:(rate:number)=>void;
   /** Editing: open the add-chord panel for a bar with free space. */ onAddChord?:(scope:ChordEditScope)=>void;
 } & ScoreWrites;
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange,onPlayTune}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -79,12 +83,17 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   // Keeping a lyric changes the score, which stops playback; start the next bar once that has settled.
   const [upcoming,setUpcoming]=useState<{start:number;end:number}|null>(null);
   useEffect(()=>{if(!upcoming)return;const timer=window.setTimeout(()=>{setUpcoming(null);replayBar(upcoming);},0);return()=>window.clearTimeout(timer);},[upcoming,score]);
+  // PBI-13c: listen to the written jianpu, one bar being edited or every written bar from here on.
+  const [tuneWithSource,setTuneWithSource]=useState(false),tune=useMemo(()=>tuneOfScore(score,positions),[score,positions]);
+  const playTones=(tones:MelodyTone[],from:number,to:number)=>{listening.current=false;onStop();onPlayTune?.(tones,from,to,tuneWithSource&&sourceAvailable);};
+  const playTune=()=>{const first=tune.bars.find(b=>b.end>playhead+.05)??tune.bars[0];if(first)playTones(tune.tones,first.start,tune.bars[tune.bars.length-1].end);};
+  const tuneControls=(within?:string)=><TuneControls score={score} within={within} withSource={tuneWithSource} onWithSource={sourceAvailable?on=>{onStop();setTuneWithSource(on);}:undefined} onOne={name=>{onStop();onScoreChange?.(score,setJianpuOne(score,name));}}/>;
   // PBI-13a: the melody editor hears the same bar; tapping a rhythm starts one bar earlier as a lead-in.
   const [melodyOpen,setMelodyOpen]=useState<{bar:number;nonce:number}|null>(null);
   const melodyFlow=(barIndex:number):MelodyFlow=>{const bar=bars[barIndex],following=bars[barIndex+1],lyric=lyricFlow(barIndex);
     return {next:lyric.next,openNonce:melodyOpen?.bar===bar.number?melodyOpen.nonce:0,onOpenChange:open=>{if(!open)listening.current=false;setMelodyEditors(n=>n+(open?1:-1));},
       advance:number=>{const hear=listening.current;setMelodyOpen(last=>({bar:number,nonce:(last?.nonce??0)+1}));if(hear)setUpcoming(following);},
-      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
+      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,tuneControls:tuneControls(barName(bar.number)),playNotes:onPlayTune?notes=>playTones(tuneOfBar(notes,beatTimesOf(score,bar),bar.end,jianpuOne(score).name),bar.start,bar.end):undefined,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
       leadIn:sourceAvailable?()=>{onStop();onPlay('source',bars[barIndex-1]?.start??bar.start,bar.end,false,bars[barIndex-1]?.start??bar.start);}:undefined};};
   // PBI-12b: optional chord explanations; only a view, remembered on this device.
   const [guide,setGuide]=useState(()=>{try{return localStorage.getItem('guitarscribe.chordGuide')==='on';}catch{return false;}});
@@ -125,6 +134,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     {opening&&!opening.confirmed&&!score.song_range&&openingAt&&onScoreChange?<p className="sheet-hint song-start-hint" role="note" aria-label="歌曲開頭建議">歌曲結構把 0–{+opening.end.toFixed(1)} 秒標為「{opening.display_label}」，可能不是歌曲。<button type="button" onClick={()=>{onStop();onScoreChange(score,{...score,song_range:openingAt});}}>隱藏開頭</button></p>:null}
     {editing?editPanel:null}
     {gridControl}
+    {onPlayTune&&tune.bars.length?<div className="song-controls tune-controls"><button type="button" aria-label="聽簡譜" title="從目前位置起，播放填好的簡譜" onClick={playTune}>♪ 聽簡譜</button>{tuneControls()}</div>:null}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
       {bars.map((bar,barIndex)=>{
         const layout=measureLayout(score.beats,bar.start,bar.end,score.analysis.bpm);

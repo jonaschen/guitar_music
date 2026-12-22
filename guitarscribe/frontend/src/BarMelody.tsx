@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barBeatCount} from './barLyrics';
 import {SPEEDS} from './playbackSpeed';
@@ -26,7 +26,7 @@ function Note({note,total,mark,lyric}:{note:JianpuNote;total:number;mark:boolean
 
 /** What the sheet offers a bar's melody editor: the recording of this bar, and the way to the next bar. */
 export type MelodyFlow={next:number|null;/** Set when another bar hands over to this one. */openNonce:number;advance:(bar:number)=>void;onOpenChange:(open:boolean)=>void;
-  playing:boolean;preparing:boolean;playhead:number;readTime:()=>number;stop:()=>void;speed:number;onSpeed:(speed:number)=>void;
+  playing:boolean;preparing:boolean;playhead:number;readTime:()=>number;stop:()=>void;/** Hear the notes as typed, before saving. */playNotes?:(notes:JianpuNote[])=>void;tuneControls?:ReactNode;speed:number;onSpeed:(speed:number)=>void;
   /** Hear the original for this bar only. */replay?:()=>void;/** The bar before as a lead-in, then this bar. */leadIn?:()=>void};
 
 function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose}:{bar:NotePosition;label:string;saved:string;lyric:string;beats:number;beatTimes:number[];flow:MelodyFlow;onSave:(text:string)=>void;onClose:()=>void}){
@@ -77,6 +77,10 @@ function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose
         <button type="button" disabled={!flow.leadIn} title="從前一小節開始播，每唱一個音點一下，換算成拍長" onClick={begin}>拍節奏</button>
         <label title="太快跟不上時放慢，音高不變">速度 <select aria-label="重聽與拍節奏的速度" value={flow.speed} onChange={e=>flow.onSpeed(Number(e.target.value))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
       </div>
+      {flow.playNotes?<div className="bar-lyric-actions">
+        <button type="button" aria-label={`試聽 ${label} 簡譜`} title="聽目前寫的簡譜，還沒存也可以" disabled={!!parsed.error||!pitches?.length} onMouseDown={e=>e.preventDefault()} onClick={()=>flow.playNotes?.(parsed.notes)}>♪ 試聽簡譜</button>
+        {flow.tuneControls}
+      </div>:null}
       {taps.length||count?<div className="tap-result">
         <p role="status" aria-label="拍節奏結果">{!slots.length?'這小節裡沒有拍到音，再試一次。':rhythm!==null&&rhythm===clean(draft)?`已填好 ${slots.length} 個音的拍長（${lengths} 拍），重聽一次，對照上面的拍子。`
           :`拍到 ${slots.length} 個音（${lengths} 拍）${rhythm!==null?'，和目前寫的拍長不同。':pitches===null?'，但有看不懂的音高。':!pitches.length?`，還沒填音高。填好 ${slots.length} 個音高就能套用。`:`，但填了 ${pitches.length} 個音高。改成一樣多，或再拍一次。`}`}</p>

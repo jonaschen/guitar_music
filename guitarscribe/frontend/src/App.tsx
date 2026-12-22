@@ -48,7 +48,7 @@ import { PlaybackRangeEditor } from "./PlaybackRangeEditor";
 import { songBounds, clipRange } from "./songRange";
 import { notationBars } from "./melodyNotation";
 import { waitForMediaMetadata } from "./mediaReady";
-import { melodyPhrases, playMelodyPhrase } from "./connectedMelody";
+import { melodyPhrases, playMelodyPhrase, type MelodyTone } from "./connectedMelody";
 import { startMelodyAudition, type MelodyAudition } from "./melodyAudition";
 
 const AlphaTabScore = lazy(() => import("./AlphaTabScore"));
@@ -1514,12 +1514,12 @@ export function App() {
     trackSynthSource(pick);
   }
 
-  async function toggleSynthPlayback(segment?: { start: number; end: number; loop: boolean; from?: number; guitarOnly?: boolean; reviewMode?: ReviewMode; clickBeats?: SongScore["beats"] }) {
+  async function toggleSynthPlayback(segment?: { start: number; end: number; loop: boolean; from?: number; guitarOnly?: boolean; reviewMode?: ReviewMode; clickBeats?: SongScore["beats"]; tune?: { tones: MelodyTone[]; withSource: boolean } }) {
     referenceStopRef.current();
     if (!score) return;
     if (isSynthPlaying && !segment) { stopSynth(false); logActivity({ t: "stop" }); return; }
     stopSynth(false);
-    logActivity({ t: "play", m: segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined, sp: playbackRate !== 1 && !segment?.clickBeats ? playbackRate : undefined });
+    logActivity({ t: "play", m: segment?.tune ? (segment.tune.withSource ? "tune+source" : "tune") : segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined, sp: playbackRate !== 1 && !segment?.clickBeats ? playbackRate : undefined });
     const selectedRange = segment ? clipRange(segment.start, segment.end, score) : null;
     if (selectedRange && selectedRange.end <= selectedRange.start) return;
     const reviewMode = segment?.reviewMode;
@@ -1538,7 +1538,7 @@ export function App() {
       await context.resume();
       if (generation !== synthGenerationRef.current) return;
       let originalBuffer: AudioBuffer | null = null;
-      if (reviewMode && reviewMode !== "guitar") {
+      if (reviewMode && reviewMode !== "guitar" && segment?.tune?.withSource !== false) {
         if (!analysisJob || analysisJob.status !== "completed" || sourceJobId(score) !== analysisJob.id) throw new Error("此版本沒有相符的原曲來源。");
         const url = `${API_BASE}/api/v1/jobs/${analysisJob.id}/audio`;
         const cached = reviewSourceCacheRef.current;
@@ -1640,6 +1640,23 @@ export function App() {
           }
         }
 
+        // Written jianpu, only when the player asks to hear it. Each note has its own attack, so repeated notes stay
+        // apart; soft beat clicks keep the count when the recording is not playing along.
+        const tune = segment?.tune, tuneTones = (tune?.tones ?? []).filter(t => t.end > segmentStart && t.start < segmentEnd);
+        const tuneClicks = tune && !tune.withSource ? gridClicks(score.beats, segmentStart, segmentEnd) : [];
+        let nextTone = 0, nextClick = 0;
+        const queueTune = (until: number) => {
+          for (; nextTone < tuneTones.length && tuneTones[nextTone].start < until; nextTone++) {
+            const tone = tuneTones[nextTone];
+            const voice = playMelodyPhrase(context, [{ ...tone, end: tone.end - Math.min(.03, (tone.end - tone.start) * .15) }], { scoreStart: segmentStart, scoreEnd: segmentEnd, contextStart, rate, peak: .25 });
+            if (voice) trackSynthSource(voice);
+          }
+          for (; nextClick < tuneClicks.length && tuneClicks[nextClick].time < until; nextClick++) {
+            const click = tuneClicks[nextClick];
+            const voice = createMetronomeVoice(context, Math.max(context.currentTime + .005, contextStart + (click.time - segmentStart) / rate), click.downbeat, .08);
+            if (voice) trackSynthSource(voice);
+          }
+        };
         const connected = melodyConnection === "connected" && tracks.melody && synthVolumes.melody > 0 && (solo === null || solo === "melody");
         const phrases = connected ? melodyPhrases(manifest.events.filter(event => event.track === "melody" && event.pitches.length === 1 && event.end > segmentStart && event.start < segmentEnd)
           .map(event => ({ start: event.start, end: event.end, midi: event.pitches[0], velocity: event.pitch_velocities?.[0] ?? event.velocity }))) : [];
@@ -1728,6 +1745,7 @@ export function App() {
         };
         return () => {
           queueSource?.();
+          queueTune(segmentStart + (context.currentTime + SYNTH_SCHEDULE_AHEAD_SECONDS - contextStart) * rate);
           const elapsedScoreTime = Math.max(0, (context.currentTime - contextStart) * rate);
           const horizon = scheduleWholeSelection ? segmentEnd
             : segmentStart + (context.currentTime + SYNTH_SCHEDULE_AHEAD_SECONDS - contextStart) * rate;
@@ -2464,6 +2482,7 @@ export function App() {
                   performanceLabel={chordPerformance === "original" ? "原版刷奏" : chordPerformance === "continuous" ? "換和弦即彈・連續刷奏" : "換和弦只彈一下"}
                   onStop={() => { audioRef.current?.pause(); stopSynth(false); }} onTools={openPerformanceControls}
                   onPlay={(mode, start, end, loop, from) => void toggleSynthPlayback({start, end, loop, from, reviewMode: mode})}
+                  onPlayTune={(tones, start, end, withSource) => void toggleSynthPlayback({start, end, loop: false, reviewMode: "source", tune: {tones, withSource}})}
                   editPanel={insertScope && score ? <ChordInsertPanel key={`${insertScope.bar}-${insertScope.start}`} score={score} scope={insertScope} onInsert={insertChordInBar} onClose={()=>setInsertScope(null)}/> : compactChordEditor}
                   onAddChord={scope=>{setCompactEditOpen(false);setInsertScope(scope);window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#insert-chord-name")?.focus());}} speed={playbackRate} onSpeed={setSpeed}
                   fingeringGuide={!MELODY_ENABLED?<><ChordFingerings score={score} apiBase={API_BASE}/><CapoAdvice score={score} apiBase={API_BASE} disabled={isRetuningScore} onChoose={(value,plan)=>void retuneScore(score.key_context.target.key,value,undefined,plan)}/></>:null}

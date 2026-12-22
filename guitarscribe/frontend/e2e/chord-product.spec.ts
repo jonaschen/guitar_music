@@ -2331,3 +2331,70 @@ test('PBI-13b a slow rhythm take gives the same lengths, and speed can be change
   await expect(input(2)).toHaveValue('5 6 1 -',{timeout:9000});
   if(process.env.GUITARSCRIBE_SHOT){await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});}
 });
+
+// PBI-13c (PO 2026-12-22, was 08e): hear the jianpu as written, to check lengths by ear. Only on request.
+import {jianpuOne, tuneOfBar} from '../src/jianpuTune';
+test('PBI-13c written notes become tones on the bar\'s own beats; 1 follows the song key until it is chosen',()=>{
+  const tune=(text:string,one='C',beats=[2,2.5,3,3.5],end=4)=>tuneOfBar(parseJianpuBar(text,4).notes,beats,end,one).map(t=>[t.midi,+t.start.toFixed(3),+t.end.toFixed(3)]);
+  expect(tune("5 0_ 6_ 1' -")).toEqual([[67,2,2.5],[69,2.75,3],[72,3,4]]);
+  expect(tune('1, #4 b7 1','G')).toEqual([[43,2,2.5],[61,2.5,3],[65,3,3.5],[55,3.5,4]]);
+  // Uneven beats and triplets keep their place.
+  expect(tune('(1_ 2_ 3_) 5 - -','C',[0,1,3,4],5)).toEqual([[60,0,.333],[62,.333,.667],[64,.667,1],[67,1,5]]);
+  const key=(k:string,mode:string,parameters={})=>jianpuOne({...score,key_context:{...score.key_context,source:{key:k,mode}},provenance:{...score.provenance,parameters}} as any);
+  expect(key('G','major')).toEqual({name:'G',chosen:false});expect(key('A','minor')).toEqual({name:'C',chosen:false});expect(key('C#','major')).toEqual({name:'Db',chosen:false});
+  expect(key('G','major',{jianpu_one:'D'})).toEqual({name:'D',chosen:true});
+});
+async function tuneSetup(page:any,working:any=score){
+  await page.addInitScript(()=>{const log:any[]=(window as any).__tones=[];const make=AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator=function(){const node=make.call(this),start=node.start.bind(node),set=node.frequency.setValueAtTime.bind(node.frequency);let hz=0;
+      node.frequency.setValueAtTime=((v:number,t:number)=>{hz=hz||v;return set(v,t);}) as any;
+      node.start=((when=0)=>{log.push({type:node.type,when,midi:Math.round(69+12*Math.log2(hz/440))});start(when);}) as any;return node;};});
+  await probeSources(page);
+  let sheet=emptySheet();const saves:any[]=[];let audio=0;
+  await page.route('**/lyric-worksheet',(r:any)=>r.fulfill({json:sheet}));await setup(page,working);
+  await page.route('**/revisions',(r:any)=>{saves.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:`rev-${saves.length}`}});});
+  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>{audio++;return r.fulfill({body:sourceWav(),contentType:'audio/wav'});});
+  await page.route('**/scores/playback/manifest',(r:any)=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
+  // Melody tones are triangles; each as [midi, seconds after the first].
+  const tones=async()=>{const all=(await page.evaluate(()=>(window as any).__tones)).filter((t:any)=>t.type==='triangle');return all.map((t:any)=>[t.midi,+(t.when-all[0].when).toFixed(2)]);};
+  const clear=()=>page.evaluate(()=>{(window as any).__tones.length=0;(window as any).__starts.length=0;});
+  return {saves,tones,clear,loads:()=>audio,starts:()=>page.evaluate(()=>(window as any).__starts.filter((s:any)=>s.duration>.3).length)};
+}
+const paused=(page:any)=>expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:9000});
+test('PBI-13c an unsaved bar can be heard: only the written notes, slower if chosen, with the original only when ticked',async({page})=>{
+  const {tones,clear,loads,starts,saves}=await tuneSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true}),listen=bar2.getByRole('button',{name:'試聽 Bar 2 簡譜',exact:true}),input=bar2.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});
+  await expect(listen).toBeDisabled();await input.fill("5 6_ 7_ 1' -");
+  await listen.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);await paused(page);
+  expect(await tones()).toEqual([[67,0],[69,.5],[71,.75],[72,1]]);
+  expect(loads()).toBe(0);expect(await starts()).toBe(0);
+  await clear();await bar2.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.5');
+  await bar2.getByRole('checkbox',{name:'試聽時同時放原曲',exact:true}).check();
+  await listen.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);await paused(page);
+  expect(await tones()).toEqual([[67,0],[69,1],[71,1.5],[72,2]]);expect(await starts()).toBeGreaterThan(0);
+  await expect(input).toHaveValue("5 6_ 7_ 1' -");expect(saves).toHaveLength(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const {violations}=await new AxeBuilder({page}).include('.bar-melody-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});
+});
+test('PBI-13c every written bar can be heard in a row, and changing what 1 means is kept with the song',async({page})=>{
+  const {tones,clear,saves}=await tuneSetup(page,{...score,bar_notes:[{bar:2,lyric:'',notation:'1 - 2 -'},{bar:3,lyric:'',notation:'3 - - -'}]});
+  const all=page.getByRole('button',{name:'聽簡譜',exact:true});
+  await all.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [2]\./);await paused(page);
+  await expect(page.locator('.playback-status')).toContainText('6.0 / 8.0');
+  expect(await tones()).toEqual([[60,0],[62,1],[64,2]]);
+  await clear();await page.getByLabel('簡譜的 1 是哪個音',{exact:true}).selectOption('D');
+  await expect.poll(()=>saves.at(-1)?.score?.provenance?.parameters?.jianpu_one).toBe('D');
+  expect(saves.at(-1).score.key_context).toEqual(score.key_context);
+  await all.click();await expect(page.locator('.playback-status')).toContainText('播放中');await paused(page);
+  expect((await tones()).map((t:any)=>t[0])).toEqual([62,64,66]);
+  // Ordinary playback of the original never brings the written melody along.
+  await clear();await page.getByLabel('播放聲音',{exact:true}).selectOption('source');
+  await page.getByRole('button',{name:'從 Bar 2 播放',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');
+  await page.waitForTimeout(600);expect(await tones()).toEqual([]);await page.getByRole('button',{name:'暫停',exact:true}).click();
+});
+test('PBI-13c a song without jianpu shows no melody controls',async({page})=>{
+  await tuneSetup(page);await expect(page.getByRole('button',{name:'聽簡譜',exact:true})).toHaveCount(0);await expect(page.getByLabel('簡譜的 1 是哪個音',{exact:true})).toHaveCount(0);
+});

@@ -1264,5 +1264,5 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .song-sheet .bar-melody-actions { flex-wrap: wrap; }
 /* The melody editor needs the whole row on a phone. */
 @media (max-width: 640px) { .notation-measure:has(.bar-melody-editor) { grid-column: 1 / -1; } }
-.bar-melody-editor .tap-result label { display: flex; align-items: center; gap: 4px; }
-.bar-melody-editor .tap-result input { width: 20px; min-height: 20px; height: 20px; }
+.bar-melody-editor .tap-result label, .tune-check { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.bar-melody-editor .tap-result input, .song-sheet .tune-check input { width: 20px; min-height: 20px; height: 20px; }

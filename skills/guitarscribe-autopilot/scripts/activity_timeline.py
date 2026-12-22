@@ -20,7 +20,8 @@ import subprocess
 from urllib.parse import parse_qs, urlparse
 
 TAIPEI = timezone(timedelta(hours=8))
-MODES = {'source': '原曲', 'mix': '原曲＋吉他', 'guitar': '吉他', 'editor': '編輯器'}
+MODES = {'source': '原曲', 'mix': '原曲＋吉他', 'guitar': '吉他', 'editor': '編輯器',
+         'tune': '簡譜', 'tune+source': '簡譜＋原曲'}
 OTHER_SAVES = [
     (re.compile(r'^PUT /backend/api/v1/jobs/[^/]+/root-practice$'), '根音頁保存'),
     (re.compile(r'^PUT /backend/api/v1/jobs/[^/]+/chord-practice$'), '選段和弦保存'),
