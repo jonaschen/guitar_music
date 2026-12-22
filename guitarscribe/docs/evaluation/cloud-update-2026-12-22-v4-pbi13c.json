@@ -1,0 +1,65 @@
+{
+  "release": "releases/2026-12-22-v4",
+  "app_commit": "8a142760760bc5208487a6b9321714be636af513",
+  "app_sha256": "292c1cb2379c72bc1b26931165ac3ffd3a5a0be392d8aaf9567468c7509050b7",
+  "app_bytes": 2083368,
+  "previous_release": "releases/2026-12-22-v3 (e7bac4e)",
+  "authorized_by": "PO 2026-12-22: 你完成後可以直接部署; 接著幫我做試聽寫好的旋律",
+  "scope": [
+    "PBI-13c hear the written jianpu, one bar before saving or all written bars, alone or with the original; choose what 1 is"
+  ],
+  "remote_ci": [
+    {
+      "run": 51079178949,
+      "commit": "8a14276",
+      "result": "success",
+      "frontend_e2e": "458 passed, 7 skipped",
+      "webkit": "38 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "13 PBI-13 and 38 neighbouring tests passed (Chromium)",
+    "tdd": "3 PBI-13c tests red first; the 'no controls without jianpu' guard passed from the start"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261222T143721Z-1e46de0a295348aa9ff566d3edbabf93.json",
+    "sha256": "dd57ce99d357151a2de2e16e3f4c06dfb983180b857ceb24ec2d2177e427fa63"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-22-v4/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-CEi2WUyr.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261222T144222Z-5410358fe24249a9bd4309411ebcc195.json",
+    "sha256": "9668b59ea5b9c0edaaf53985ea74ed05fcd30018ea1e1e2077482dc77a8f4700"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261222T144450Z-096b620ec2674840a1fdbe61f54238d1.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 62127,
+    "remaining_seconds": 81873
+  },
+  "limits": [
+    "Not tried on a real song or phone; balance between melody and recording not judged by ear.",
+    "The default key for 1 is an estimate."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-22-v4/previous. No schema change; provenance.parameters.jianpu_one is ignored by older versions."
+}
