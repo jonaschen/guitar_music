@@ -58,7 +58,8 @@ def describe(event):
         return '保存 ✓' if result == 'ok' else '保存（較舊版本）' if result == 'ok_older' else f"保存失敗：{event.get('m', '')}"
     if kind == 'play':
         loop = '，循環' if event.get('loop') else ''
-        return f"播放（{MODES.get(event.get('m'), event.get('m'))}，從 {float(event.get('from', 0)):.1f} 秒{loop}）"
+        speed = f"，{float(event['sp']) * 100:.0f}% 速度" if event.get('sp') else ''
+        return f"播放（{MODES.get(event.get('m'), event.get('m'))}，從 {float(event.get('from', 0)):.1f} 秒{loop}{speed}）"
     if kind == 'stop':
         return '暫停'
     if kind == 'error':

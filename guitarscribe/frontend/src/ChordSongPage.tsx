@@ -3,6 +3,7 @@ import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
 import {SongNotesProvider,LocatedSongNotes,useSongNotes,type ScoreWrites} from './SongNotes';
 import {LyricsWorksheet} from './LyricsWorksheet';
+import {SPEEDS} from './playbackSpeed';
 import {BarLine,type LyricFlow} from './BarLyric';
 import {ChordGuide} from './ChordGuide';
 import {chordInsight} from './chordInsight';
@@ -83,7 +84,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const melodyFlow=(barIndex:number):MelodyFlow=>{const bar=bars[barIndex],following=bars[barIndex+1],lyric=lyricFlow(barIndex);
     return {next:lyric.next,openNonce:melodyOpen?.bar===bar.number?melodyOpen.nonce:0,onOpenChange:open=>{if(!open)listening.current=false;setMelodyEditors(n=>n+(open?1:-1));},
       advance:number=>{const hear=listening.current;setMelodyOpen(last=>({bar:number,nonce:(last?.nonce??0)+1}));if(hear)setUpcoming(following);},
-      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,
+      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
       leadIn:sourceAvailable?()=>{onStop();onPlay('source',bars[barIndex-1]?.start??bar.start,bar.end,false,bars[barIndex-1]?.start??bar.start);}:undefined};};
   // PBI-12b: optional chord explanations; only a view, remembered on this device.
   const [guide,setGuide]=useState(()=>{try{return localStorage.getItem('guitarscribe.chordGuide')==='on';}catch{return false;}});
@@ -95,6 +96,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     <div className="timeline-transport" style={notes?.marking||writing?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
       <button className="primary-action" type="button" disabled={unavailable && !playing && !preparing} onClick={()=>playing||preparing?onStop():play(playhead>=start&&playhead<end?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
+      <label title="放慢或加快，音高不變">速度 <select aria-label="播放速度" value={speed} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
       <button type="button" aria-pressed={guide} title="顯示每個和弦的級數、作用，以及為什麼接到下一個和弦" onClick={toggleGuide}>看懂和弦</button>
     </div>
     {playbackControls}
@@ -102,7 +104,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     {playing&&!guide?<p className="chord-follow-cue" aria-label="跟彈提示">目前 <strong>{current?.symbol??'休止'}</strong><span>接著 {next?.symbol??'結束'}</span></p>:null}
     </div>
     {keyControls?<div className="song-controls key-controls">{keyControls}</div>:null}
-    <p className="playback-status" role="status">{preparing?'正在準備聲音…':playing?'播放中':'已暫停'} · {playhead.toFixed(1)} / {score.song.duration_seconds.toFixed(1)} 秒</p>
+    <p className="playback-status" role="status">{preparing?'正在準備聲音…':playing?'播放中':'已暫停'} · {playhead.toFixed(1)} / {score.song.duration_seconds.toFixed(1)} 秒{speed!==1?` · ${Math.round(speed*100)}% 速度`:''}</p>
     {unavailable?<p role="status">{!sourceAvailable?'原曲暫時無法使用，請選「吉他」播放。':'已移調，與原曲音高不同。請選「吉他」，或回到原調合奏。'}</p>:null}
     {!score.key_context.audio_matches_notation?<p role="status">原曲維持原調；吉他使用目前和弦，可能不同調，供聽感核對。</p>:null}
     {fingeringGuide}
@@ -111,13 +113,11 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
       <div className="secondary-controls"><label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/>跟隨播放</label>
         <label><input type="checkbox" checked={loop} onChange={e=>change(()=>setLoop(e.target.checked))}/>循環選取小節</label>
         {loop?<><label>從 <select aria-label="核對起始小節" value={index} onChange={e=>change(()=>setStartIndex(Number(e.target.value)))}>{bars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label><label>範圍 <select aria-label="核對小節數" value={count} onChange={e=>change(()=>setCount(Number(e.target.value)))}>{[2,4,8].map(n=><option key={n} value={n}>{n} 小節</option>)}</select></label></>:null}
-        <label>吉他練習速度 <select aria-label="吉他練習速度" disabled={mode!=='guitar'} value={mode==='guitar'?speed:1} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{[.5,.75,1,1.25].map(n=><option key={n} value={n}>{n*100}%</option>)}</select></label>
         {onScoreChange?<label title="前面不是歌曲的小節會隱藏，播放從這裡開始；原曲與分析不變">歌曲從哪一小節開始 <select aria-label="歌曲從哪一小節開始" value={startBar} onChange={e=>markSongStart(Number(e.target.value))}>{sectionOptions.length?<><optgroup label="段落">{sectionOptions.map(({s,i})=><option key={s.id} value={i}>{barName(allBars[i].number)} · {s.display_label}</option>)}</optgroup><optgroup label="所有小節">{allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</optgroup></>:allBars.map((bar,i)=><option key={i} value={i}>{barName(bar.number)}</option>)}</select></label>:null}
         <button type="button" onClick={()=>change(()=>setEditing(v=>!v))} aria-pressed={editing}>{editing?'完成編輯':'編輯和弦'}</button>
         <button type="button" onClick={()=>{onStop();play(start);}} disabled={unavailable||preparing}>從頭播放</button>
         {secondaryActions}
       </div>
-      <p>原曲合奏維持原速；切換「吉他」可調整練習速度。</p>
     </details>
     {!score.provenance.parameters?.chord_grid_candidate ? <p className="sheet-hint">辨識草稿：和弦邊界尚未整理成拍格；精確時值可點選編輯查看。</p> : <p className="sheet-hint">拍格譜 · 開頭與結尾可能因音訊裁切而不足一小節。</p>}
     <p className="sheet-hint">{editing?'編輯模式：點選和弦修改名稱、起點、長度或刪除；點「＋」在空位加和弦。':'點和弦即可從該處播放。'}</p>

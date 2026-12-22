@@ -2261,3 +2261,73 @@ test('PBI-13a the editor shows which beat each note is on, how to count, and rep
   expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
   if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT});
 });
+
+// PBI-13b (PO 2026-12-22): slow the original recording down without changing its pitch.
+import {createStretcher} from '../src/timeStretch';
+const SR=44100;
+function stretched(input:Float32Array[],rate:number,from=0,to=input[0].length/SR,chunk=SR){
+  const next=createStretcher(input,SR,rate,from,to),parts:Float32Array[][]=[];
+  for(let p=next(chunk);p;p=next(chunk))parts.push(p);
+  return input.map((_,c)=>{const out=new Float32Array(parts.reduce((n,p)=>n+p[c].length,0));let at=0;for(const p of parts){out.set(p[c],at);at+=p[c].length;}return out;});
+}
+function power(x:Float32Array,hz:number,from:number,to:number){let re=0,im=0;for(let i=from;i<to;i++){const a=2*Math.PI*hz*i/SR;re+=x[i]*Math.cos(a);im+=x[i]*Math.sin(a);}return Math.hypot(re,im)/(to-from)*2;}
+const rms=(x:Float32Array,from:number,to:number)=>{let s=0;for(let i=from;i<to;i++)s+=x[i]*x[i];return Math.sqrt(s/(to-from));};
+test('PBI-13b slowing keeps every pitch, the level and the exact length, without clicks',()=>{
+  const seconds=3,tone=new Float32Array(SR*seconds).map((_,i)=>.3*Math.sin(2*Math.PI*82.41*i/SR)+.2*Math.sin(2*Math.PI*440*i/SR)+.1*Math.sin(2*Math.PI*1318.5*i/SR));
+  const steepest=(x:Float32Array)=>{let m=0;for(let i=1;i<x.length;i++)m=Math.max(m,Math.abs(x[i]-x[i-1]));return m;};
+  for(const rate of [.5,.6,.75,.9,1.25]){
+    // The test tone is cut off hard at 3 s, which is a click of its own; stop just before it.
+    const [out]=stretched([tone],rate,0,2.8);
+    expect(out.length).toBe(Math.round(2.8/rate*SR));
+    const a=Math.round(out.length*.2),b=Math.round(out.length*.8);
+    expect(rms(out,a,b)/rms(tone,SR/2,SR*2)).toBeGreaterThan(.85);expect(rms(out,a,b)/rms(tone,SR/2,SR*2)).toBeLessThan(1.1);
+    // Energy stays at the written pitches, not at the pitch a slowed tape would have.
+    for(const hz of [82.41,440]){let kept=0,moved=0;for(let i=a;i+4410<b;i+=4410){kept+=power(out,hz,i,i+4410);moved+=power(out,hz*rate,i,i+4410);}expect(kept).toBeGreaterThan(moved*3);}
+    expect(steepest(out)).toBeLessThan(steepest(tone)*1.25);
+  }
+});
+test('PBI-13b note starts stay where the beats are, at any chunk size and from any position; channels stay together',()=>{
+  const hits=[.5,1,1.25,2,2.5],x=new Float32Array(SR*3);
+  for(const t of hits)for(let i=0;i<SR*.12;i++)x[Math.round(t*SR)+i]+=Math.sin(2*Math.PI*330*i/SR)*Math.exp(-i/SR*30);
+  const onset=(y:Float32Array,near:number)=>{for(let i=Math.max(0,Math.round((near-.08)*SR));i<y.length;i++)if(Math.abs(y[i])>.35)return i/SR;return NaN;};
+  for(const rate of [.5,.75]){
+    const [out,right]=stretched([x,x.map(v=>-v)],rate);
+    for(const t of hits)expect(Math.abs(onset(out,t/rate)-t/rate)).toBeLessThan(.045);
+    expect(out.every((v,i)=>Math.abs(v+right[i])<1e-6)).toBe(true);
+    expect(Buffer.from(stretched([x],rate,0,3,7001)[0].buffer).equals(Buffer.from(out.buffer))).toBe(true);
+    const [late]=stretched([x],rate,.9,2.2);expect(late.length).toBe(Math.round(1.3/rate*SR));
+    expect(Math.abs(onset(late,.1/rate)-.1/rate)).toBeLessThan(.045);
+  }
+  const quiet=stretched([new Float32Array(SR)],.5)[0];expect(quiet.every(v=>v===0)).toBe(true);
+});
+async function probeSources(page:any){
+  await page.addInitScript(()=>{(window as any).__starts=[];const make=AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource=function(){const node=make.call(this),start=node.start.bind(node);
+      node.start=((when=0,offset=0,duration?:number)=>{(window as any).__starts.push({when,offset,duration:duration??node.buffer?.duration??0,rate:node.playbackRate.value});start(when,offset,duration);}) as typeof node.start;return node;};});
+}
+test('PBI-13b the original plays slower at its own pitch, on the song clock, and the choice is easy to see',async({page})=>{
+  await probeSources(page);await lyricFlowSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByLabel('播放聲音',{exact:true}).selectOption('source');
+  const speed=page.getByLabel('播放速度',{exact:true});await expect(speed).toHaveValue('1');
+  await speed.selectOption('0.5');
+  await page.getByRole('button',{name:'從 Bar 4 播放',exact:true}).click();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [6]\./);await expect(page.locator('.playback-status')).toContainText('50% 速度');
+  const from=Date.now();await expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:9000});
+  expect(Date.now()-from).toBeGreaterThan(2800); // two seconds of song take four
+  const starts=await page.evaluate(()=>(window as any).__starts);
+  // Pitch is kept: nothing is played with a changed sample rate, and the pieces join without gaps or overlap.
+  expect(starts.length).toBeGreaterThan(1);expect(starts.every((s:any)=>s.rate===1)).toBe(true);
+  expect(starts.reduce((sum:number,s:any)=>sum+s.duration,0)).toBeCloseTo(4,1);
+  for(let i=1;i<starts.length;i++)expect(starts[i].when).toBeCloseTo(starts[i-1].when+starts[i-1].duration,4);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+test('PBI-13b a slow rhythm take gives the same lengths, and speed can be changed inside the melody editor',async({page})=>{
+  const {input,tapAt}=await melodyFlowSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true});await input(2).fill('5 6 1');
+  await bar2.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.75');
+  await expect(page.getByLabel('播放速度',{exact:true})).toHaveValue('0.75');await expect(input(2)).toHaveValue('5 6 1');
+  await bar2.getByRole('button',{name:'拍節奏',exact:true}).click();await tapAt([2.02,2.52,3.02]);
+  await expect(input(2)).toHaveValue('5 6 1 -',{timeout:9000});
+  if(process.env.GUITARSCRIBE_SHOT){await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});}
+});

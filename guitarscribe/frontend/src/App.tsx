@@ -1,3 +1,4 @@
+import {createStretcher} from './timeStretch';
 import {SectionChordPractice} from './SectionChordPractice';
 import {chordPracticeUrl} from './chordPracticeDocument';
 import {AuditionControls, type AuditionContent, type AuditionPulse} from './AuditionControls';
@@ -106,6 +107,9 @@ const NOTE_TO_PITCH: Record<string, number> = {
 const PITCH_TO_FLAT_KEY = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const SYNTH_SCHEDULE_AHEAD_SECONDS = 0.35;
 const SYNTH_SCHEDULER_INTERVAL_MS = 50;
+// Slowed original audio is made while playing: chunk length, and how far ahead it is queued.
+const STRETCH_CHUNK_SECONDS = 0.5;
+const STRETCH_AHEAD_SECONDS = 2.5;
 
 type AnalyzeState = "idle" | "queued" | "ready" | "error";
 type ScoreChord = SongScore["chords"][number];
@@ -1515,11 +1519,12 @@ export function App() {
     if (!score) return;
     if (isSynthPlaying && !segment) { stopSynth(false); logActivity({ t: "stop" }); return; }
     stopSynth(false);
-    logActivity({ t: "play", m: segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined });
+    logActivity({ t: "play", m: segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined, sp: playbackRate !== 1 && !segment?.clickBeats ? playbackRate : undefined });
     const selectedRange = segment ? clipRange(segment.start, segment.end, score) : null;
     if (selectedRange && selectedRange.end <= selectedRange.start) return;
     const reviewMode = segment?.reviewMode;
-    const rate = reviewMode && reviewMode !== "guitar" ? 1 : playbackRate;
+    // The beat grid is judged by ear against the real tempo, so its audition always runs at full speed.
+    const rate = segment?.clickBeats ? 1 : playbackRate;
     const tone = reviewMode ? "pluck" : guitarTone;
     const tracks = reviewMode ? { guitar: reviewMode !== "source", melody: false, metronome: false } : segment ? { guitar: true, melody: !segment.guitarOnly, metronome: false } : synthTracks;
     const editorMelodyGain = segment && !segment.guitarOnly ? 0.25 : 1;
@@ -1594,18 +1599,39 @@ export function App() {
         throw new Error("循環範圍過短，請擴大選取範圍。");
       }
       const createSegmentScheduler = (segmentStart: number, contextStart: number) => {
+        let queueSource: (() => void) | null = null;
         if (originalBuffer) {
-          const at = Math.max(context.currentTime + .005, contextStart);
+          const recording = originalBuffer;
+          // On a whole sample, so slowed chunks join exactly.
+          const at = Math.ceil(Math.max(context.currentTime + .005, contextStart) * recording.sampleRate) / recording.sampleRate;
           const offset = segmentStart + Math.max(0, at - contextStart) * rate;
           const duration = Math.min(segmentEnd, originalBuffer.duration) - offset;
           if (duration > 0) {
-            const source = context.createBufferSource(), gain = context.createGain();
-            source.buffer = originalBuffer; source.playbackRate.value = rate;
+            const gain = context.createGain();
             const until = at + duration / rate, fade = Math.min(.005, duration / rate / 4);
             gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(1, at + fade);
             gain.gain.setValueAtTime(1, until - fade); gain.gain.linearRampToValueAtTime(0, until);
-            source.connect(gain).connect(sourceMaster);
-            source.start(at, offset, duration); source.stop(until); trackSynthSource(source);
+            gain.connect(sourceMaster);
+            if (rate === 1) {
+              const source = context.createBufferSource(); source.buffer = recording;
+              source.connect(gain); source.start(at, offset, duration); source.stop(until); trackSynthSource(source);
+            } else {
+              // Slower at the same pitch: chunks are stretched just ahead of the playhead and joined end to end.
+              const next = createStretcher(Array.from({length: recording.numberOfChannels}, (_, c) => recording.getChannelData(c)), recording.sampleRate, rate, offset, offset + duration);
+              let frames = 0, finished = false;
+              queueSource = () => {
+                while (!finished && at + frames / recording.sampleRate < context.currentTime + STRETCH_AHEAD_SECONDS) {
+                  const chunk = next(Math.round(STRETCH_CHUNK_SECONDS * recording.sampleRate));
+                  if (!chunk) { finished = true; break; }
+                  const piece = context.createBuffer(chunk.length, chunk[0].length, recording.sampleRate);
+                  chunk.forEach((data, c) => piece.getChannelData(c).set(data));
+                  const source = context.createBufferSource(); source.buffer = piece;
+                  source.connect(gain); source.start(at + frames / recording.sampleRate); trackSynthSource(source);
+                  frames += chunk[0].length;
+                }
+              };
+              queueSource();
+            }
             // Beat-grid audition: clicks only, no chord sound; scheduled on the same clock as the source.
             for (const click of gridClicks(segment?.clickBeats ?? [], offset, offset + duration)) {
               const voice = createMetronomeVoice(context, contextStart + (click.time - segmentStart) / rate, click.downbeat, synthVolumes.metronome || 0.18);
@@ -1701,6 +1727,7 @@ export function App() {
           });
         };
         return () => {
+          queueSource?.();
           const elapsedScoreTime = Math.max(0, (context.currentTime - contextStart) * rate);
           const horizon = scheduleWholeSelection ? segmentEnd
             : segmentStart + (context.currentTime + SYNTH_SCHEDULE_AHEAD_SECONDS - contextStart) * rate;

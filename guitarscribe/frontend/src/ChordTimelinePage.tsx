@@ -1,3 +1,4 @@
+import {SPEEDS} from './playbackSpeed';
 import {LyricsWorksheet} from './LyricsWorksheet';
 import {LocatedSongNotes,useSongNotes} from './SongNotes';
 import {localNotePositions,chordTimePieces} from './songNoteTimeline';
@@ -59,12 +60,13 @@ export function ChordTimelinePage({score,sourceAvailable,playing,preparing,playh
     <div className="timeline-transport" style={notes?.marking?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
       <button className="primary-action" type="button" disabled={!playing&&!preparing&&(unavailable||loop&&!valid)} onClick={()=>playing||preparing?onStop():play(playhead>=rangeStart&&playhead<rangeEnd?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
+      <label title="放慢或加快，音高不變">速度 <select aria-label="播放速度" value={speed} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
     </div>
     {playbackControls}
     {playing?<p className="chord-follow-cue" aria-label="跟彈提示">目前 <strong>{current?.symbol??(compactVisible?'未標和弦':'休止')}</strong><span>接著 {next?.symbol??'結束'}</span></p>:null}
     </div>
     {keyControls?<div className="song-controls key-controls">{keyControls}</div>:null}
-    <p className="playback-status" role="status">{preparing?'正在準備聲音…':playing?'播放中':'已暫停'} · {stamp(playhead)} / {stamp(duration)}</p>
+    <p className="playback-status" role="status">{preparing?'正在準備聲音…':playing?'播放中':'已暫停'} · {stamp(playhead)} / {stamp(duration)}{speed!==1?` · ${Math.round(speed*100)}% 速度`:''}</p>
     {unavailable?<p role="status">{!sourceAvailable?'原曲暫時無法使用，請選「吉他」播放。':'已移調，請選「吉他」，或回到原調合奏。'}</p>:null}
     {!score.key_context.audio_matches_notation?<p role="status">原曲維持原調；吉他使用目前和弦，可能不同調，供聽感核對。</p>:null}
     {automaticReading?<div className="reading-view-controls" role="group" aria-label="讀譜方式">
@@ -82,13 +84,11 @@ export function ChordTimelinePage({score,sourceAvailable,playing,preparing,playh
         <label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/>跟隨播放位置</label>
         <label><input type="checkbox" checked={loop} onChange={e=>change(()=>setLoop(e.target.checked))}/>循環選取時間</label>
         {loop?<><label>從（秒）<input type="number" min="0" step="0.1" value={start} onChange={e=>change(()=>setStart(e.target.value))}/></label><label>到（秒）<input type="number" min="0" step="0.1" max={duration} value={end} onChange={e=>change(()=>setEnd(e.target.value))}/></label></>:null}
-        <label>吉他練習速度 <select aria-label="吉他練習速度" disabled={mode!=='guitar'} value={mode==='guitar'?speed:1} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{[.5,.75,1,1.25].map(n=><option key={n} value={n}>{n*100}%</option>)}</select></label>
         <button type="button" onClick={()=>change(()=>setEditing(v=>!v))} aria-pressed={editing}>{editing?'完成編輯':automaticReading?'到時間表編輯':'編輯和弦'}</button>
         <button type="button" disabled={unavailable||preparing||loop&&!valid} onClick={()=>{onStop();play(rangeStart);}}>從頭播放</button>
         {secondaryActions}
       </div>
       {loop&&!valid?<p role="alert">請填入歌曲範圍內的起訖秒數，結束須晚於開始。</p>:null}
-      <p>原曲合奏維持原速；切換「吉他」可調整練習速度。</p>
     </details>
     <p className="sheet-hint">{editing?'點和弦修改名稱、時間或刪除；修改會自動保存。':'點和弦即可從該處播放。'}</p>
     {editing?editPanel:null}

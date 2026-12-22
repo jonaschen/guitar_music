@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barBeatCount} from './barLyrics';
+import {SPEEDS} from './playbackSpeed';
 import {isComposing} from './BarLyric';
 import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, normalizeJianpu, parseJianpuBar, type JianpuNote} from './jianpu';
@@ -25,7 +26,7 @@ function Note({note,total,mark,lyric}:{note:JianpuNote;total:number;mark:boolean
 
 /** What the sheet offers a bar's melody editor: the recording of this bar, and the way to the next bar. */
 export type MelodyFlow={next:number|null;/** Set when another bar hands over to this one. */openNonce:number;advance:(bar:number)=>void;onOpenChange:(open:boolean)=>void;
-  playing:boolean;preparing:boolean;playhead:number;readTime:()=>number;stop:()=>void;
+  playing:boolean;preparing:boolean;playhead:number;readTime:()=>number;stop:()=>void;speed:number;onSpeed:(speed:number)=>void;
   /** Hear the original for this bar only. */replay?:()=>void;/** The bar before as a lead-in, then this bar. */leadIn?:()=>void};
 
 function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose}:{bar:NotePosition;label:string;saved:string;lyric:string;beats:number;beatTimes:number[];flow:MelodyFlow;onSave:(text:string)=>void;onClose:()=>void}){
@@ -74,6 +75,7 @@ function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose
       <div className="bar-lyric-actions">
         <button type="button" aria-label={`重聽 ${label}`} title="重聽這小節的原曲（Shift＋Enter）" disabled={!flow.replay} onMouseDown={e=>e.preventDefault()} onClick={flow.replay}>▶ 重聽</button>
         <button type="button" disabled={!flow.leadIn} title="從前一小節開始播，每唱一個音點一下，換算成拍長" onClick={begin}>拍節奏</button>
+        <label title="太快跟不上時放慢，音高不變">速度 <select aria-label="重聽與拍節奏的速度" value={flow.speed} onChange={e=>flow.onSpeed(Number(e.target.value))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
       </div>
       {taps.length||count?<div className="tap-result">
         <p role="status" aria-label="拍節奏結果">{!slots.length?'這小節裡沒有拍到音，再試一次。':rhythm!==null&&rhythm===clean(draft)?`已填好 ${slots.length} 個音的拍長（${lengths} 拍），重聽一次，對照上面的拍子。`
