@@ -2181,3 +2181,83 @@ test('PBI-12c the chord guide and lyric editor pass the accessibility rules on a
   expect(await input.evaluate(el=>{const r=el.getBoundingClientRect();return r.top<0||document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el;})).toBe(true);
   if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT});
 });
+
+// PBI-13a (PO 2026-12-22: finds the pitches, but note lengths are hard to judge): tap the rhythm, get the lengths.
+import {tapsToSlots, writeRhythm, pitchesOf} from '../src/jianpuRhythm';
+test('PBI-13a taps become grid positions: a steady reaction delay is removed, uneven beats are followed',()=>{
+  const beats=[2,2.5,3,3.5],end=4;
+  expect(tapsToSlots([2.01,2.52,2.74,3.01],beats,end,.5)).toMatchObject({slots:[0,1,1.5,2],grid:.5});
+  // Everyone taps a little late; the whole row is late by the same amount.
+  expect(tapsToSlots([2.09,2.59,2.84,3.6],beats,end,.5).slots).toEqual([0,1,1.5,3]);
+  // An early first tap still belongs to beat 1; taps in the lead-in bar and after the bar do not count.
+  expect(tapsToSlots([1.2,1.95,3,3.99],beats,end,.5).slots).toEqual([0,2]);
+  // Two taps inside one half beat need quarter beats.
+  expect(tapsToSlots([2,2.1,2.5,3],beats,end,.5)).toMatchObject({slots:[0,.25,1,2],grid:.25});
+  expect(tapsToSlots([2,3,5],[2,3,5,6],7,.5).slots).toEqual([0,1,2]);
+  expect(tapsToSlots([],beats,end,.5).slots).toEqual([]);
+});
+test('PBI-13a the rhythm is written onto the typed pitches and always fills the bar',()=>{
+  expect(pitchesOf("5_ 6 #1' - 0 (1_ 2_ 3_)")).toEqual(['5','6',"#1'",'1','2','3']);expect(pitchesOf('5 x')).toBeNull();
+  expect(writeRhythm(['5','6',"1'"],[0,1,1.5],4)).toBe("5 6_ 1'. -");
+  expect(writeRhythm(['5','6'],[1.5,2],4)).toBe('0 0_ 5_ 6 -');
+  expect(writeRhythm(['5','6','7'],[0,.75,1],4)).toBe('5_. 6__ 7 - -');
+  // Lengths plain jianpu cannot write as one note end in a short rest.
+  expect(writeRhythm(['5','6'],[0,1.25],4)).toBe('5 0__ 6. - 0__');
+  for(const slots of [[0,.25,1,2.75],[.5,1.25,3.5],[0,1.75]]){const bar=parseJianpuBar(writeRhythm(slots.map(()=>'5'),slots,4),4);
+    expect(bar.error).toBe('');expect(bar.total).toBeCloseTo(4,9);expect(bar.notes.filter(n=>n.degree).map(n=>n.start)).toEqual(slots);}
+});
+async function melodyFlowSetup(page:any){
+  const kept=await lyricFlowSetup(page);
+  const input=(n:number)=>page.getByRole('textbox',{name:`Bar ${n} 簡譜`,exact:true});
+  const tapAt=async(times:number[])=>{const pad=page.getByRole('button',{name:'每唱一個音點一下',exact:true});await expect(pad).toBeVisible();
+    // Tap from inside the page, on the audio position the app shows, so a slow test machine does not blur the rhythm.
+    await pad.evaluate((el:HTMLElement,targets:number[])=>new Promise<void>(done=>{let i=0;const tick=()=>{const now=Number((el as any).dataset.now);
+      if(i<targets.length&&now>=targets[i]){el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));i++;}
+      if(i<targets.length&&el.isConnected)requestAnimationFrame(tick);else done();};tick();}),times);};
+  return {...kept,input,tapAt};
+}
+test('PBI-13a tapping along turns typed pitches into lengths; nothing is saved until the bar is kept',async({page})=>{
+  const {saves,input,tapAt}=await melodyFlowSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true});
+  await input(2).fill('5 6 1');
+  await bar2.getByRole('button',{name:'拍節奏',exact:true}).click();
+  // One bar of lead-in, then this bar (2–4 s).
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [01]\./);
+  await expect(bar2.getByText(/預備/)).toBeVisible();
+  await tapAt([2.02,2.52,3.02]);
+  await expect(input(2)).toHaveValue('5 6 1 -',{timeout:8000});
+  await expect(bar2.getByRole('status',{name:'拍節奏結果'})).toContainText('3 個音');
+  expect(saves.some(s=>s.score?.bar_notes?.length)).toBe(false);
+  await bar2.getByRole('button',{name:'整體延後半拍',exact:true}).click();await expect(input(2)).toHaveValue('0_ 5 6 1.');
+  await bar2.getByRole('button',{name:'整體提早半拍',exact:true}).click();await expect(input(2)).toHaveValue('5 6 1 -');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await input(2).press('Enter');await expect(input(3)).toBeFocused();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'',notation:'5 6 1 -'}]);
+});
+test('PBI-13a a different number of taps and pitches is explained and can be applied after fixing the pitches',async({page})=>{
+  const {input,tapAt}=await melodyFlowSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true}),result=bar2.getByRole('status',{name:'拍節奏結果'});
+  await bar2.getByRole('button',{name:'拍節奏',exact:true}).click();await tapAt([2.02,3.02]);
+  await expect(result).toContainText('拍到 2 個音（2、2 拍）',{timeout:8000});await expect(result).toContainText('還沒填音高');
+  await expect(input(2)).toHaveValue('');
+  await input(2).fill('5 6 7');await expect(result).toContainText('填了 3 個音高');
+  await expect(bar2.getByRole('button',{name:'套用節奏',exact:true})).toHaveCount(0);
+  await input(2).fill('5 6');await bar2.getByRole('button',{name:'套用節奏',exact:true}).click();
+  await expect(input(2)).toHaveValue('5 - 6 -');
+});
+test('PBI-13a the editor shows which beat each note is on, how to count, and replays only this bar',async({page})=>{
+  const {input}=await melodyFlowSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true});await input(2).fill('5 6_ 7_ 1 -');
+  await expect(bar2.locator('.beat-ruler span')).toHaveText(['1','2','3','4']);
+  const [ruler,note]=await Promise.all([bar2.locator('.beat-ruler span').nth(2).boundingBox(),bar2.locator('.bar-melody-preview .jianpu-note').nth(3).boundingBox()]);
+  expect(Math.abs(ruler!.x-note!.x)).toBeLessThan(3);
+  await bar2.getByText('拍長怎麼判斷？',{exact:true}).click();await expect(bar2.getByText(/一個數字唱兩個音/)).toBeVisible();
+  await bar2.getByRole('button',{name:'重聽 Bar 2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);
+  for(const name of ['拍節奏','重聽 Bar 2'])expect((await bar2.getByRole('button',{name,exact:true}).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const {violations}=await new AxeBuilder({page}).include('.bar-melody-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT});
+});

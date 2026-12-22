@@ -1252,3 +1252,15 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .chord-guide p { margin: 0 0 4px; }
 .chord-guide strong { font-size: 20px; }
 .song-sheet .measure-chords .chord-degree { font-size: 14px; font-weight: 400; color: var(--text-muted); }
+
+/* PBI-13a: beat numbers above the notes, and a large pad to tap the sung rhythm. */
+.beat-ruler, .bar-melody-preview { display: flex; min-width: 0; }
+.beat-ruler span { box-sizing: border-box; padding-left: 4px; border-left: 1px solid #68717c; font-size: 13px; color: var(--text-muted); }
+.beat-ruler .beat-now { background: var(--accent); color: #111; }
+.song-sheet .tap-pad { min-height: 96px; border: 2px solid var(--accent); font-size: 18px; font-weight: 600; touch-action: manipulation; user-select: none; }
+.song-sheet .tap-pad:active { background: var(--accent); color: #111; }
+.tap-result { display: grid; gap: 4px; }
+.length-guide ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.5; }
+.song-sheet .bar-melody-actions { flex-wrap: wrap; }
+/* The melody editor needs the whole row on a phone. */
+@media (max-width: 640px) { .notation-measure:has(.bar-melody-editor) { grid-column: 1 / -1; } }

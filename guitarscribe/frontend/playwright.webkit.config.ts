@@ -5,4 +5,6 @@ export default defineConfig({testDir:'./e2e',outputDir:'../output/webkit-test-re
  webServer:{command:'npm run dev -- --host 127.0.0.1 --port 4196 --strictPort',url:baseURL,reuseExistingServer:false,
  env:{VITE_ARCHIVED_MELODY:'false',GUITARSCRIBE_API_TARGET:'http://127.0.0.1:5299'}},
  projects:[{name:'phone-webkit',testMatch:'**/mobile-demo.spec.ts',use:{...devices['iPhone 13']}},
+  // Lyric and melody entry are used on a phone: typing, replaying and tapping must work there too.
+  {name:'bar-entry-webkit',testMatch:'**/chord-product.spec.ts',grep:/PBI-1[23]a/,use:{...devices['iPhone 13']}},
   {name:'practice-webkit',testMatch:'**/section-chords.spec.ts'}]});
