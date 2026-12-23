@@ -2404,9 +2404,10 @@ async function marksSetup(page:any){
   await page.addInitScript(()=>{const log:any[]=(window as any).__marks=[];const make=AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator=function(){const node=make.call(this),start=node.start.bind(node);node.start=((when=0)=>{log.push({when,hz:node.frequency.value});start(when);}) as any;return node;};});
   await probeSources(page);const kept=await melodyFlowSetup(page);
+  // The recording starts on a whole sample, so a mark can be microseconds earlier; +0 turns that -0 into 0.
   // Where each mark falls in the sound: seconds after the recording starts, and how long the recording plays.
   const heard=()=>page.evaluate(()=>{const s=(window as any).__starts.filter((x:any)=>x.duration>.05),t0=Math.min(...s.map((x:any)=>x.when));
-    return {marks:(window as any).__marks.map((m:any)=>+(m.when-t0).toFixed(2)),length:+(Math.max(...s.map((x:any)=>x.when+x.duration))-t0).toFixed(1)};});
+    return {marks:(window as any).__marks.map((m:any)=>+(m.when-t0).toFixed(2)+0),length:+(Math.max(...s.map((x:any)=>x.when+x.duration))-t0).toFixed(1)};});
   const clear=()=>page.evaluate(()=>{(window as any).__marks.length=0;(window as any).__starts.length=0;});
   return {...kept,heard,clear};
 }
