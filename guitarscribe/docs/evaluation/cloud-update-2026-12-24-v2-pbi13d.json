@@ -1,0 +1,71 @@
+{
+  "release": "releases/2026-12-24-v2",
+  "app_commit": "7380e64c15fbe98b6d71412440e705e2c2df9cef",
+  "app_sha256": "37de1340565c2933ad90a1187eec8f199cad8573b21111a8b6e1cd1b21505815",
+  "app_bytes": 2084055,
+  "previous_release": "releases/2026-12-22-v4 (8a14276)",
+  "authorized_by": "PO 2026-12-22 standing: 你完成後可以直接部署; PO 2026-12-24 report: 交界處重複播放，難判斷是前面還是後面小節的",
+  "scope": [
+    "PBI-13d hear a bar with two beats either side and a tick on its own barlines"
+  ],
+  "remote_ci": [
+    {
+      "run": 51460165554,
+      "commit": "078c0dd",
+      "result": "failure",
+      "reason": "WebKit: test compared -0 with 0 (mark microseconds before first sample); 460 Chromium passed, 39 WebKit passed, 1 failed. Not deployed; test fixed."
+    },
+    {
+      "run": 51463198610,
+      "commit": "7380e64",
+      "result": "success",
+      "frontend_e2e": "460 passed, 7 skipped",
+      "webkit": "40 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "19 PBI-12a/13 and 7 neighbouring tests passed (Chromium)",
+    "tdd": "2 PBI-13d tests red first"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261223T234809Z-9c1d5f67e21a4c59af213ab08dde7077.json",
+    "sha256": "984d30053e3e7a12b072bf408dc2c03f3e0524f4333fe886494c5cb9ce93a57c"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-24-v2/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-NI9YhIB4.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261223T235257Z-d1e543eee5b044f0b36527631e01416f.json",
+    "sha256": "fef01d48a2acaba3baacf39ea1c4157161d22fd6d9695ed2cc49ce5b1ea9aed4"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261223T235509Z-f7bc3d407f7e46fe952cedb36f6ba690.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 64489,
+    "remaining_seconds": 79511
+  },
+  "limits": [
+    "Not tried on a real song or phone; tick loudness against vocals not judged by ear.",
+    "Ticks follow the beat grid; a shifted grid shifts them."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-24-v2/previous. No schema change."
+}
