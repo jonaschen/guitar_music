@@ -1179,7 +1179,7 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .bar-lyric-fit { margin: 2px 0 0; font-size: 12px; color: #f0c674; }
 .bar-melody-editor { display: grid; gap: 4px; margin-top: 4px; min-width: 0; }
 .bar-melody-editor input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 2.2rem; font-size: 16px; font-family: inherit; }
-.bar-melody-editor p { margin: 0; font-size: 13px; }
+.bar-melody-editor p, .bar-lyric-editor .barline-hint { margin: 0; font-size: 13px; }
 .bar-melody-keys { display: flex; flex-wrap: wrap; gap: 4px; }
 .bar-melody-keys button { min-width: 2rem; min-height: 2.2rem; padding: 0 6px; font-size: 16px; }
 .bar-melody-actions { display: flex; gap: 6px; }

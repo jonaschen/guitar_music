@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useSongNotes} from './SongNotes';
 import {barBeatCount} from './barLyrics';
 import {SPEEDS} from './playbackSpeed';
-import {isComposing} from './BarLyric';
+import {AroundButton,BarlineHint,isComposing} from './BarLyric';
 import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, normalizeJianpu, parseJianpuBar, type JianpuNote} from './jianpu';
 import {alignLyric, syllables} from './jianpuLyrics';
@@ -27,7 +27,7 @@ function Note({note,total,mark,lyric}:{note:JianpuNote;total:number;mark:boolean
 /** What the sheet offers a bar's melody editor: the recording of this bar, and the way to the next bar. */
 export type MelodyFlow={next:number|null;/** Set when another bar hands over to this one. */openNonce:number;advance:(bar:number)=>void;onOpenChange:(open:boolean)=>void;
   playing:boolean;preparing:boolean;playhead:number;readTime:()=>number;stop:()=>void;/** Hear the notes as typed, before saving. */playNotes?:(notes:JianpuNote[])=>void;tuneControls?:ReactNode;speed:number;onSpeed:(speed:number)=>void;
-  /** Hear the original for this bar only. */replay?:()=>void;/** The bar before as a lead-in, then this bar. */leadIn?:()=>void};
+  /** Hear the original for this bar only. */replay?:()=>void;/** With two beats either side and a tick on this bar's barlines. */around?:()=>void;/** The bar before as a lead-in, then this bar. */leadIn?:()=>void};
 
 function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose}:{bar:NotePosition;label:string;saved:string;lyric:string;beats:number;beatTimes:number[];flow:MelodyFlow;onSave:(text:string)=>void;onClose:()=>void}){
   const [draft,setDraft]=useState(saved),[tapping,setTapping]=useState(false),[taps,setTaps]=useState<number[]>([]),[fine,setFine]=useState(false),[nudge,setNudge]=useState(0),[count,setCount]=useState(0);
@@ -51,6 +51,7 @@ function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose
     return()=>window.clearTimeout(timer);
   },[tapping,flow.playing,flow.preparing]);
   useEffect(()=>{if(tapping)pad.current?.focus({preventScroll:true});},[tapping]);
+  const [hint,setHint]=useState(false);
   const begin=()=>{heard.current=[];started.current=false;setCount(0);setTaps([]);setNudge(0);setTapping(true);flow.leadIn?.();};
   const tap=()=>{if(!flow.playing)return;heard.current=[...heard.current,flow.readTime()];setCount(heard.current.length);};
   const done=(goOn:boolean)=>{if(parsed.error||tapping)return;if(clean(draft)!==saved)onSave(clean(draft));onClose();if(goOn&&flow.next!==null)flow.advance(flow.next);};
@@ -74,9 +75,11 @@ function MelodyEditor({bar,label,saved,lyric,beats,beatTimes,flow,onSave,onClose
     </>:<>
       <div className="bar-lyric-actions">
         <button type="button" aria-label={`重聽 ${label}`} title="重聽這小節的原曲（Shift＋Enter）" disabled={!flow.replay} onMouseDown={e=>e.preventDefault()} onClick={flow.replay}>▶ 重聽</button>
+        <AroundButton label={label} play={flow.around} onUse={()=>setHint(true)}/>
         <button type="button" disabled={!flow.leadIn} title="從前一小節開始播，每唱一個音點一下，換算成拍長" onClick={begin}>拍節奏</button>
         <label title="太快跟不上時放慢，音高不變">速度 <select aria-label="重聽與拍節奏的速度" value={flow.speed} onChange={e=>flow.onSpeed(Number(e.target.value))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
       </div>
+      {hint?<BarlineHint melody/>:null}
       {flow.playNotes?<div className="bar-lyric-actions">
         <button type="button" aria-label={`試聽 ${label} 簡譜`} title="聽目前寫的簡譜，還沒存也可以" disabled={!!parsed.error||!pitches?.length} onMouseDown={e=>e.preventDefault()} onClick={()=>flow.playNotes?.(parsed.notes)}>♪ 試聽簡譜</button>
         {flow.tuneControls}

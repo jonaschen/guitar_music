@@ -10,10 +10,17 @@ export const isComposing=(e:KeyboardEvent)=>e.nativeEvent.isComposing||e.keyCode
 
 /** Which bar's lyric is open, shared by the sheet so one bar can hand over to the next. */
 export type LyricFlow={bar:number|null;open:(bar:number)=>void;close:()=>void;/** Go on to a bar after keeping this one. */advance:(bar:number)=>void;
-  next:number|null;/** Hear the original for this bar only. */replay?:()=>void};
+  next:number|null;/** Hear the original for this bar only. */replay?:()=>void;/** The same with two beats either side and a tick on this bar's barlines. */around?:()=>void};
+
+/** Hear where words start: a one-bar replay cuts a word that is sung across the barline. */
+export function AroundButton({label,play,onUse}:{label:string;play?:()=>void;onUse:()=>void}){
+  return <button type="button" aria-label={`連前後聽 ${label}`} title="多播前後各兩拍，並在這小節的開頭和結尾各「叮」一聲" disabled={!play} onMouseDown={e=>e.preventDefault()} onClick={()=>{onUse();play?.();}}>連前後聽</button>;
+}
+export const BarlineHint=({melody}:{melody?:boolean})=><p className="barline-hint">{melody?'兩聲「叮」之間開始唱的音，寫在這一節；從前一節拖過來的，開頭先寫同一個音補滿拍子。'
+  :'兩聲「叮」之間開始唱的字，填在這一節；從前一節拖過來的尾音不用再填。'}</p>;
 
 function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:LyricFlow;onSave:(text:string)=>void}){
-  const [draft,setDraft]=useState(saved),wrapper=useRef<HTMLDivElement>(null);
+  const [draft,setDraft]=useState(saved),[hint,setHint]=useState(false),wrapper=useRef<HTMLDivElement>(null);
   // Closing removes the input; a blur fired by that removal must not save again (or save a cancelled text).
   const live=useRef(true);
   const save=()=>{if(draft.trim()!==saved)onSave(draft);};
@@ -35,8 +42,10 @@ function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:L
       onKeyDown={e=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(e.shiftKey)flow.replay?.();else goOn();}}/>
     <div className="bar-lyric-actions">
       <button type="button" aria-label={`重聽 ${label}`} title="重聽這小節的原曲（Shift＋Enter）" disabled={!flow.replay} onMouseDown={hold} onClick={()=>flow.replay?.()}>▶ 重聽</button>
+      <AroundButton label={label} play={flow.around} onUse={()=>setHint(true)}/>
       {next!==null?<button type="button" aria-label="存好，到下一小節" title="存好，到下一小節（Enter）" onMouseDown={hold} onClick={goOn}>下一節 →</button>:null}
     </div>
+    {hint?<BarlineHint/>:null}
   </div>;
 }
 

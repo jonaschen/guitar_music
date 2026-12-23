@@ -20,6 +20,7 @@ import {openingRange,structureOpening} from './songOpening';
 type Props=ComponentProps<typeof AccompanimentReview> & {
   playbackControls?:ReactNode; keyControls?:ReactNode; secondaryActions?:ReactNode; editPanel?:ReactNode; fingeringGuide?:ReactNode; gridControl?:ReactNode;
   /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
+  /** Hear the original from start to end with a tick at each marked time. */ onPlayAround?:(start:number,end:number,marks:number[])=>void;
   /** Hear written notes from start to end, with or without the recording. */ onPlayTune?:(tones:MelodyTone[],start:number,end:number,withSource:boolean)=>void;
   speed?:number; onSpeed?:(rate:number)=>void;
   /** Editing: open the add-chord panel for a bar with free space. */ onAddChord?:(scope:ChordEditScope)=>void;
@@ -27,7 +28,7 @@ type Props=ComponentProps<typeof AccompanimentReview> & {
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange,onPlayTune}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange,onPlayTune,onPlayAround}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -76,9 +77,14 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const play=(from?:number)=>onPlay(mode,start,end,loop,from);
   const playNote=(from:number)=>{onStop();const within=loop&&from>=start&&from<end;if(!within)setLoop(false);onPlay(mode,within?start:0,within?end:score.song.duration_seconds,within,from);};
   // PBI-12a: one bar's lyric is open at a time; after a replay, moving on plays the next bar as well.
-  const replayBar=(bar?:{start:number;end:number})=>{if(!bar)return;listening.current=true;onStop();onPlay('source',bar.start,bar.end,false,bar.start);};
+  // PBI-13d: a word sung across a barline is cut by a one-bar replay. "Around" adds two beats either side and ticks this bar's barlines.
+  const hearAround=useRef(false);
+  const replayBar=(bar?:{start:number;end:number},around=hearAround.current)=>{if(!bar)return;listening.current=true;hearAround.current=around;onStop();
+    if(!around||!onPlayAround){onPlay('source',bar.start,bar.end,false,bar.start);return;}
+    const at=bars.findIndex(b=>b.start===bar.start),before=bars[at-1],after=bars[at+1];
+    onPlayAround(before?beatTimesOf(score,before).at(-2)??before.start:bar.start,after?beatTimesOf(score,after)[2]??after.end:bar.end,after?[bar.start,bar.end]:[bar.start]);};
   const lyricFlow=(barIndex:number):LyricFlow=>{const following=bars[barIndex+1],next=following&&positions[barIndex+1]&&typeof positions[barIndex+1].number==='number'?following.number:null;
-    return {bar:lyricBar,next,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex]):undefined,
+    return {bar:lyricBar,next,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex],false):undefined,around:sourceAvailable&&onPlayAround?()=>replayBar(bars[barIndex],true):undefined,
       advance:bar=>{setLyricBar(bar);if(listening.current)setUpcoming(following);}};};
   // Keeping a lyric changes the score, which stops playback; start the next bar once that has settled.
   const [upcoming,setUpcoming]=useState<{start:number;end:number}|null>(null);
@@ -93,7 +99,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const melodyFlow=(barIndex:number):MelodyFlow=>{const bar=bars[barIndex],following=bars[barIndex+1],lyric=lyricFlow(barIndex);
     return {next:lyric.next,openNonce:melodyOpen?.bar===bar.number?melodyOpen.nonce:0,onOpenChange:open=>{if(!open)listening.current=false;setMelodyEditors(n=>n+(open?1:-1));},
       advance:number=>{const hear=listening.current;setMelodyOpen(last=>({bar:number,nonce:(last?.nonce??0)+1}));if(hear)setUpcoming(following);},
-      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,tuneControls:tuneControls(barName(bar.number)),playNotes:onPlayTune?notes=>playTones(tuneOfBar(notes,beatTimesOf(score,bar),bar.end,jianpuOne(score).name),bar.start,bar.end):undefined,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
+      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,around:lyric.around,tuneControls:tuneControls(barName(bar.number)),playNotes:onPlayTune?notes=>playTones(tuneOfBar(notes,beatTimesOf(score,bar),bar.end,jianpuOne(score).name),bar.start,bar.end):undefined,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
       leadIn:sourceAvailable?()=>{onStop();onPlay('source',bars[barIndex-1]?.start??bar.start,bar.end,false,bars[barIndex-1]?.start??bar.start);}:undefined};};
   // PBI-12b: optional chord explanations; only a view, remembered on this device.
   const [guide,setGuide]=useState(()=>{try{return localStorage.getItem('guitarscribe.chordGuide')==='on';}catch{return false;}});

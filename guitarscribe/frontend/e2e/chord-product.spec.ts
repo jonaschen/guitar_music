@@ -2398,3 +2398,47 @@ test('PBI-13c every written bar can be heard in a row, and changing what 1 means
 test('PBI-13c a song without jianpu shows no melody controls',async({page})=>{
   await tuneSetup(page);await expect(page.getByRole('button',{name:'聽簡譜',exact:true})).toHaveCount(0);await expect(page.getByLabel('簡譜的 1 是哪個音',{exact:true})).toHaveCount(0);
 });
+
+// PBI-13d (PO 2026-12-24): a word sung across the barline is cut in two by a one-bar replay, so it sounds like it belongs to both bars.
+async function marksSetup(page:any){
+  await page.addInitScript(()=>{const log:any[]=(window as any).__marks=[];const make=AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator=function(){const node=make.call(this),start=node.start.bind(node);node.start=((when=0)=>{log.push({when,hz:node.frequency.value});start(when);}) as any;return node;};});
+  await probeSources(page);const kept=await melodyFlowSetup(page);
+  // Where each mark falls in the sound: seconds after the recording starts, and how long the recording plays.
+  const heard=()=>page.evaluate(()=>{const s=(window as any).__starts.filter((x:any)=>x.duration>.05),t0=Math.min(...s.map((x:any)=>x.when));
+    return {marks:(window as any).__marks.map((m:any)=>+(m.when-t0).toFixed(2)),length:+(Math.max(...s.map((x:any)=>x.when+x.duration))-t0).toFixed(1)};});
+  const clear=()=>page.evaluate(()=>{(window as any).__marks.length=0;(window as any).__starts.length=0;});
+  return {...kept,heard,clear};
+}
+const settled=(page:any)=>expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:12000});
+test('PBI-13d a bar can be heard with its neighbours: two beats either side, a tick on each of its barlines, typing kept',async({page})=>{
+  const {lyric,heard,clear}=await marksSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();await lyric(2).fill('小手');
+  const around=page.getByRole('button',{name:'連前後聽 Bar 2',exact:true});
+  expect((await around.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await around.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [1-4]\./);
+  await expect(lyric(2)).toBeFocused();await expect(page.locator('.barline-hint')).toContainText('兩聲「叮」之間開始唱的字');
+  await settled(page);expect(await heard()).toEqual({marks:[1,3],length:4});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const {violations}=await new AxeBuilder({page}).include('.bar-lyric-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});
+  // The plain replay stays this bar only, without ticks.
+  await clear();await page.getByRole('button',{name:'重聽 Bar 2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  expect(await heard()).toEqual({marks:[],length:2});
+  // Moving on repeats the way of listening used last.
+  await around.click();await expect(page.locator('.playback-status')).toContainText('播放中');await clear();
+  await lyric(2).press('Enter');await expect(lyric(3)).toBeFocused();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  expect(await heard()).toEqual({marks:[1,3],length:4});
+});
+test('PBI-13d the melody editor has it too, at the chosen speed; the first and last bars stop at the song edges',async({page})=>{
+  const {input,heard,clear}=await marksSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();await expect(input(1)).toBeVisible();
+  await page.getByRole('button',{name:'連前後聽 Bar 1',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  await expect(page.locator('.barline-hint')).toContainText('開頭先寫同一個音補滿拍子');
+  expect(await heard()).toEqual({marks:[0,2],length:3});await input(1).press('Escape');
+  await page.getByRole('button',{name:'填寫 Bar 4 簡譜',exact:true}).click();await clear();
+  await page.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.5');
+  await page.getByRole('button',{name:'連前後聽 Bar 4',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  expect(await heard()).toEqual({marks:[2],length:6});
+});

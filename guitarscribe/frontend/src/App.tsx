@@ -1514,12 +1514,12 @@ export function App() {
     trackSynthSource(pick);
   }
 
-  async function toggleSynthPlayback(segment?: { start: number; end: number; loop: boolean; from?: number; guitarOnly?: boolean; reviewMode?: ReviewMode; clickBeats?: SongScore["beats"]; tune?: { tones: MelodyTone[]; withSource: boolean } }) {
+  async function toggleSynthPlayback(segment?: { start: number; end: number; loop: boolean; from?: number; guitarOnly?: boolean; reviewMode?: ReviewMode; clickBeats?: SongScore["beats"]; /** Song times to mark with a tick, at the chosen speed. */ marks?: number[]; tune?: { tones: MelodyTone[]; withSource: boolean } }) {
     referenceStopRef.current();
     if (!score) return;
     if (isSynthPlaying && !segment) { stopSynth(false); logActivity({ t: "stop" }); return; }
     stopSynth(false);
-    logActivity({ t: "play", m: segment?.tune ? (segment.tune.withSource ? "tune+source" : "tune") : segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined, sp: playbackRate !== 1 && !segment?.clickBeats ? playbackRate : undefined });
+    logActivity({ t: "play", m: segment?.tune ? (segment.tune.withSource ? "tune+source" : "tune") : segment?.marks ? "around" : segment?.reviewMode ?? "editor", from: Number((segment?.from ?? segment?.start ?? 0).toFixed(1)), loop: segment?.loop || undefined, sp: playbackRate !== 1 && !segment?.clickBeats ? playbackRate : undefined });
     const selectedRange = segment ? clipRange(segment.start, segment.end, score) : null;
     if (selectedRange && selectedRange.end <= selectedRange.start) return;
     const reviewMode = segment?.reviewMode;
@@ -1635,6 +1635,11 @@ export function App() {
             // Beat-grid audition: clicks only, no chord sound; scheduled on the same clock as the source.
             for (const click of gridClicks(segment?.clickBeats ?? [], offset, offset + duration)) {
               const voice = createMetronomeVoice(context, contextStart + (click.time - segmentStart) / rate, click.downbeat, synthVolumes.metronome || 0.18);
+              if (voice) trackSynthSource(voice);
+            }
+            for (const mark of segment?.marks ?? []) {
+              if (mark < offset - .001 || mark > offset + duration - .05) continue;
+              const voice = createMetronomeVoice(context, contextStart + (mark - segmentStart) / rate, true, .8);
               if (voice) trackSynthSource(voice);
             }
           }
@@ -2482,6 +2487,7 @@ export function App() {
                   performanceLabel={chordPerformance === "original" ? "原版刷奏" : chordPerformance === "continuous" ? "換和弦即彈・連續刷奏" : "換和弦只彈一下"}
                   onStop={() => { audioRef.current?.pause(); stopSynth(false); }} onTools={openPerformanceControls}
                   onPlay={(mode, start, end, loop, from) => void toggleSynthPlayback({start, end, loop, from, reviewMode: mode})}
+                  onPlayAround={(start, end, marks) => void toggleSynthPlayback({start, end, loop: false, reviewMode: "source", marks})}
                   onPlayTune={(tones, start, end, withSource) => void toggleSynthPlayback({start, end, loop: false, reviewMode: "source", tune: {tones, withSource}})}
                   editPanel={insertScope && score ? <ChordInsertPanel key={`${insertScope.bar}-${insertScope.start}`} score={score} scope={insertScope} onInsert={insertChordInBar} onClose={()=>setInsertScope(null)}/> : compactChordEditor}
                   onAddChord={scope=>{setCompactEditOpen(false);setInsertScope(scope);window.requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#insert-chord-name")?.focus());}} speed={playbackRate} onSpeed={setSpeed}
