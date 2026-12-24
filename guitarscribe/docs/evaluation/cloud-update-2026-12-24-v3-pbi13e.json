@@ -1,0 +1,65 @@
+{
+  "release": "releases/2026-12-24-v3",
+  "app_commit": "1f22872f1f3ecfb4eebc34c3d78c3630453637ce",
+  "app_sha256": "9641598b001a888b701803f76772e31a935c7c73bf932b3738da9c5b3253d80c",
+  "app_bytes": 2086406,
+  "previous_release": "releases/2026-12-24-v2 (7380e64)",
+  "authorized_by": "PO 2026-12-24: 開始做樂句編輯，先做簡譜，完成後直接部署; 測試通過後兩項都直接部署",
+  "scope": [
+    "PBI-13e write one to four bars of jianpu as a phrase; notes held over the barline"
+  ],
+  "remote_ci": [
+    {
+      "run": 51563262046,
+      "commit": "1f22872",
+      "result": "success",
+      "frontend_e2e": "466 passed, 7 skipped",
+      "webkit": "46 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "6 PBI-13e tests and related melody, lyric and guide tests passed (Chromium)",
+    "tdd": "6 PBI-13e tests red first"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261224T104119Z-ba2605cd2f5d4fa98864c21d087c8713.json",
+    "sha256": "af79ce0d0d7345e5435eb581884fadaff8e67b2200ac44b53b477cf90f99709d"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-24-v3/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-CgVJe_Pl.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261224T104621Z-439601f0bea84bee981d6898339276d6.json",
+    "sha256": "44cf2a3e7b9bb41ad856440f86415556c53a381c3bdd202888551d8204ab978f"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261224T104838Z-40dece82a137428882944ab7a849300f.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 65186,
+    "remaining_seconds": 78814
+  },
+  "limits": [
+    "Not tried on a real song or phone.",
+    "A bar that opens with - was read as a rest before; it now holds the previous note."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-24-v3/previous. No schema change; the older version shows a held -_ or -. as unreadable text and an opening - as a rest."
+}
