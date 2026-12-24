@@ -85,7 +85,8 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     const within=bars.filter(b=>b.start>=bar.start-1e-6&&b.start<bar.end-1e-6),before=bars[bars.indexOf(within[0])-1],after=bars[bars.indexOf(within[within.length-1])+1];
     onPlayAround(before?beatTimesOf(score,before).at(-2)??before.start:bar.start,after?beatTimesOf(score,after)[2]??after.end:bar.end,[...within.map(b=>b.start),...(after?[bar.end]:[])]);};
   const lyricFlow=(barIndex:number):LyricFlow=>{const following=bars[barIndex+1],next=following&&positions[barIndex+1]&&typeof positions[barIndex+1].number==='number'?following.number:null;
-    return {bar:lyricBar,next,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex],false):undefined,around:sourceAvailable&&onPlayAround?()=>replayBar(bars[barIndex],true):undefined,
+    const previous=barIndex>0&&typeof positions[barIndex-1]?.number==='number'?bars[barIndex-1].number:null;
+    return {bar:lyricBar,next,previous,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex],false):undefined,around:sourceAvailable&&onPlayAround?()=>replayBar(bars[barIndex],true):undefined,
       advance:bar=>{setLyricBar(bar);if(listening.current)setUpcoming(following);}};};
   // Keeping a lyric changes the score, which stops playback; start the next bar once that has settled.
   const [upcoming,setUpcoming]=useState<{start:number;end:number}|null>(null);

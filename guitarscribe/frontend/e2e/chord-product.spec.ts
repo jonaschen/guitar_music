@@ -2543,3 +2543,95 @@ test('PBI-13e a phrase is replayed, ticked and tapped as a whole, and Enter goes
   await expect(page.locator('.playback-status')).toContainText(/播放中 · [4-7]\./);
   await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'5 - - 6'},{bar:2,lyric:'',notation:'- 1 - -'}]);
 });
+
+// PBI-14a (PO 2026-12-24): a lyric file goes into the bars. Times come from the LRC or the player's taps, never from guessing the singing.
+import {applyFill, decodeLyrics, looksLrc, lyricChecks, moveSyllable, planFill, timedLines} from '../src/lyricFill';
+import {pastedDocument} from '../src/worksheetDocument';
+const barPositions=[1,2,3,4].map(n=>({number:n,start:(n-1)*2,end:n*2,label:`Bar ${n}`,kind:'metered',grid_id:'g'})) as any[];
+const withNotes=(rows:any[])=>({...score,bar_notes:rows.map(r=>({lyric:'',notation:'',...r}))} as any);
+const placed=(s:any,text:string,shift?:number)=>{const doc=pastedDocument(text,true);const p=planFill(s,barPositions,timedLines(doc,s,shift).lines);return p.bars.map((b:any)=>[b.bar,b.text,b.check]);};
+test('PBI-14a timed lines are spread over their bars; written notes decide which word falls where',()=>{
+  const song=score as any,two='[00:00.00]小手拉大手\n[00:04.00]一起去走走';
+  expect(placed(song,two)).toEqual([[1,'小手拉',true],[2,'大手',true],[3,'一起去',true],[4,'走走',true]]);
+  // One syllable per note when the bars have jianpu; nothing left to check then.
+  expect(placed(withNotes([{bar:1,notation:'5 6 1 2'},{bar:2,notation:'3 - 0 0'}]),two).slice(0,2)).toEqual([[1,'小手拉大',false],[2,'手',false]]);
+  // A tap or time just before the barline still means the next bar; Latin words stay whole; two lines share a bar with a space.
+  expect(placed(song,'[00:01.95]好\n[00:03.00]oh my love\n[00:05.00]')).toEqual([[2,'好 oh my',true],[3,'love',true]]);
+  // A long break after a line is not filled with its words; an empty timed line ends the one before.
+  expect(placed(song,'[00:00.00]你好\n[00:01.00]再見\n[00:02.00]小手\n[00:07.00]大手').map((r:any)=>[r[0],r[1]])).toEqual([[1,'你好再見'.slice(0,2)+' 再見'],[2,'小手'],[4,'大手']]);
+});
+test('PBI-14a words already typed stay, and hold the rest of their line in place',()=>{
+  const song=withNotes([{bar:2,lyric:'拉大手'}]),doc=pastedDocument('[00:00.00]小手拉大手\n[00:04.00]一起去走走',true);
+  const plan=planFill(song,barPositions,timedLines(doc,song).lines);
+  expect(plan.bars.map((b:any)=>[b.bar,b.text])).toEqual([[1,'小手'],[3,'一起去'],[4,'走走']]);expect(plan.kept).toEqual([2]);expect(plan.left).toEqual([]);
+  const next=applyFill(song,plan,doc);
+  expect(next.bar_notes.map((n:any)=>[n.bar,n.lyric])).toEqual([[1,'小手'],[2,'拉大手'],[3,'一起去'],[4,'走走']]);expect([...lyricChecks(next)]).toEqual([1,3,4]);
+  // Words that meet a bar holding something else are reported, not squeezed in.
+  const other=withNotes([{bar:1,lyric:'別的字'}]),p=planFill(other,barPositions,timedLines(doc,other).lines);
+  expect(p.left).toEqual(['小手拉']);expect(applyFill(other,p,doc).bar_notes[0].lyric).toBe('別的字');
+});
+test('PBI-14a one marked line moves the whole LRC; credits and section names are not sung',()=>{
+  const doc=pastedDocument('[ti:歌名]\n[00:00.00]作詞：某人\n[00:10.00]第一句\n[00:12.00]第二句\n[00:13.00][副歌]\n[00:40.00]太後面',true),frame={end:null,source_start_seconds:0,duration_seconds:8,kind:'seconds' as const,grid_id:null};
+  const mine=doc.lines.map(l=>l.lyric==='第一句'?{...l,anchor:{time:2,...frame}}:l),t=timedLines({...doc,lines:mine},score);
+  expect(t.shift).toBe(-8);expect(t.lines.map((l:any)=>[l.text,l.start])).toEqual([['第一句',2],['第二句',4]]);
+  expect(timedLines(doc,score,-9).lines.map((l:any)=>[l.text,l.start])).toEqual([['第一句',1],['第二句',3]]);
+  // A song cut out of a longer recording starts from its own beginning.
+  expect(timedLines(doc,{...score,song:{...score.song,source_start_seconds:10}} as any).shift).toBe(-10);
+  // Plain text has only the taps.
+  const text=pastedDocument('主歌\n第一句\n第二句\n第三句'),taps=text.lines.map((l,i)=>i===1||i===3?{...l,anchor:{time:i,...frame}}:l);
+  expect(timedLines({...text,lines:taps},score).lines.map((l:any)=>[l.text,l.start])).toEqual([['第一句',1],['第三句',3]]);
+});
+test('PBI-14a one syllable moves over the barline; files in old Chinese encodings are readable',()=>{
+  const song=applyFill(score,planFill(score,barPositions,timedLines(pastedDocument('[00:00.00]小手拉大手',true),score).lines),pastedDocument(''));
+  const lyrics=(s:any)=>s.bar_notes.map((n:any)=>[n.bar,n.lyric]);
+  const start=lyrics(song),moved=moveSyllable(song,start[0][0],start[0][0]+1);
+  expect(lyrics(moved).map((r:any)=>r[1]).join('')).toBe('小手拉大手');expect(lyrics(moved)[0][1]).toBe(start[0][1].slice(0,-1));
+  expect(lyrics(moveSyllable(moved,start[0][0]+1,start[0][0]))).toEqual(start);
+  expect(lyrics(moveSyllable(withNotes([{bar:1,lyric:'oh my love'}]),1,2))).toEqual([[1,'oh my'],[2,'love']]);
+  expect(decodeLyrics(new TextEncoder().encode('\uFEFF[00:01]小手拉大手'))).toBe('[00:01]小手拉大手');
+  expect(decodeLyrics(Uint8Array.from([0xa7,0xda,0xaa,0xba,0xb7,0x52]))).toBe('我的愛');
+  expect(decodeLyrics(Uint8Array.from([0xce,0xd2,0xb5,0xc4,0xb0,0xae]))).toBe('我的爱');
+  expect(looksLrc('[ti:x]\n[00:01.5]你好')).toBe(true);expect(looksLrc('[副歌]\n你好')).toBe(false);
+});
+async function fillSetup(page:any,working:any=score){
+  let sheet:any=emptySheet();const saves:any[]=[];
+  await page.route('**/lyric-worksheet',(r:any)=>{if(r.request().method()==='GET')return r.fulfill({json:sheet});sheet={...sheet,document:r.request().postDataJSON().document,version:sheet.version+1};return r.fulfill({json:sheet});});
+  await setup(page,working);
+  await page.route('**/revisions',(r:any)=>{saves.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:`rev-${saves.length}`}});});
+  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>r.fulfill({body:sourceWav(),contentType:'audio/wav'}));
+  await page.route('**/scores/playback/manifest',(r:any)=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
+  await openWorksheet(page);
+  return {saves,lyrics:()=>(saves.at(-1)?.score?.bar_notes??[]).map((n:any)=>[n.bar,n.lyric])};
+}
+test('PBI-14a an LRC file fills the bars after a preview, as one change; unsure bars are marked until checked',async({page})=>{
+  const {saves,lyrics}=await fillSetup(page,{...score,bar_notes:[{bar:4,lyric:'走走',notation:''}]});await page.setViewportSize({width:390,height:844});
+  await page.getByLabel('匯入歌詞檔',{exact:true}).setInputFiles({name:'song.lrc',mimeType:'text/plain',buffer:Buffer.from('[ti:歌]\n[00:00.00]小手拉大手\n[00:04.00]一起去走走\n')});
+  await page.getByRole('button',{name:'加入歌詞',exact:true}).click();
+  await expect(page.getByLabel('歌詞時間',{exact:true})).toContainText('2／2 句');
+  await page.getByRole('button',{name:'預覽填入小節',exact:true}).click();
+  const plan=page.getByLabel('填入小節預覽',{exact:true});await expect(plan).toContainText('Bar 1');await expect(plan).toContainText('小手拉');await expect(plan).toContainText('Bar 4 已有歌詞，保留');
+  expect(saves).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const {violations}=await new AxeBuilder({page}).include('.lyric-fill').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});
+  await page.getByRole('button',{name:'填入 3 個小節',exact:true}).click();
+  await expect.poll(lyrics).toEqual([[1,'小手拉'],[2,'大手'],[3,'一起去'],[4,'走走']]);expect(saves).toHaveLength(1);
+  // Checking a bar: hear it, move a word over the barline, Enter takes the mark away.
+  const bar1=page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手拉（待確認）',exact:true});await bar1.click();
+  await page.getByRole('button',{name:'最後一字移到下一小節',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true})).toHaveValue('小手');await expect.poll(lyrics).toEqual([[1,'小手'],[2,'拉大手'],[3,'一起去'],[4,'走走']]);
+  await page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true}).press('Enter');await expect(page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true})).toHaveValue('拉大手');
+  await page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Escape');
+  await expect(page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'編輯 Bar 2 歌詞：拉大手（待確認）',exact:true})).toBeVisible();
+});
+test('PBI-14a plain text: tap each line while the song plays, then fill',async({page})=>{
+  const {lyrics}=await fillSetup(page);await quickLyrics(page,'主歌\n小手拉大手\n一起去走走');
+  const fill=page.getByRole('button',{name:'預覽填入小節',exact:true}),tap=page.getByRole('button',{name:'這句從這裡開始',exact:true});
+  await expect(fill).toBeDisabled();await expect(page.locator('.marking-current')).toContainText('小手拉大手');
+  await page.getByRole('button',{name:'播放原曲',exact:true}).click();await expect(tap).toBeEnabled();await tap.click();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · 4\./,{timeout:9000});await tap.click();await page.getByRole('button',{name:'暫停原曲',exact:true}).click();
+  await expect(page.getByLabel('歌詞時間',{exact:true})).toContainText('2／2 句');await fill.click();
+  await page.getByRole('button',{name:/^填入 \d 個小節$/}).click();
+  await expect.poll(()=>lyrics().map((r:any)=>r[1]).join('').replace(/ /g,'')).toBe('小手拉大手一起去走走');
+  // The words are in the bars now, not shown a second time as loose notes.
+  await expect(page.locator('.located-lyric')).toHaveCount(0);
+});

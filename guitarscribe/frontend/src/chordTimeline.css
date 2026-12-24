@@ -58,6 +58,8 @@
 .lyric-worksheet textarea {box-sizing:border-box;display:block;width:100%;max-width:100%;margin:6px 0;resize:vertical;font:inherit;white-space:pre-wrap;}
 .worksheet-import label {display:block;margin:12px 0;}
 .worksheet-line {padding:16px 0;border-bottom:1px solid var(--border);}
+.lyric-fill {margin:12px 0;}
+.lyric-fill-list {margin:8px 0;padding:0;list-style:none;max-height:40vh;overflow:auto;}
 .worksheet-line small,.worksheet-source {color:var(--text-muted);}
 .lyric-worksheet button {margin:6px 8px 6px 0;}
 .worksheet-preview {margin:12px 0;max-height:55vh;overflow:auto;border-left:2px solid var(--border);padding-left:12px;}

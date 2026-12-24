@@ -3,6 +3,7 @@ import {useSongNotes} from './SongNotes';
 import {barNoteFor, setBarNote} from './barNotes';
 import {barBeatCount} from './barLyrics';
 import {parseJianpuBar} from './jianpu';
+import {confirmLyric, lyricChecks, moveSyllable} from './lyricFill';
 import type {NotePosition} from './songNoteTimeline';
 
 /** While Chinese input is being confirmed, Enter belongs to the keyboard, not to us (Safari reports only keyCode 229). */
@@ -10,7 +11,7 @@ export const isComposing=(e:KeyboardEvent)=>e.nativeEvent.isComposing||e.keyCode
 
 /** Which bar's lyric is open, shared by the sheet so one bar can hand over to the next. */
 export type LyricFlow={bar:number|null;open:(bar:number)=>void;close:()=>void;/** Go on to a bar after keeping this one. */advance:(bar:number)=>void;
-  next:number|null;/** Hear the original for this bar only. */replay?:()=>void;/** The same with two beats either side and a tick on this bar's barlines. */around?:()=>void};
+  next:number|null;previous:number|null;/** Hear the original for this bar only. */replay?:()=>void;/** The same with two beats either side and a tick on this bar's barlines. */around?:()=>void};
 
 /** Hear where words start: a one-bar replay cuts a word that is sung across the barline. */
 export function AroundButton({label,play,onUse}:{label:string;play?:()=>void;onUse:()=>void}){
@@ -19,12 +20,14 @@ export function AroundButton({label,play,onUse}:{label:string;play?:()=>void;onU
 export const BarlineHint=({melody,phrase}:{melody?:boolean;phrase?:boolean})=><p className="barline-hint">{phrase?'每一聲「叮」都是小節線（|）；從前一節拖過來的音，| 後面寫 - 接著唱。':melody?'兩聲「叮」之間開始唱的音，寫在這一節；從前一節拖過來的，開頭寫 - 接著唱。'
   :'兩聲「叮」之間開始唱的字，填在這一節；從前一節拖過來的尾音不用再填。'}</p>;
 
-function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:LyricFlow;onSave:(text:string)=>void}){
+function LyricEditor({label,saved,check,flow,onSave,onMove}:{label:string;saved:string;/** Split by estimate, not checked yet. */check:boolean;flow:LyricFlow;onSave:(text:string,confirmed:boolean)=>void;
+  /** Hand the first (-1) or last (1) syllable to the bar beside it; returns what is left here. */onMove:(text:string,way:-1|1)=>string|null}){
   const [draft,setDraft]=useState(saved),[hint,setHint]=useState(false),wrapper=useRef<HTMLDivElement>(null);
   // Closing removes the input; a blur fired by that removal must not save again (or save a cancelled text).
   const live=useRef(true);
-  const save=()=>{if(draft.trim()!==saved)onSave(draft);};
-  const leave=(then:()=>void,keep=true)=>{if(!live.current)return;live.current=false;if(keep)save();then();};
+  const save=(confirmed=false)=>{if(draft.trim()!==saved||confirmed&&check)onSave(draft,confirmed);};
+  const leave=(then:()=>void,keep=true)=>{if(!live.current)return;live.current=false;if(keep)save(true);then();};
+  const move=(way:-1|1)=>{const left=onMove(draft,way);if(left!==null)setDraft(left);};
   const close=flow.close,next=flow.next;
   // Leaving by pointer: save now, but fold the row only after that click has landed, or the page would move under it.
   const folding=useRef<(()=>void)|null>(null);
@@ -46,6 +49,11 @@ function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:L
       {next!==null?<button type="button" aria-label="存好，到下一小節" title="存好，到下一小節（Enter）" onMouseDown={hold} onClick={goOn}>下一節 →</button>:null}
     </div>
     {hint?<BarlineHint/>:null}
+    {draft.trim()&&(flow.previous!==null||next!==null)?<div className="bar-lyric-actions">
+      {flow.previous!==null?<button type="button" aria-label="第一字移到前一小節" onMouseDown={hold} onClick={()=>move(-1)}>← 首字</button>:null}
+      {next!==null?<button type="button" aria-label="最後一字移到下一小節" onMouseDown={hold} onClick={()=>move(1)}>末字 →</button>:null}
+    </div>:null}
+    {check?<p className="barline-hint">這裡的字是依時間分的；聽過沒問題就按 Enter。</p>:null}
   </div>;
 }
 
@@ -53,13 +61,15 @@ function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:L
 export function BarLyric({bar,label,onEdit,flow}:{bar:NotePosition;label:string;onEdit?:()=>void;flow:LyricFlow}){
   const notes=useSongNotes();
   if(!notes||!notes.changeScore||typeof bar.number!=='number')return null;
-  const number=bar.number,changeScore=notes.changeScore,line=barNoteFor(notes.score,number);
+  const number=bar.number,changeScore=notes.changeScore,line=barNoteFor(notes.score,number),check=!!line?.lyric&&lyricChecks(notes.score).has(number);
   const start=()=>{onEdit?.();flow.open(number);};
-  if(flow.bar===number)return <LyricEditor label={label} saved={line?.lyric??''} flow={flow} onSave={text=>changeScore(setBarNote(notes.score,number,'lyric',text))}/>;
+  if(flow.bar===number)return <LyricEditor label={label} saved={line?.lyric??''} check={check} flow={flow}
+    onSave={(text,confirmed)=>{const next=setBarNote(notes.score,number,'lyric',text);changeScore(confirmed?confirmLyric(next,number):next);}}
+    onMove={(text,way)=>{const to=way<0?flow.previous:flow.next;if(to===null)return null;const next=moveSyllable(setBarNote(notes.score,number,'lyric',text),number,to);return changeScore(next)?barNoteFor(next,number)?.lyric??'':null;}}/>;
   // PBI-08c: with readable jianpu the lyric is shown under the notes, so this only opens the editor.
   const fitted=!!line?.notation&&(()=>{const p=parseJianpuBar(line.notation,barBeatCount(notes.score,bar)||4);return !p.error&&p.notes.length>0;})();
   return line?.lyric
-    ?<button type="button" className={`bar-lyric${fitted?' bar-lyric-fitted':''}`} aria-label={`編輯 ${label} 歌詞：${line.lyric}`} onClick={start}>{fitted?'✎ 歌詞':line.lyric}</button>
+    ?<button type="button" className={`bar-lyric${fitted?' bar-lyric-fitted':''}`} aria-label={`編輯 ${label} 歌詞：${line.lyric}${check?'（待確認）':''}`} onClick={start}>{fitted?'✎ 歌詞':line.lyric}{check?' ？':''}</button>
     :<button type="button" className="bar-lyric bar-lyric-empty" aria-label={`填寫 ${label} 歌詞`} onClick={start}>＋歌詞</button>;
 }
 

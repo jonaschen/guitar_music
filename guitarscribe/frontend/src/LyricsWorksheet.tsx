@@ -3,6 +3,8 @@ import type {SongScore} from './types';
 import {useSongNotes} from './SongNotes';
 import {MelodyNotes} from './MelodyNotes';
 import {LyricMarking} from './LyricMarking';
+import {LyricFill} from './LyricFill';
+import {decodeLyrics,looksLrc,notSung} from './lyricFill';
 import {SongNotePositionEditor} from './SongNotePositionEditor';
 import {anchorStatus,type NotePosition} from './songNoteTimeline';
 import type {useWorksheet} from './worksheetState';
@@ -29,7 +31,7 @@ function WorksheetEditor({job,api,score,sheet,selected,select,selectQuiet,editRe
   function append(after?:string,notation=''){const row={...newLine(),notation};if(sheet.update({...sheet.document,lines:after?sheet.document.lines.flatMap(line=>line.id===after?[line,row]:[line]):[...sheet.document.lines,row]}))select(row.id);}
 
   function cancelCaption(){request.current?.abort();setFetching(false);}
-  function previewPaste(){cancelCaption();try{setDraft(pastedDocument(paste,format==='lrc'));setMessage('請預覽後加入；不會覆寫已有歌詞或簡譜。');}catch{setMessage('初稿太長或格式不完整，請縮短內容再試。');}}
+  function previewPaste(){cancelCaption();try{setDraft(pastedDocument(paste,format==='lrc'||looksLrc(paste)));setMessage('請預覽後加入；不會覆寫已有歌詞或簡譜。');}catch{setMessage('初稿太長或格式不完整，請縮短內容再試。');}}
   function importExisting(){
     cancelCaption();
     const lines=score.lyrics?.lines??[];
@@ -58,7 +60,7 @@ function WorksheetEditor({job,api,score,sheet,selected,select,selectQuiet,editRe
     if(!draft||!empty||sheet.loading)return;
     if(!sheet.update(draft))return;if(draft.lines[0])selectQuiet(draft.lines[0].id);setDraft(null);setPaste('');setMessage('已加入工作頁，會自動保存。');
   }
-  function addPasted(){try{const doc=pastedDocument(paste,format==='lrc');if(!empty||!sheet.update(doc))return;if(doc.lines[0])selectQuiet(doc.lines[0].id);setPaste('');setDraft(null);setMessage('');}catch{setMessage('歌詞太長，請縮短內容再加入。');}}
+  function addPasted(){try{const doc=pastedDocument(paste,format==='lrc'||looksLrc(paste));if(!empty||!sheet.update(doc))return;const first=doc.lines.find(l=>!notSung(l.lyric))??doc.lines[0];if(first)selectQuiet(first.id);setPaste('');setDraft(null);setMessage('');}catch{setMessage('歌詞太長，請縮短內容再加入。');}}
   function viewOnScore(id:string){
     const element=document.querySelector<HTMLElement>(`[data-note-id="${id}"]`);
     if(!element){setMessage('此位置不在目前顯示的譜面範圍；請核對歌曲範圍與來源，再確認定位。');return;}
@@ -74,13 +76,13 @@ function WorksheetEditor({job,api,score,sheet,selected,select,selectQuiet,editRe
     <p role="status" aria-label="歌詞工作頁保存狀態">{sheet.status}</p>
     {empty?<div className="worksheet-import">
       <label>貼上整首歌詞<textarea aria-label="貼上歌詞初稿" rows={4} maxLength={120000} value={paste} onChange={e=>setPaste(e.target.value)}/></label>
+      <label>或選歌詞檔（.lrc 有每句時間最省事，.txt 也可以）<input aria-label="匯入歌詞檔" type="file" accept=".txt,.lrc,text/plain" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>512000){setMessage('檔案太大，請貼上所需段落。');return;}const text=decodeLyrics(new Uint8Array(await file.arrayBuffer()));setPaste(text);setFormat(looksLrc(text)?'lrc':'text');}}/></label>
       <button type="button" className="primary-action" disabled={!paste.trim()||sheet.loading||!sheet.loaded||sheet.conflict} onClick={addPasted}>加入歌詞</button>
       <details><summary>其他匯入方式／字幕初稿</summary>
       {score.song.source_type==='youtube'?<button type="button" disabled={fetching} onClick={()=>void captions()}>取得影片字幕初稿</button>:null}
       {tracks.length?<><label>字幕語言<select aria-label="字幕語言" value={selectedTrack} onChange={e=>{request.current?.abort();setFetching(false);setSelectedTrack(e.target.value);setDraft(null);}}><option value="">請選擇語言與來源</option>{tracks.map(t=><option key={t.id} value={t.id}>{trackLabel(t)}</option>)}</select></label><button type="button" disabled={!selectedTrack||fetching} onClick={()=>void captions(true)}>預覽所選字幕</button></>:null}
       {score.lyrics?.lines.length?<button type="button" onClick={importExisting}>預覽已匯入歌詞</button>:null}
       <label>格式<select aria-label="歌詞匯入格式" value={format} onChange={e=>setFormat(e.target.value as 'text'|'lrc')}><option value="text">純文字，每行一句</option><option value="lrc">LRC</option></select></label>
-      <label>或匯入文字／LRC檔<input aria-label="匯入歌詞檔" type="file" accept=".txt,.lrc,text/plain" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>512000){setMessage('檔案太大，請貼上所需段落。');return;}const text=await file.text();setPaste(text);setFormat(file.name.toLowerCase().endsWith('.lrc')?'lrc':'text');}}/></label>
       <button type="button" disabled={!paste.trim()} onClick={previewPaste}>預覽貼上內容</button>
     </details></div>:null}
     {message?<p role="status" aria-label="歌詞初稿狀態">{fetching?'正在取得字幕…':message}</p>:fetching?<p role="status">正在取得字幕…</p>:null}
@@ -89,6 +91,7 @@ function WorksheetEditor({job,api,score,sheet,selected,select,selectQuiet,editRe
     {!empty?<LyricMarking sheet={sheet} frame={{duration_seconds:score.song.duration_seconds,source_start_seconds:score.song.source_start_seconds??0}} selected={selected} select={selectQuiet} playing={playing} preparing={preparing} sourceAvailable={sourceAvailable} canMark={canMark} readTime={readTime} onToggle={onToggleMarking} onReplay={onReplayMarking} footer={selectedRow?.anchor?<button type="button" onClick={()=>viewOnScore(selectedRow.id)}>查看譜上位置</button>:null}>
       {selectedRow?<label>手填簡譜<textarea aria-label={`簡譜第${selectedIndex+1}行`} rows={2} maxLength={2000} disabled={sheet.loading} placeholder="例如：5 6 1' - 0" value={selectedRow.notation} onChange={e=>edit(selectedRow.id,'notation',e.target.value)}/></label>:null}
     </LyricMarking>:null}
+    {!empty?<LyricFill positions={positions}/>:null}
     <details><summary>選擇其他句／完整安排</summary><div className="note-arrangement" aria-label="歌曲筆記安排"><p>未定位／待重新確認 {sheet.document.lines.filter(row=>!row.anchor||anchorStatus(row.anchor,score,positions)).length} 組</p>{sheet.document.lines.map((row,index)=><button type="button" key={row.id} aria-pressed={selected===row.id} onClick={()=>select(row.id)}>{index+1}. {row.lyric||row.notation||'空白組'} · {!row.anchor?'未定位':anchorStatus(row.anchor,score,positions)?'位置待確認':`${row.anchor.time.toFixed(2)} 秒`}</button>)}</div>
     </details><div className="worksheet-lines">{sheet.document.lines.map((row,index)=>selected===row.id?<section key={row.id} className="worksheet-line" data-line-id={row.id}>
       <details className="note-fine-tuning"><summary>微調位置／文字行</summary>
@@ -101,6 +104,7 @@ function WorksheetEditor({job,api,score,sheet,selected,select,selectQuiet,editRe
     <details><summary>來源／備份／舊筆記</summary>{sheet.document.source?<p className="worksheet-source">初稿來源：{sheet.document.source}</p>:null}<button type="button" disabled={sheet.loading||sheet.document.lines.length>=400} onClick={()=>append()}>新增空白行</button>
     <button type="button" disabled={!sheet.dirty||sheet.loading||sheet.saving||!sheet.loaded||sheet.conflict} onClick={()=>void sheet.save()}>立即保存工作頁</button>
     <button type="button" onClick={backup}>下載工作頁備份</button>
+    {!empty?<button type="button" disabled={sheet.loading||!sheet.loaded||sheet.conflict} onClick={()=>{if(window.confirm('清空這份歌曲筆記，換成另一份歌詞？已填入小節的歌詞和簡譜不受影響；需要保留時請先下載工作頁備份。'))sheet.update({source:'',lines:[]});}}>換成另一份歌詞</button>:null}
     {(!sheet.loaded||sheet.conflict||sheet.invalidDraft)&&!sheet.loading?<button type="button" onClick={()=>{if(!(sheet.conflict||sheet.invalidDraft)||window.confirm('載入最新版本會取代目前草稿，請先下載工作頁備份。'))void sheet.reload();}}>載入最新歌詞工作頁</button>:null}
     <MelodyNotes job={job} api={api} onCopy={text=>{if(!text.trim())return;if(text.length>2000){setMessage('請在舊筆記內選取不超過2000字的一段，再複製到簡譜列。');return;}append(undefined,text);}}/>
   </details></details>;

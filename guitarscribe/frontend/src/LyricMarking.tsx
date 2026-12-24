@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {useWorksheet} from './worksheetState';
+import {notSung} from './lyricFill';
 import {markLyric,undoLyricMark,type MarkFrame,type MarkUndo} from './lyricMarking';
 export function LyricMarking({sheet,frame,selected,select,playing,preparing,sourceAvailable,canMark,readTime,onToggle,onReplay,children,footer}:{sheet:ReturnType<typeof useWorksheet>;frame:MarkFrame;selected:string|null;select:(id:string)=>void;playing:boolean;preparing:boolean;sourceAvailable:boolean;canMark:boolean;readTime:()=>number;onToggle:()=>void;onReplay:(time:number)=>void;children?:ReactNode;footer?:ReactNode}){
   const [history,setHistory]=useState<MarkUndo[]>([]),[message,setMessage]=useState(''),[cooling,setCooling]=useState(false);const lastTap=useRef(-Infinity),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const lines=sheet.document.lines,index=lines.findIndex(r=>r.id===selected),current=lines[index];
-  const next=lines.slice(index+1).find(r=>r.lyric.trim()&&!r.anchor);
+  const next=lines.slice(index+1).find(r=>!notSung(r.lyric)&&!r.anchor);
   useEffect(()=>{setHistory([]);setMessage('');setCooling(false);lastTap.current=-Infinity;return()=>clearTimeout(timer.current);},[frame.duration_seconds,frame.source_start_seconds]);
-  useEffect(()=>{if(index<0){const first=lines.find(r=>r.lyric.trim()&&!r.anchor)??lines.find(r=>r.lyric.trim());if(first)select(first.id);}},[selected,index,lines.length]);
+  useEffect(()=>{if(index<0){const first=lines.find(r=>!notSung(r.lyric)&&!r.anchor)??lines.find(r=>r.lyric.trim());if(first)select(first.id);}},[selected,index,lines.length]);
   function mark(){
     if(!playing||preparing||!canMark||!current||sheet.loading||sheet.conflict)return;
     // Wall time only debounces accidental double taps; the anchor uses the audio clock.
