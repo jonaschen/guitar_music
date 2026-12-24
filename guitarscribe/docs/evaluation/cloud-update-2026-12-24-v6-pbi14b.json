@@ -1,0 +1,74 @@
+{
+  "release": "releases/2026-12-24-v6",
+  "app_commit": "06041edeb995c268bda1c904d7dda057d9900e78",
+  "app_sha256": "6516290c3205be5a8292346ca327960182072b54392282eb8608a899ad487b7b",
+  "app_bytes": 2092592,
+  "previous_release": "releases/2026-12-24-v5 (b44c8c0)",
+  "authorized_by": "PO 2026-12-22 standing: 你完成後可以直接部署; PO 2026-12-24 trial: 剛做完一輪 有超多問號",
+  "scope": [
+    "PBI-14b split lyric lines as the player did before; one question mark per unsure line"
+  ],
+  "real_song_measurement": {
+    "answer": "222 syllables the PO had split by hand (one song; not stored in the repo)",
+    "no_typed_words_percent_in_right_bar": {
+      "before": 54,
+      "after": 73
+    },
+    "each_typed_line_hidden_in_turn": "198/222 (89%)",
+    "marks_on_bars_still_to_fill": {
+      "before": "41 of 41",
+      "after": "1 of 40"
+    },
+    "note": "The share of a line that is sung (66%) was chosen on this same song, so other songs may do worse."
+  },
+  "remote_ci": [
+    {
+      "run": 51579123962,
+      "commit": "06041ed",
+      "result": "success",
+      "frontend_e2e": "476 passed, 7 skipped",
+      "webkit": "56 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "PBI-14, PBI-12a and PBI-08c tests passed (Chromium)",
+    "tdd": "first 2 PBI-14b tests red first; the overlap test was added after the overlap was seen and fixed on the real song"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261224T121334Z-a6576a43f61d4736b8ed8e5b6559fe0a.json",
+    "sha256": "58064d2bb0e91c6a836f7846ba9e596eb085525762c4c30b834623b2693c324d"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-24-v6/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-B_cbZRBH.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261224T121834Z-4843e6de693e4d9692f74a68a4b2cd22.json",
+    "sha256": "8bacbd91a1aa9ad0e7cfbc604be40ee951d676617927457a1881344d9be6009e"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261224T122053Z-9c616c6017224d1aa4f7f823bc5f567a.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 67702,
+    "remaining_seconds": 76298
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-24-v6/previous. No schema change."
+}
