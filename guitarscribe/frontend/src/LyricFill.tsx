@@ -23,8 +23,8 @@ export function LyricFill({positions}:{positions:NotePosition[]}){
       <ul className="lyric-fill-list">{shown.bars.map(b=><li key={b.bar}><b>{name(b.bar)}</b>　{b.text}{b.check?' ？':''}</li>)}</ul>
       {shown.kept.length?<p>{shown.kept.map(name).join('、')} 已有歌詞，保留</p>:null}
       {shown.left.length?<p>放不進去的字（小節已有別的歌詞）：{shown.left.join('、')}</p>:null}
-      {checks?<p>有 ？ 的 {checks} 個小節是依時間估的，交界可能差一兩個字；填入後點歌詞，用「連前後聽」核對。</p>:null}
-      <button type="button" className="primary-action" disabled={!shown.bars.length} onClick={()=>{if(changeScore(applyFill(score,shown,doc))){setOpen(false);setDone(`已填入 ${shown.bars.length} 個小節，可以復原。${checks?'有 ？ 的小節請聽一次，沒問題就按 Enter。':''}`);}}}>填入 {shown.bars.length} 個小節</button>
+      {checks?<p>有 ？ 的 {checks} 句是估的，？ 標在那一句的開頭；填入後從那裡聽一次，字不對就搬到前後小節。前面手填過的句子越多，估得越準。</p>:null}
+      <button type="button" className="primary-action" disabled={!shown.bars.length} onClick={()=>{if(changeScore(applyFill(score,shown,doc))){setOpen(false);setDone(`已填入 ${shown.bars.length} 個小節，可以復原。${checks?'有 ？ 的句子請從那裡聽一次，沒問題就按 Enter。':''}`);}}}>填入 {shown.bars.length} 個小節</button>
       <button type="button" onClick={()=>setOpen(false)}>先不要</button>
     </div>:null}
     {done?<p role="status">{done}</p>:null}

@@ -20,7 +20,7 @@ export function AroundButton({label,play,onUse}:{label:string;play?:()=>void;onU
 export const BarlineHint=({melody,phrase}:{melody?:boolean;phrase?:boolean})=><p className="barline-hint">{phrase?'每一聲「叮」都是小節線（|）；從前一節拖過來的音，| 後面寫 - 接著唱。':melody?'兩聲「叮」之間開始唱的音，寫在這一節；從前一節拖過來的，開頭寫 - 接著唱。'
   :'兩聲「叮」之間開始唱的字，填在這一節；從前一節拖過來的尾音不用再填。'}</p>;
 
-function LyricEditor({label,saved,check,flow,onSave,onMove}:{label:string;saved:string;/** Split by estimate, not checked yet. */check:boolean;flow:LyricFlow;onSave:(text:string,confirmed:boolean)=>void;
+function LyricEditor({label,saved,check,flow,onSave,onMove}:{label:string;saved:string;/** The line starting here was split by estimate, not checked yet. */check:boolean;flow:LyricFlow;onSave:(text:string,confirmed:boolean)=>void;
   /** Hand the first (-1) or last (1) syllable to the bar beside it; returns what is left here. */onMove:(text:string,way:-1|1)=>string|null}){
   const [draft,setDraft]=useState(saved),[hint,setHint]=useState(false),wrapper=useRef<HTMLDivElement>(null);
   // Closing removes the input; a blur fired by that removal must not save again (or save a cancelled text).
@@ -53,7 +53,7 @@ function LyricEditor({label,saved,check,flow,onSave,onMove}:{label:string;saved:
       {flow.previous!==null?<button type="button" aria-label="第一字移到前一小節" onMouseDown={hold} onClick={()=>move(-1)}>← 首字</button>:null}
       {next!==null?<button type="button" aria-label="最後一字移到下一小節" onMouseDown={hold} onClick={()=>move(1)}>末字 →</button>:null}
     </div>:null}
-    {check?<p className="barline-hint">這裡的字是依時間分的；聽過沒問題就按 Enter。</p>:null}
+    {check?<p className="barline-hint">從這裡開始的這一句是估的；聽過整句沒問題就按 Enter。</p>:null}
   </div>;
 }
 

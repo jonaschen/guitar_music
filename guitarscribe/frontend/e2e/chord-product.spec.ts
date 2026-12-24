@@ -2552,23 +2552,23 @@ const withNotes=(rows:any[])=>({...score,bar_notes:rows.map(r=>({lyric:'',notati
 const placed=(s:any,text:string,shift?:number)=>{const doc=pastedDocument(text,true);const p=planFill(s,barPositions,timedLines(doc,s,shift).lines);return p.bars.map((b:any)=>[b.bar,b.text,b.check]);};
 test('PBI-14a timed lines are spread over their bars; written notes decide which word falls where',()=>{
   const song=score as any,two='[00:00.00]小手拉大手\n[00:04.00]一起去走走';
-  expect(placed(song,two)).toEqual([[1,'小手拉',true],[2,'大手',true],[3,'一起去',true],[4,'走走',true]]);
+  expect(placed(song,two)).toEqual([[1,'小手拉大',true],[2,'手',false],[3,'一起去走',true],[4,'走',false]]);
   // One syllable per note when the bars have jianpu; nothing left to check then.
   expect(placed(withNotes([{bar:1,notation:'5 6 1 2'},{bar:2,notation:'3 - 0 0'}]),two).slice(0,2)).toEqual([[1,'小手拉大',false],[2,'手',false]]);
   // A tap or time just before the barline still means the next bar; Latin words stay whole; two lines share a bar with a space.
-  expect(placed(song,'[00:01.95]好\n[00:03.00]oh my love\n[00:05.00]')).toEqual([[2,'好 oh my',true],[3,'love',true]]);
+  expect(placed(song,'[00:01.95]好\n[00:03.00]oh my love\n[00:05.00]')).toEqual([[2,'好 oh my',true],[3,'love',false]]);
   // A long break after a line is not filled with its words; an empty timed line ends the one before.
   expect(placed(song,'[00:00.00]你好\n[00:01.00]再見\n[00:02.00]小手\n[00:07.00]大手').map((r:any)=>[r[0],r[1]])).toEqual([[1,'你好再見'.slice(0,2)+' 再見'],[2,'小手'],[4,'大手']]);
 });
 test('PBI-14a words already typed stay, and hold the rest of their line in place',()=>{
   const song=withNotes([{bar:2,lyric:'拉大手'}]),doc=pastedDocument('[00:00.00]小手拉大手\n[00:04.00]一起去走走',true);
   const plan=planFill(song,barPositions,timedLines(doc,song).lines);
-  expect(plan.bars.map((b:any)=>[b.bar,b.text])).toEqual([[1,'小手'],[3,'一起去'],[4,'走走']]);expect(plan.kept).toEqual([2]);expect(plan.left).toEqual([]);
+  expect(plan.bars.map((b:any)=>[b.bar,b.text])).toEqual([[1,'小手'],[3,'一起去走'],[4,'走']]);expect(plan.kept).toEqual([2]);expect(plan.left).toEqual([]);
   const next=applyFill(song,plan,doc);
-  expect(next.bar_notes.map((n:any)=>[n.bar,n.lyric])).toEqual([[1,'小手'],[2,'拉大手'],[3,'一起去'],[4,'走走']]);expect([...lyricChecks(next)]).toEqual([1,3,4]);
+  expect(next.bar_notes.map((n:any)=>[n.bar,n.lyric])).toEqual([[1,'小手'],[2,'拉大手'],[3,'一起去走'],[4,'走']]);expect([...lyricChecks(next)]).toEqual([1,3]);
   // Words that meet a bar holding something else are reported, not squeezed in.
   const other=withNotes([{bar:1,lyric:'別的字'}]),p=planFill(other,barPositions,timedLines(doc,other).lines);
-  expect(p.left).toEqual(['小手拉']);expect(applyFill(other,p,doc).bar_notes[0].lyric).toBe('別的字');
+  expect(p.left).toEqual(['小手拉大']);expect(applyFill(other,p,doc).bar_notes[0].lyric).toBe('別的字');
 });
 test('PBI-14a one marked line moves the whole LRC; credits and section names are not sung',()=>{
   const doc=pastedDocument('[ti:歌名]\n[00:00.00]作詞：某人\n[00:10.00]第一句\n[00:12.00]第二句\n[00:13.00][副歌]\n[00:40.00]太後面',true),frame={end:null,source_start_seconds:0,duration_seconds:8,kind:'seconds' as const,grid_id:null};
@@ -2614,14 +2614,14 @@ test('PBI-14a an LRC file fills the bars after a preview, as one change; unsure 
   const {violations}=await new AxeBuilder({page}).include('.lyric-fill').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
   if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});
   await page.getByRole('button',{name:'填入 3 個小節',exact:true}).click();
-  await expect.poll(lyrics).toEqual([[1,'小手拉'],[2,'大手'],[3,'一起去'],[4,'走走']]);expect(saves).toHaveLength(1);
+  await expect.poll(lyrics).toEqual([[1,'小手拉大'],[2,'手'],[3,'一起去'],[4,'走走']]);expect(saves).toHaveLength(1);
   // Checking a bar: hear it, move a word over the barline, Enter takes the mark away.
-  const bar1=page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手拉（待確認）',exact:true});await bar1.click();
+  const bar1=page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手拉大（待確認）',exact:true});await bar1.click();
   await page.getByRole('button',{name:'最後一字移到下一小節',exact:true}).click();
-  await expect(page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true})).toHaveValue('小手');await expect.poll(lyrics).toEqual([[1,'小手'],[2,'拉大手'],[3,'一起去'],[4,'走走']]);
-  await page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true}).press('Enter');await expect(page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true})).toHaveValue('拉大手');
+  await expect(page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true})).toHaveValue('小手拉');await expect.poll(lyrics).toEqual([[1,'小手拉'],[2,'大手'],[3,'一起去'],[4,'走走']]);
+  await page.getByRole('textbox',{name:'Bar 1 歌詞',exact:true}).press('Enter');await expect(page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true})).toHaveValue('大手');
   await page.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Escape');
-  await expect(page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'編輯 Bar 2 歌詞：拉大手（待確認）',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'編輯 Bar 1 歌詞：小手拉',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'編輯 Bar 3 歌詞：一起去（待確認）',exact:true})).toBeVisible();
 });
 test('PBI-14a plain text: tap each line while the song plays, then fill',async({page})=>{
   const {lyrics}=await fillSetup(page);await quickLyrics(page,'主歌\n小手拉大手\n一起去走走');
@@ -2645,4 +2645,31 @@ test('PBI-13e starting again shows the new position at once, never the place whe
   await page.getByRole('button',{name:'重聽 Bar 1',exact:true}).click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [01]\.[5-9]/);
   const seen=(await page.evaluate(()=>(window as any).__status as string[])).filter(t=>t.includes('播放中'));
   expect(seen.length).toBeGreaterThan(1);expect(seen.filter(t=>/播放中 · [2-9]\./.test(t))).toEqual([]);
+});
+
+// PBI-14b (PO 2026-12-24, real song: "有超多問號"): 41 of 41 bars were marked although half the song had been split by hand with the same words.
+const longBars=Array.from({length:16},(_,i)=>({number:i+1,start:i*2,end:i*2+2,label:`Bar ${i+1}`,kind:'metered',grid_id:'g'})) as any[];
+const longSong=(rows:any[])=>({...score,song:{...score.song,duration_seconds:32},beats:Array.from({length:64},(_,i)=>({time:i/2,beat:i%4+1,measure:Math.floor(i/4)+1})),bar_notes:rows.map(([bar,lyric])=>({bar,lyric,notation:''}))} as any);
+const fillLong=(rows:any[],lrc:string)=>{const s=longSong(rows),p=planFill(s,longBars,timedLines(pastedDocument(lrc,true),s).lines);return p.bars.map((b:any)=>[b.bar,b.text,b.check]);};
+test('PBI-14b words split by hand once are split the same way when they come back, without a question mark',()=>{
+  const typed=[[1,'小'],[2,'手拉大手'],[3,'跟我走']],lrc='[00:01.60]小手拉大手跟我走\n[00:08.00]風吹過\n[00:17.50]小手拉大手跟我走\n[00:26.00]完';
+  const again=fillLong(typed,lrc).filter((r:any)=>r[0]>=9&&r[0]<=11);
+  expect(again).toEqual([[9,'小',false],[10,'手拉大手',false],[11,'跟我走',false]]);
+  // Same number of syllables and breaks, other words: the same split, but to be checked once, at the start of the line.
+  expect(fillLong(typed,lrc.replace(/(17.50\]).*/,'$1春夏秋冬又一年了')).filter((r:any)=>r[0]>=9&&r[0]<=11)).toEqual([[9,'春',true],[10,'夏秋冬又',false],[11,'一年了',false]]);
+  // Split in two different ways before: the words are placed, and the line is marked.
+  const twice=fillLong([...typed,[9,'小手拉'],[10,'大手跟'],[11,'我走']],lrc.replace('26.00]完','25.60]小手拉大手跟我走'));
+  expect(twice.filter((r:any)=>r[0]>=12).map((r:any)=>r[1]).join('')).toBe('小手拉大手跟我走');expect(twice.filter((r:any)=>r[2]&&r[0]>=12)).toHaveLength(1);
+});
+test('PBI-14b the pace is learned from bars already typed, and an unsure line is marked once',()=>{
+  // Four syllables a bar, then two bars of nothing: the pause must not stretch the words.
+  const typed=[[1,'一二三四'],[2,'五六七八']],rows=fillLong(typed,'[00:00.00]一二三四五六七八\n[00:08.00]春天的花開在山坡上了\n[00:16.00]完');
+  expect(rows.filter((r:any)=>r[0]<9)).toEqual([[5,'春天的花',true],[6,'開在山坡',false],[7,'上了',false]]);
+});
+test('PBI-14b a copied split never runs into the next line; typed words count for one line only',()=>{
+  // The first time the line ends slowly (3 bars); the second time the next line comes after 2.
+  const rows=fillLong([[1,'小手'],[2,'拉大'],[3,'手']],'[00:00.00]小手拉大手\n[00:16.00]小手拉大手\n[00:19.00]風吹過山\n[00:26.00]完');
+  const at=(text:string)=>rows.filter((r:any)=>r[1].includes(text)).map((r:any)=>r[0]);
+  expect(Math.max(...at('手'))).toBeLessThanOrEqual(Math.min(...at('風')));expect(rows.map((r:any)=>r[1]).join('').replace(/ /g,'')).toBe('小手拉大手風吹過山完');
+  expect(rows.find((r:any)=>r[0]===9)[2]).toBe(true);
 });
