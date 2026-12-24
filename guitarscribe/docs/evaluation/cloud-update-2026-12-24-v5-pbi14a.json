@@ -1,0 +1,73 @@
+{
+  "release": "releases/2026-12-24-v5",
+  "app_commit": "b44c8c0a98ef13d41b33d87a60fb560a607bc5f4",
+  "app_sha256": "a364992180afaca58b6aec1f1224e5f46a86c33cf44112e9f54d91bd1cca1f47",
+  "app_bytes": 2091184,
+  "previous_release": "releases/2026-12-24-v3 (1f22872)",
+  "authorized_by": "PO 2026-12-24: 接著做「歌詞檔填入小節」，LRC 和純文字都支援，完成測試後直接部署; 測試通過後兩項都直接部署",
+  "scope": [
+    "PBI-14a fill bars from an LRC or text lyric file",
+    "Playback shows the new position at once when starting again"
+  ],
+  "remote_ci": [
+    {
+      "run": 51567550100,
+      "commit": "0d61b5d",
+      "result": "failure",
+      "reason": "WebKit: PBI-13e tap test read the previous stop position shown for one frame at start (472 Chromium and 51 WebKit passed, 1 failed). Reproduced and fixed in the app. Release v4 was packaged but not deployed."
+    },
+    {
+      "run": 51571786417,
+      "commit": "b44c8c0",
+      "result": "success",
+      "frontend_e2e": "473 passed, 7 skipped",
+      "webkit": "53 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "PBI-14a, lyric, jianpu and 26 playback related tests passed (Chromium)",
+    "tdd": "6 PBI-14a tests and the start-position test red first",
+    "known": "'lyric worksheet conflict keeps offline draft' times out on the local host, also on the version before this change; it passes in remote CI"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261224T112713Z-291644adb7b54ea3bc1d6aa5912220ef.json",
+    "sha256": "865b1f084874480fb43775842f5cfb729cb6281ea592f90cdc39b7da2cc0b7d8"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-24-v5/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-fSqEm6r9.js (matches package)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261224T113239Z-7788915471964664b85255dfc774c3e8.json",
+    "sha256": "403551f2c433bd60ce9915fc8c20f817aed788b2af9e9f07e99851028b828df3"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261224T113502Z-6017d5e0386f4fa09938ac0591077ecb.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 65938,
+    "remaining_seconds": 78062
+  },
+  "limits": [
+    "Not tried with a real lyric file, song or phone; how well words land on bars is not measured.",
+    "Words are spread by time unless the bar has jianpu; bars marked ? need a listen."
+  ],
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-24-v5/previous. No schema change; provenance.parameters.lyric_checks is ignored by older versions."
+}
