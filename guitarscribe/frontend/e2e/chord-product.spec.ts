@@ -2635,3 +2635,14 @@ test('PBI-14a plain text: tap each line while the song plays, then fill',async({
   // The words are in the bars now, not shown a second time as loose notes.
   await expect(page.locator('.located-lyric')).toHaveCount(0);
 });
+
+// Found by remote CI (2026-12-24): after a stop at 5.0 s, a replay from the start showed 5.0 for a moment, on the sheet and the tap pad.
+test('PBI-13e starting again shows the new position at once, never the place where playback stopped before',async({page})=>{
+  await marksSetup(page);await page.getByRole('button',{name:'填寫 Bar 3 歌詞',exact:true}).click();
+  await page.getByRole('button',{name:'重聽 Bar 3',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  await page.getByRole('textbox',{name:'Bar 3 歌詞',exact:true}).press('Escape');await page.getByRole('button',{name:'填寫 Bar 1 歌詞',exact:true}).click();
+  await page.evaluate(()=>{const el=document.querySelector('.playback-status')!,seen:string[]=(window as any).__status=[];new MutationObserver(()=>seen.push(el.textContent??'')).observe(el,{childList:true,subtree:true,characterData:true});});
+  await page.getByRole('button',{name:'重聽 Bar 1',exact:true}).click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [01]\.[5-9]/);
+  const seen=(await page.evaluate(()=>(window as any).__status as string[])).filter(t=>t.includes('播放中'));
+  expect(seen.length).toBeGreaterThan(1);expect(seen.filter(t=>/播放中 · [2-9]\./.test(t))).toEqual([]);
+});

@@ -1799,6 +1799,8 @@ export function App() {
         setPlaybackTime(reviewClock.now());
         synthAnimationRef.current = window.requestAnimationFrame(updatePlayhead);
       };
+      // Together with the playing state, or the sheet shows the last stop for a moment.
+      setPlaybackTime(reviewClock.now());
       setIsSynthPlaying(true);
       schedulePending();
       if (generation === synthGenerationRef.current) synthAnimationRef.current = window.requestAnimationFrame(updatePlayhead);
