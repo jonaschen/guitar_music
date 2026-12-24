@@ -1,8 +1,10 @@
 /** Jianpu (numbered notation) for one bar, typed the usual way; lengths are in beats of the bar's grid. */
 export type JianpuNote={degree:number;octave:number;accidental:''|'#'|'b';start:number;beats:number;text:string;
-  /** Inside a triplet: three notes share the time of two (PBI-08c). */tuplet?:boolean};
+  /** Inside a triplet: three notes share the time of two (PBI-08c). */tuplet?:boolean;
+  /** Opens the bar with -: the note of the bar before goes on (PBI-13e). */held?:boolean};
 export type JianpuBar={notes:JianpuNote[];total:number;error:string};
 
+const HOLD=/^-(_{0,2})(\.?)$/;
 const TOKEN=/^([#b]?)([0-7])([',]*)(_{0,2})(\.?)$/;
 export const HELP='用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、__ ¼ 拍、. 附點、\' 高八度、, 低八度、(1_ 2_ 3_) 三連音。';
 
@@ -35,11 +37,12 @@ export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
       for(const n of group){n.start=at;n.beats=n.beats*2/3;n.tuplet=true;at+=n.beats;}
       cursor=at;group=null;continue;
     }
-    if(token==='-'){
+    const hold=HOLD.exec(token);
+    if(hold){
       if(group)return {notes,total:cursor,error:'三連音裡不能用 -，請用音符長度。'};
-      const last=notes.at(-1);
-      if(last)last.beats+=1;else notes.push({degree:0,octave:0,accidental:'',start:0,beats:1,text:'0'});
-      cursor+=1;continue;
+      const last=notes.at(-1),length=(hold[1].length===2?.25:hold[1].length===1?.5:1)*(hold[2]?1.5:1);
+      if(last)last.beats+=length;else notes.push({degree:0,octave:0,accidental:'',start:0,beats:length,text:'-',held:true});
+      cursor+=length;continue;
     }
     const match=TOKEN.exec(token);
     if(!match)return {notes,total:cursor,error:`看不懂「${token}」：${HELP}`};

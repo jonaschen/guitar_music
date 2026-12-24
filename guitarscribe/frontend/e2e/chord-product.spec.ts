@@ -2333,7 +2333,8 @@ test('PBI-13b a slow rhythm take gives the same lengths, and speed can be change
 });
 
 // PBI-13c (PO 2026-12-22, was 08e): hear the jianpu as written, to check lengths by ear. Only on request.
-import {jianpuOne, tuneOfBar} from '../src/jianpuTune';
+import {jianpuOne, tuneOfBar, tuneOfScore} from '../src/jianpuTune';
+import {joinBars, parsePhrase} from '../src/jianpuPhrase';
 test('PBI-13c written notes become tones on the bar\'s own beats; 1 follows the song key until it is chosen',()=>{
   const tune=(text:string,one='C',beats=[2,2.5,3,3.5],end=4)=>tuneOfBar(parseJianpuBar(text,4).notes,beats,end,one).map(t=>[t.midi,+t.start.toFixed(3),+t.end.toFixed(3)]);
   expect(tune("5 0_ 6_ 1' -")).toEqual([[67,2,2.5],[69,2.75,3],[72,3,4]]);
@@ -2353,7 +2354,7 @@ async function tuneSetup(page:any,working:any=score){
   let sheet=emptySheet();const saves:any[]=[];let audio=0;
   await page.route('**/lyric-worksheet',(r:any)=>r.fulfill({json:sheet}));await setup(page,working);
   await page.route('**/revisions',(r:any)=>{saves.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:`rev-${saves.length}`}});});
-  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>{audio++;return r.fulfill({body:sourceWav(),contentType:'audio/wav'});});
+  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>{/* The page's own hidden player may read ahead at any time; only playback fetches count. */if(r.request().resourceType()!=='media')audio++;return r.fulfill({body:sourceWav(),contentType:'audio/wav'});});
   await page.route('**/scores/playback/manifest',(r:any)=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
   // Melody tones are triangles; each as [midi, seconds after the first].
   const tones=async()=>{const all=(await page.evaluate(()=>(window as any).__tones)).filter((t:any)=>t.type==='triangle');return all.map((t:any)=>[t.midi,+(t.when-all[0].when).toFixed(2)]);};
@@ -2436,10 +2437,109 @@ test('PBI-13d the melody editor has it too, at the chosen speed; the first and l
   const {input,heard,clear}=await marksSetup(page);
   await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();await expect(input(1)).toBeVisible();
   await page.getByRole('button',{name:'連前後聽 Bar 1',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
-  await expect(page.locator('.barline-hint')).toContainText('開頭先寫同一個音補滿拍子');
+  await expect(page.locator('.barline-hint')).toContainText('開頭寫 - 接著唱');
   expect(await heard()).toEqual({marks:[0,2],length:3});await input(1).press('Escape');
   await page.getByRole('button',{name:'填寫 Bar 4 簡譜',exact:true}).click();await clear();
   await page.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.5');
   await page.getByRole('button',{name:'連前後聽 Bar 4',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
   expect(await heard()).toEqual({marks:[2],length:6});
+});
+
+// PBI-13e (PO 2026-12-24): write one to four bars, a phrase, together. Bars stay stored one by one.
+test('PBI-13e a phrase is split into its bars: by | or by the beats; a note over the barline goes on as -',()=>{
+  const texts=(text:string,beats=[4,4])=>{const p=parsePhrase(text,beats);return p.error||p.texts;};
+  expect(texts("5 6 1' - | 2 3 5 -")).toEqual(["5 6 1' -",'2 3 5 -']);
+  expect(texts('5 6 1 - 2 3 5 -')).toEqual(['5 6 1 -','2 3 5 -']);
+  expect(texts('5 - - 6 - 1 - -')).toEqual(['5 - - 6','- 1 - -']);
+  // A single sign that crosses is cut at the barline, a rest stays a rest.
+  expect(texts('5 - 1 2_ #6. 3 -')).toEqual(['5 - 1 2_ #6_','- 3 -']);
+  expect(texts('5 - - 7_ 0. 3')).toEqual(['5 - - 7_ 0_','0 3']);
+  expect(texts('5 - - 3_. 6_ 1')).toEqual(['5 - - 3_. 6__','-__ 1']);
+  expect(texts('5 - - (1_ 2_ 3_) 4')).toEqual(['5 - - (1_ 2_ 3_)','4']);
+  // Bars of different length (a pickup), an unfinished phrase, nothing at all.
+  expect(texts('5 6 1 -',[1,4])).toEqual(['5','6 1 -']);expect(texts('5 6')).toEqual(['5 6','']);expect(texts('')).toEqual(['','']);
+  expect(texts('| 5 6')).toEqual(['','5 6']);
+  // Never guess when the written barlines do not add up.
+  expect(texts('5 | 6',[4,4,4])).toContain('3 小節');expect(texts('5 | 6 | 7')).toContain('2 小節');
+  expect(texts('5 - - - - - - - 1')).toContain('多了 1 拍');expect(texts('5 - - 1_ (1_ 2_ 3_)')).toContain('|');
+  expect(parsePhrase('5 | 6 7 1 2 3',[4,4]).bars[1].error).toContain('多了 1 拍');expect(parsePhrase('5 x | 6',[4,4]).bars[0].error).toContain('看不懂');
+  expect(joinBars(['5','','6 -'])).toBe('5 | | 6 -');expect(joinBars(['',''])).toBe('');
+  const held=parseJianpuBar('- 5 -_ 0_',4);
+  expect(held.notes.map(n=>[n.degree,n.beats,!!n.held])).toEqual([[0,1,true],[5,1.5,false],[0,.5,false]]);
+});
+test('PBI-13e a note held over the barline is one tone, not a new attack',()=>{
+  const song=(rows:[number,string][])=>({...score,bar_notes:rows.map(([bar,notation])=>({bar,lyric:'',notation}))} as any);
+  const bars=[1,2,3,4].map(n=>({number:n,start:(n-1)*2,end:n*2})) as any[];
+  const heard=(rows:[number,string][])=>tuneOfScore(song(rows),bars).tones.map(t=>[t.midi,t.start,t.end]);
+  expect(heard([[1,'5 - - -'],[2,'- 6 0 1'],[3,'- - 2 -']])).toEqual([[67,0,2.5],[69,2.5,3],[60,3.5,5],[62,5,6]]);
+  // Over a whole bar; after a rest or an unwritten bar there is nothing to hold.
+  expect(heard([[1,'5 - - -'],[2,'- - - -'],[3,'- 1 0 0']])).toEqual([[67,0,4.5],[60,4.5,5]]);
+  expect(heard([[1,'5 - - 0'],[2,'- 1 - -']])).toEqual([[67,0,1.5],[60,2.5,4]]);
+  expect(heard([[1,'5 - - -'],[3,'- 1 - -']])).toEqual([[67,0,2],[60,4.5,6]]);
+});
+const phraseOf=(page:any,bars:string)=>page.getByRole('textbox',{name:`${bars} 簡譜`,exact:true});
+test('PBI-13e four bars are written, checked and kept together as one change; untouched bars are not rewritten',async({page})=>{
+  const {tones,saves,loads}=await tuneSetup(page,{...score,bar_notes:[{bar:2,lyric:'小手拉',notation:'1 2 3 -'}]});await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();
+  await page.getByRole('textbox',{name:'Bar 1 簡譜',exact:true}).fill('5 - - -');
+  await page.getByRole('button',{name:'整句一起編（4 小節）',exact:true}).click();
+  const box=phraseOf(page,'Bar 1–4');await expect(box).toBeFocused();await expect(box).toHaveValue('5 - - - | 1 2 3 - | |');
+  // Every bar shows its own beats, lyric and count; the other cells cannot be edited at the same time.
+  await expect(page.locator('.phrase-bar')).toHaveCount(4);await expect(page.locator('.phrase-bar').nth(1)).toContainText('小手拉');
+  await expect(page.getByRole('button',{name:'填寫 Bar 3 簡譜',exact:true})).toBeDisabled();
+  await box.fill('5 - - - | 1 2 3 - | 1 2 3 4 5 | 1');
+  await expect(page.locator('.bar-melody-editor [role=alert]')).toContainText('Bar 3');await expect(page.getByRole('button',{name:'完成',exact:true})).toBeDisabled();
+  await box.fill('5 - - - | 1 2 3 - | - 5 0 6 | - - 1 -');
+  await expect(page.locator('.bar-melody-editor [role=alert]')).toHaveCount(0);
+  await page.getByRole('button',{name:'試聽 Bar 1–4 簡譜',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');
+  await expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:14000});
+  expect(await tones()).toEqual([[67,0],[60,2],[62,2.5],[64,3],[67,4.5],[69,5.5],[60,7]]);expect(loads(),'recording loads').toBe(0);
+  const wide=await page.evaluate(()=>[...document.querySelectorAll('.song-sheet *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>`${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),`too wide: ${wide}`).toBeLessThanOrEqual(0);
+  const {violations}=await new AxeBuilder({page}).include('.bar-melody-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await page.screenshot({path:process.env.GUITARSCRIBE_SHOT,fullPage:true});
+  expect(saves).toHaveLength(0);await page.getByRole('button',{name:'完成',exact:true}).click();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'5 - - -'},{bar:2,lyric:'小手拉',notation:'1 2 3 -'},{bar:3,lyric:'',notation:'- 5 0 6'},{bar:4,lyric:'',notation:'- - 1 -'}]);
+  expect(saves).toHaveLength(1);await expect(page.getByRole('button',{name:'編輯 Bar 3 簡譜：- 5 0 6',exact:true})).toBeEnabled();
+});
+test('PBI-13e the size can change while typing without losing a bar; cancel keeps nothing; the size is remembered',async({page})=>{
+  const {saves}=await tuneSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();await page.getByRole('button',{name:'整句一起編（4 小節）',exact:true}).click();
+  await expect(phraseOf(page,'Bar 1–4')).toHaveValue('');await phraseOf(page,'Bar 1–4').fill('5 - - - 6 - - - 7 - - -');
+  const size=page.getByLabel('一句幾小節',{exact:true});await size.selectOption('2');await expect(phraseOf(page,'Bar 1–2')).toHaveValue('5 - - - | 6 - - -');
+  await phraseOf(page,'Bar 1–2').fill('5 | x');await expect(size).toBeDisabled();await phraseOf(page,'Bar 1–2').fill('5 | 6');
+  await size.selectOption('3');await expect(phraseOf(page,'Bar 1–3')).toHaveValue('5 | 6 | 7 - - -');
+  await phraseOf(page,'Bar 1–3').press('Escape');await expect(page.locator('.bar-melody-editor')).toHaveCount(0);expect(saves).toHaveLength(0);
+  // Opened again: same size, never past the last bar; what was typed in a bar now outside the phrase is kept as well.
+  await page.getByRole('button',{name:'填寫 Bar 3 簡譜',exact:true}).click();await expect(phraseOf(page,'Bar 3–4')).toBeFocused();
+  await phraseOf(page,'Bar 3–4').fill('1 | 2');await page.getByLabel('一句幾小節',{exact:true}).selectOption('1');
+  await expect(page.getByRole('textbox',{name:'Bar 3 簡譜',exact:true})).toHaveValue('1');await page.getByRole('textbox',{name:'Bar 3 簡譜',exact:true}).press('Enter');
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:3,lyric:'',notation:'1'},{bar:4,lyric:'',notation:'2'}]);
+});
+test('PBI-13e a neighbour that was already too long is pointed out but does not block the phrase',async({page})=>{
+  const {saves}=await tuneSetup(page,{...score,bar_notes:[{bar:2,lyric:'',notation:'1 2 3 4 5'}]});
+  await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();await page.getByRole('button',{name:'整句一起編（4 小節）',exact:true}).click();
+  const box=phraseOf(page,'Bar 1–4'),keep=page.getByRole('button',{name:'完成',exact:true});
+  await expect(page.locator('.bar-melody-editor [role=alert]')).toContainText('Bar 2');await expect(page.getByLabel('一句幾小節',{exact:true})).toBeEnabled();
+  await box.fill('5 | 1 2 3 4 6 | |');await expect(keep).toBeDisabled();
+  await box.fill('5 | 1 2 3 4 5 | |');await keep.click();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'5'},{bar:2,lyric:'',notation:'1 2 3 4 5'}]);
+});
+test('PBI-13e a phrase is replayed, ticked and tapped as a whole, and Enter goes on to the next phrase',async({page})=>{
+  const {heard,clear,tapAt,saves}=await marksSetup(page);
+  await page.getByRole('button',{name:'填寫 Bar 1 簡譜',exact:true}).click();await page.getByRole('button',{name:'整句一起編（4 小節）',exact:true}).click();
+  await page.getByLabel('一句幾小節',{exact:true}).selectOption('2');const box=phraseOf(page,'Bar 1–2');
+  await page.getByRole('button',{name:'重聽 Bar 1–2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  expect(await heard()).toEqual({marks:[],length:4});
+  // Every barline of the phrase is ticked.
+  await clear();await page.getByRole('button',{name:'連前後聽 Bar 1–2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  expect(await heard()).toEqual({marks:[0,2,4],length:5});await expect(page.locator('.barline-hint')).toContainText('每一聲「叮」');
+  // 6 starts before the barline and is held over it.
+  await box.fill('5 6 1');await page.getByRole('button',{name:'拍節奏',exact:true}).click();await tapAt([.02,1.52,2.52]);
+  await expect(box).toHaveValue('5 - - 6 | - 1 - -',{timeout:8000});
+  await clear();await page.getByRole('button',{name:'重聽 Bar 1–2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');
+  await box.press('Enter');await expect(phraseOf(page,'Bar 3–4')).toBeFocused();
+  await expect(page.locator('.playback-status')).toContainText(/播放中 · [4-7]\./);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'5 - - 6'},{bar:2,lyric:'',notation:'- 1 - -'}]);
 });

@@ -1178,7 +1178,7 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .song-sheet .bar-lyric-fitted { font-size: 12px; color: var(--text-muted); opacity: .7; }
 .bar-lyric-fit { margin: 2px 0 0; font-size: 12px; color: #f0c674; }
 .bar-melody-editor { display: grid; gap: 4px; margin-top: 4px; min-width: 0; }
-.bar-melody-editor input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 2.2rem; font-size: 16px; font-family: inherit; }
+.bar-melody-editor input, .bar-melody-editor textarea { width: 100%; min-width: 0; box-sizing: border-box; min-height: 2.2rem; font-size: 16px; font-family: inherit; }
 .bar-melody-editor p, .bar-lyric-editor .barline-hint { margin: 0; font-size: 13px; }
 .bar-melody-keys { display: flex; flex-wrap: wrap; gap: 4px; }
 .bar-melody-keys button { min-width: 2rem; min-height: 2.2rem; padding: 0 6px; font-size: 16px; }
@@ -1262,6 +1262,10 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .tap-result { display: grid; gap: 4px; }
 .length-guide ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.5; }
 .song-sheet .bar-melody-actions { flex-wrap: wrap; }
+/* PBI-13e: a phrase needs the whole row; its bars wrap like the sheet. */
+.notation-measure:has(.phrase-bar) { grid-column: 1 / -1; }
+.phrase-bar { min-width: 0; padding-top: 4px; border-top: 1px solid #424b58; }
+.song-sheet .bar-melody:disabled { cursor: default; }
 /* The melody editor needs the whole row on a phone. */
 @media (max-width: 640px) { .notation-measure:has(.bar-melody-editor) { grid-column: 1 / -1; } }
 .bar-melody-editor .tap-result label, .tune-check { display: flex; align-items: center; gap: 4px; min-height: 44px; }

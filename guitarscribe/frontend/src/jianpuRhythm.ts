@@ -30,7 +30,7 @@ export function tapsToSlots(taps:number[],beats:number[],end:number,grid:number)
 
 /** The pitches typed so far, without lengths and rests; null when something cannot be read. */
 export function pitchesOf(text:string):string[]|null{
-  const bar=parseJianpuBar(text,Infinity);
+  const bar=parseJianpuBar(text.replace(/\|/g,' '),Infinity);
   return bar.error?null:bar.notes.filter(n=>n.degree>0).map(n=>n.text.replace(/[_.]/g,''));
 }
 

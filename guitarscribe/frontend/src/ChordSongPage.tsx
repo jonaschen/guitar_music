@@ -8,7 +8,8 @@ import {BarLine,type LyricFlow} from './BarLyric';
 import {ChordGuide} from './ChordGuide';
 import {chordInsight} from './chordInsight';
 import {TuneControls} from './TuneControls';
-import {jianpuOne,setJianpuOne,tuneOfBar,tuneOfScore,beatTimesOf} from './jianpuTune';
+import {jianpuOne,setJianpuOne,tuneOfScore,tuneOfBars,pitchInto,beatTimesOf} from './jianpuTune';
+import {PHRASE_BARS} from './jianpuPhrase';
 import type {MelodyTone} from './connectedMelody';
 import {BarMelody,type MelodyFlow} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
@@ -81,8 +82,8 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const hearAround=useRef(false);
   const replayBar=(bar?:{start:number;end:number},around=hearAround.current)=>{if(!bar)return;listening.current=true;hearAround.current=around;onStop();
     if(!around||!onPlayAround){onPlay('source',bar.start,bar.end,false,bar.start);return;}
-    const at=bars.findIndex(b=>b.start===bar.start),before=bars[at-1],after=bars[at+1];
-    onPlayAround(before?beatTimesOf(score,before).at(-2)??before.start:bar.start,after?beatTimesOf(score,after)[2]??after.end:bar.end,after?[bar.start,bar.end]:[bar.start]);};
+    const within=bars.filter(b=>b.start>=bar.start-1e-6&&b.start<bar.end-1e-6),before=bars[bars.indexOf(within[0])-1],after=bars[bars.indexOf(within[within.length-1])+1];
+    onPlayAround(before?beatTimesOf(score,before).at(-2)??before.start:bar.start,after?beatTimesOf(score,after)[2]??after.end:bar.end,[...within.map(b=>b.start),...(after?[bar.end]:[])]);};
   const lyricFlow=(barIndex:number):LyricFlow=>{const following=bars[barIndex+1],next=following&&positions[barIndex+1]&&typeof positions[barIndex+1].number==='number'?following.number:null;
     return {bar:lyricBar,next,open:bar=>{listening.current=false;setLyricBar(bar);},close:()=>setLyricBar(open=>open===bars[barIndex].number?null:open),replay:sourceAvailable?()=>replayBar(bars[barIndex],false):undefined,around:sourceAvailable&&onPlayAround?()=>replayBar(bars[barIndex],true):undefined,
       advance:bar=>{setLyricBar(bar);if(listening.current)setUpcoming(following);}};};
@@ -96,11 +97,20 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const tuneControls=(within?:string)=><TuneControls score={score} within={within} withSource={tuneWithSource} onWithSource={sourceAvailable?on=>{onStop();setTuneWithSource(on);}:undefined} onOne={name=>{onStop();onScoreChange?.(score,setJianpuOne(score,name));}}/>;
   // PBI-13a: the melody editor hears the same bar; tapping a rhythm starts one bar earlier as a lead-in.
   const [melodyOpen,setMelodyOpen]=useState<{bar:number;nonce:number}|null>(null);
-  const melodyFlow=(barIndex:number):MelodyFlow=>{const bar=bars[barIndex],following=bars[barIndex+1],lyric=lyricFlow(barIndex);
-    return {next:lyric.next,openNonce:melodyOpen?.bar===bar.number?melodyOpen.nonce:0,onOpenChange:open=>{if(!open)listening.current=false;setMelodyEditors(n=>n+(open?1:-1));},
-      advance:number=>{const hear=listening.current;setMelodyOpen(last=>({bar:number,nonce:(last?.nonce??0)+1}));if(hear)setUpcoming(following);},
-      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:lyric.replay,around:lyric.around,tuneControls:tuneControls(barName(bar.number)),playNotes:onPlayTune?notes=>playTones(tuneOfBar(notes,beatTimesOf(score,bar),bar.end,jianpuOne(score).name),bar.start,bar.end):undefined,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
-      leadIn:sourceAvailable?()=>{onStop();onPlay('source',bars[barIndex-1]?.start??bar.start,bar.end,false,bars[barIndex-1]?.start??bar.start);}:undefined};};
+  // PBI-13e: one to four bars, a phrase, can be heard and written together; the size is remembered on this device.
+  const [phraseSize,setPhraseSize]=useState(()=>{try{return Math.min(PHRASE_BARS,Math.max(1,Number(localStorage.getItem('guitarscribe.phraseBars'))||1));}catch{return 1;}});
+  const changePhraseSize=(count:number)=>{setPhraseSize(count);try{localStorage.setItem('guitarscribe.phraseBars',String(count));}catch{/* Works for this visit only. */}};
+  const [cover,setCover]=useState<{index:number;count:number}|null>(null);
+  const phraseFrom=(index:number)=>{const out:MelodyFlow['bars']=[];for(let i=index;i<bars.length&&out.length<PHRASE_BARS;i++){const position=positions[i];if(!position||typeof position.number!=='number')break;out.push({number:bars[i].number,label:barName(bars[i].number),position});}return out;};
+  const rangeFrom=(index:number,count:number)=>({start:bars[index].start,end:bars[Math.min(index+Math.max(1,count),bars.length)-1].end});
+  const melodyFlow=(barIndex:number):MelodyFlow=>{const bar=bars[barIndex],own=phraseFrom(barIndex);
+    const nextAfter=(count:number)=>phraseFrom(barIndex+count)[0]?.number??null;
+    return {bars:own,size:phraseSize,onSize:changePhraseSize,covered:!!cover&&barIndex>cover.index&&barIndex<cover.index+cover.count,
+      onCover:count=>setCover(last=>count?{index:barIndex,count}:last?.index===barIndex?null:last),nextAfter,openNonce:melodyOpen?.bar===bar.number?melodyOpen.nonce:0,onOpenChange:open=>{if(!open)listening.current=false;setMelodyEditors(n=>n+(open?1:-1));},
+      advance:number=>{const hear=listening.current;setMelodyOpen(last=>({bar:number,nonce:(last?.nonce??0)+1}));if(hear){const at=bars.findIndex(b=>b.number===number);setUpcoming(rangeFrom(at,Math.min(phraseSize,phraseFrom(at).length)));}},
+      playing,preparing,playhead,readTime:readPlaybackTime??(()=>playhead),stop:onStop,replay:sourceAvailable?count=>replayBar(rangeFrom(barIndex,count),false):undefined,around:sourceAvailable&&onPlayAround?count=>replayBar(rangeFrom(barIndex,count),true):undefined,tuneControls:tuneControls(barName(bar.number)),playNotes:onPlayTune?written=>{const range=rangeFrom(barIndex,written.length);
+        playTones(tuneOfBars(written.map((notes,i)=>{const {start,end}=bars[barIndex+i];return {notes,beatTimes:beatTimesOf(score,{start,end}),start,end};}),jianpuOne(score).name,pitchInto(tune.tones,range.start)),range.start,range.end);}:undefined,speed,onSpeed:value=>{onStop();onSpeed?.(value);},
+      leadIn:sourceAvailable?count=>{onStop();onPlay('source',bars[barIndex-1]?.start??bar.start,rangeFrom(barIndex,count).end,false,bars[barIndex-1]?.start??bar.start);}:undefined};};
   // PBI-12b: optional chord explanations; only a view, remembered on this device.
   const [guide,setGuide]=useState(()=>{try{return localStorage.getItem('guitarscribe.chordGuide')==='on';}catch{return false;}});
   const toggleGuide=()=>{const on=!guide;setGuide(on);try{localStorage.setItem('guitarscribe.chordGuide',on?'on':'off');}catch{/* Works for this visit only. */}};

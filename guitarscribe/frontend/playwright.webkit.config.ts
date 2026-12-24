@@ -6,5 +6,5 @@ export default defineConfig({testDir:'./e2e',outputDir:'../output/webkit-test-re
  env:{VITE_ARCHIVED_MELODY:'false',GUITARSCRIBE_API_TARGET:'http://127.0.0.1:5299'}},
  projects:[{name:'phone-webkit',testMatch:'**/mobile-demo.spec.ts',use:{...devices['iPhone 13']}},
   // Lyric and melody entry are used on a phone: typing, replaying and tapping must work there too.
-  {name:'bar-entry-webkit',testMatch:'**/chord-product.spec.ts',grep:/PBI-1[23]a|PBI-13[bcd]/,use:{...devices['iPhone 13']}},
+  {name:'bar-entry-webkit',testMatch:'**/chord-product.spec.ts',grep:/PBI-1[23]a|PBI-13[bcde]/,use:{...devices['iPhone 13']}},
   {name:'practice-webkit',testMatch:'**/section-chords.spec.ts'}]});

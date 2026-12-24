@@ -16,7 +16,7 @@ export type LyricFlow={bar:number|null;open:(bar:number)=>void;close:()=>void;/*
 export function AroundButton({label,play,onUse}:{label:string;play?:()=>void;onUse:()=>void}){
   return <button type="button" aria-label={`連前後聽 ${label}`} title="多播前後各兩拍，並在這小節的開頭和結尾各「叮」一聲" disabled={!play} onMouseDown={e=>e.preventDefault()} onClick={()=>{onUse();play?.();}}>連前後聽</button>;
 }
-export const BarlineHint=({melody}:{melody?:boolean})=><p className="barline-hint">{melody?'兩聲「叮」之間開始唱的音，寫在這一節；從前一節拖過來的，開頭先寫同一個音補滿拍子。'
+export const BarlineHint=({melody,phrase}:{melody?:boolean;phrase?:boolean})=><p className="barline-hint">{phrase?'每一聲「叮」都是小節線（|）；從前一節拖過來的音，| 後面寫 - 接著唱。':melody?'兩聲「叮」之間開始唱的音，寫在這一節；從前一節拖過來的，開頭寫 - 接著唱。'
   :'兩聲「叮」之間開始唱的字，填在這一節；從前一節拖過來的尾音不用再填。'}</p>;
 
 function LyricEditor({label,saved,flow,onSave}:{label:string;saved:string;flow:LyricFlow;onSave:(text:string)=>void}){
