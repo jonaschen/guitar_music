@@ -4,11 +4,11 @@
 
 ## 第一次設定：Antigravity（免費方案可用，目前優先）
 
-1. 執行 `agy --remote-agent --new-project`，連接 GitHub 並選擇本專案。
+1. 執行 `agy --remote-agent`，輸入 `/projects`，選「+ New project…」，名稱填 `guitarscribe`，按 → 切到 GitHub 選擇 `guitar_music`，再按 Ctrl+S 建立。**GitHub repo 必須附加在專案上**；`--new-project` 只建立以資料夾命名的專案，不等於已附加 repo。`--project` 的名稱打錯時，CLI 會改用空的預設專案，不會停下來。
 2. 環境由 `.agents/environment.json` 自動安裝：先跑 `setup.sh`，再跑 `session-start.sh`。不必貼腳本，也不要設定金鑰。
 3. 開工前確認輸出有 `backend`、`gateway`、`frontend` 三行 `installed` 或 `ready`。若沒有自動執行，在專案根目錄手動跑同一行指令。
 
-2026-12-26 實測（手動執行同樣步驟，`948f57a`）：安裝約 1 分 42 秒；後端 1553 通過、3 跳過；前端建置成功。自動安裝、gateway 測試與瀏覽器測試尚未在該環境驗證。
+2026-12-26 實測（手動執行同樣步驟，`948f57a`）：安裝約 1 分 42 秒；後端 1553 通過、3 跳過；前端建置成功。主機規格為 4 vCPU、15 GiB 記憶體、磁碟 98 GB。自動安裝、gateway 測試與瀏覽器測試尚未在該環境驗證。
 
 ## 第一次設定：Claude Code（需付費方案，尚未實測）
 
