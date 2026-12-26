@@ -37,7 +37,7 @@ def test_existing_triad_order_and_unknown_quality_remain_explicit():
     provider = ChordVoicingProvider()
     assert [v.id for v in provider.get("C")][:2] == ["open-c", "barre-c-3"]
     assert provider.get("Am")[0].id == "open-am"
-    for symbol in ("Cunknown", "C9", "Csus4"):
+    for symbol in ("Cunknown", "C9", "C13"):
         assert all("incomplete" in v.tags and "root-note" in v.tags for v in provider.get(symbol))
 
 

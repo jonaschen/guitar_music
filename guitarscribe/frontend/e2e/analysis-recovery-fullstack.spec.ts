@@ -48,3 +48,20 @@ test('capo advice applies its actual voicing path only after selection and prese
  await page.reload();await expect(page.getByRole('heading',{name:score.song.title,exact:true})).toBeVisible();
  expect(await (await request.get(base+'/revisions/'+newId)).json()).toEqual(adopted);
 });
+
+test('a song with augmented, diminished and unknown chords can still adopt a Capo',async({page,request,browserName})=>{
+ const base='/backend',symbols=['F#','Daug','Bbdim','Cmaj9'];
+ const score={song:{title:`Capo mixed ${browserName}`,duration_seconds:8},chords:symbols.map((symbol,i)=>({id:'c'+i,start:i*2,end:i*2+2,symbol}))};
+ const created=await request.post(base+'/revisions',{data:{score,create_new:true}});expect(created.ok()).toBe(true);
+ await page.goto('/?revision='+(await created.json()).revision_id);await page.getByText('比較較容易的 Capo 按法',{exact:true}).click();
+ const compared=page.waitForResponse(r=>r.url().endsWith('/scores/capo-recommendations')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'比較按法方案',exact:true}).click();
+ const best=(await (await compared).json())[0];expect([best.covered_chords,best.total_chords]).toEqual([3,4]);
+ const choice=page.getByLabel(`Capo 方案 ${best.capo}`,{exact:true});await expect(choice).toContainText('沒有完整按法：Cmaj9');
+ const saved=page.waitForResponse(r=>r.url().endsWith('/revisions')&&r.request().method()==='POST');
+ await choice.getByRole('button',{name:`採用 Capo ${best.capo}`,exact:true}).click();
+ const adopted=await (await request.get(base+'/revisions/'+(await (await saved).json()).revision_id)).json();
+ expect(adopted.guitar.capo).toBe(best.capo);expect(adopted.chords.map((c:any)=>c.symbol)).toEqual(symbols);
+ for(const [id,voicing] of Object.entries(best.voicing_plan))expect(adopted.chords.find((c:any)=>c.id===id).voicing_id).toBe(voicing);
+ expect(Object.keys(best.voicing_plan)).toEqual(['c0','c1','c2']);
+});

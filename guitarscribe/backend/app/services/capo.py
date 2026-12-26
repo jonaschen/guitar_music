@@ -14,6 +14,8 @@ class CapoRecommendation(BaseModel):
     barre_chords: int
     covered_chords: int
     total_chords: int
+    # Named so the player knows which chords stand in the way.
+    uncovered_symbols: list[str] = []
     transition_cost: float
     position_penalty: float
     ranking_score: float
@@ -47,6 +49,7 @@ class CapoAdvisor:
         for capo in range(min(max_capo, score.guitar.max_capo) + 1):
             selected, segment, segment_ids = [], [], []
             plan = {}
+            uncovered = {}
             movement = 0.0
             def finish_segment():
                 nonlocal movement
@@ -65,7 +68,7 @@ class CapoAdvisor:
                 options = [v for v in self.voicings.get(shape, capo=capo, max_fret=score.guitar.max_fret)
                            if 'incomplete' not in v.tags and 'root-note' not in v.tags]
                 if options: segment.append(options); segment_ids.append(chord.id)
-                else: finish_segment()
+                else: uncovered[chord.symbol] = True; finish_segment()
             finish_segment()
             covered = len(selected)
             open_count = sum("open" in voicing.tags for voicing in selected)
@@ -80,7 +83,7 @@ class CapoAdvisor:
                 open_chords=open_count,
                 barre_chords=barre_count,
                 covered_chords=covered,
-                total_chords=total, transition_cost=round(movement, 3), position_penalty=round(position, 3),
+                total_chords=total, uncovered_symbols=list(uncovered), transition_cost=round(movement, 3), position_penalty=round(position, 3),
                 ranking_score=round(difficulty+movement+position, 3),
                 voicing_plan=plan,
             ))

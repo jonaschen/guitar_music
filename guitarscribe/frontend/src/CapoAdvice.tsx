@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SongScore} from './types';
-type Advice={capo:number;shape_key:string;difficulty:number;open_chords:number;barre_chords:number;covered_chords:number;total_chords:number;transition_cost:number;position_penalty:number;ranking_score:number;voicing_plan:Record<string,string>};
+type Advice={capo:number;shape_key:string;difficulty:number;open_chords:number;barre_chords:number;covered_chords:number;total_chords:number;uncovered_symbols?:string[];transition_cost:number;position_penalty:number;ranking_score:number;voicing_plan:Record<string,string>};
 
 /** Suggestions are read-only; only an explicit selection changes arrangement. */
 export function CapoAdvice({score,apiBase,onChoose,disabled=false}:{score:SongScore;apiBase:string;onChoose:(capo:number,plan:Record<string,string>)=>void;disabled?:boolean}){
@@ -38,8 +38,9 @@ export function CapoAdvice({score,apiBase,onChoose,disabled=false}:{score:SongSc
   {rows?<div className="capo-advice-options">{rows.slice(0,3).map(row=><section key={row.capo} aria-label={`Capo 方案 ${row.capo}`}><strong>Capo {row.capo} · 按法調性 {row.shape_key}</strong>
    <p>完整按法 {row.covered_chords} / {row.total_chords} · 開放 {row.open_chords} · 橫按 {row.barre_chords}</p>
    <p>按法難度 {row.difficulty} · 換把成本 {row.transition_cost}{preferred!==''?` · 把位差距 ${row.position_penalty}`:''}</p>
-   {row.covered_chords<row.total_chords?<p>部分和弦沒有完整按法；不以單根音代替整個和弦。</p>:null}
-   <button type="button" disabled={disabled||row.covered_chords<row.total_chords||row.total_chords===0} onClick={()=>onChoose(row.capo,row.voicing_plan)}>採用 Capo {row.capo}</button>
+   {/* A few chords without a shape must not hold back the rest of the song. */}
+   {row.covered_chords<row.total_chords?<p>沒有完整按法{row.uncovered_symbols?.length?`：${row.uncovered_symbols.join('、')}`:''}。採用後和弦名稱不變，這幾個暫時沒有按法圖。</p>:null}
+   <button type="button" disabled={disabled||row.covered_chords===0} onClick={()=>onChoose(row.capo,row.voicing_plan)}>採用 Capo {row.capo}</button>
   </section>)}</div>:null}
  </details>;
 }

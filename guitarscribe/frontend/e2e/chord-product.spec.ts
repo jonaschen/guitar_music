@@ -1213,6 +1213,24 @@ test('capo advice explains coverage and movement, preserves the score, and rejec
  for(const width of [390,1440]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 });
 
+test('one chord without a full shape is named and does not lock every Capo choice',async({page})=>{
+ await setup(page);
+ const row={shape_key:'C',difficulty:2.7,open_chords:90,barre_chords:50,transition_cost:.3,position_penalty:0,ranking_score:3,voicing_plan:{}};
+ await page.route('**/scores/capo-recommendations',r=>r.fulfill({json:[
+  {...row,capo:4,covered_chords:163,total_chords:165,uncovered_symbols:['Cmaj9','G13']},
+  {...row,capo:1,covered_chords:0,total_chords:165,uncovered_symbols:['Cmaj9']}]}));
+ let moved:any;await page.route('**/scores/transpose',r=>{const b=r.request().postDataJSON();moved=b;return r.fulfill({json:{...b.score,analysis:{...b.score.analysis,capo:b.capo}}});});
+ await page.getByText('比較較容易的 Capo 按法',{exact:true}).click();
+ await page.getByRole('button',{name:'比較按法方案',exact:true}).click();
+ const choice=page.getByLabel('Capo 方案 4');
+ await expect(choice).toContainText('完整按法 163 / 165');
+ await expect(choice).toContainText('沒有完整按法：Cmaj9、G13');
+ await expect(page.getByRole('button',{name:'採用 Capo 1',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'採用 Capo 4',exact:true}).click();
+ await expect(page.getByLabel('歌曲 Capo')).toHaveValue('4');
+ expect(moved.capo).toBe(4);
+});
+
 test('analysis displays elapsed stage time rather than an invented completion percentage',async({page})=>{
   await setup(page);
   const now=Date.now();let stage='chord_analysis';

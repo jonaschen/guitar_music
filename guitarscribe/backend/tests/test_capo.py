@@ -79,3 +79,23 @@ def test_preferred_position_selects_a_different_path_without_mutating_voicings()
     result = advisor.recommend(score,max_capo=0,preferred_fret=10)[0]
     assert result.position_penalty == 0 and result.voicing_plan == {'c':'high'}
     assert low.difficulty == high.difficulty == 1
+
+
+# 2026-12-26: one Daug or Bbdim out of 165 chords made every Capo choice impossible to adopt.
+OFFERED = ['', 'm', 'sus2', 'sus4', '5', 'dim', 'aug', '7', 'maj7', 'm7', 'm7b5', 'dim7', '6', 'm6', 'add9']
+
+
+def test_every_chord_type_the_app_offers_has_full_shapes_at_every_capo():
+    roots = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+    chords = [ChordEvent(id=f'{root}{quality}', start=i, end=i+1, symbol=f'{root}{quality}')
+              for i, (root, quality) in enumerate((r, q) for r in roots for q in OFFERED)]
+    rows = CapoAdvisor().recommend(SongScore(chords=chords), max_capo=8)
+    assert len(rows) == 9
+    assert {(row.covered_chords, row.total_chords, tuple(row.uncovered_symbols)) for row in rows} == {(180, 180, ())}
+
+
+def test_chords_without_a_full_shape_are_named_once_in_song_order():
+    score = SongScore(chords=[ChordEvent(id=str(i), start=i, end=i+1, symbol=s) for i, s in enumerate(['C', 'Cmaj9', 'N.C.', 'G13', 'Cmaj9'])])
+    for row in CapoAdvisor().recommend(score, max_capo=2):
+        assert row.covered_chords == 1 and row.total_chords == 4
+        assert row.uncovered_symbols == ['Cmaj9', 'G13']

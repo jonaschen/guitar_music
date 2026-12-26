@@ -1,4 +1,5 @@
-"""Bounded standard-tuning slash-chord shapes with explicit bass and full harmony.
+"""Bounded standard-tuning shapes with explicit bass and full harmony: slash chords, and
+root-position chords that have no hand-written shape (dim, aug, sus, dim7, add9, 5).
 
 Search only within a four-fret hand position, allowing open strings and a single
 lowest-fret barre. Unknown qualities stay unsupported rather than losing tones.
@@ -13,8 +14,11 @@ PITCH = {'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,
 INTERVALS = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10),
              'maj7': (0, 4, 7, 11), 'm7': (0, 3, 7, 10),
              '6': (0, 4, 7, 9), 'm6': (0, 3, 7, 9), 'm7b5': (0, 3, 6, 10)}
+ROOT_POSITION = {'dim': (0, 3, 6), 'aug': (0, 4, 8), 'sus2': (0, 2, 7), 'sus4': (0, 5, 7),
+                 'dim7': (0, 3, 6, 9), 'add9': (0, 2, 4, 7), '5': (0, 7)}
 TUNING = (40, 45, 50, 55, 59, 64)
-SYMBOL = re.compile(r'^([A-G](?:#|b)?)(maj7|m7b5|m7|m6|7|6|m)?/([A-G](?:#|b)?)$')
+SYMBOL = re.compile(r'^([A-G](?:#|b)?)(maj7|m7b5|m7|m6|dim7|dim|aug|sus2|sus4|add9|7|6|5|m)?/([A-G](?:#|b)?)$')
+ROOT_SYMBOL = re.compile(r'^([A-G](?:#|b)?)(dim7|dim|aug|sus2|sus4|add9|5)$')
 
 
 def fingering(frets):
@@ -36,15 +40,27 @@ def fingering(frets):
     return tuple(fingers)
 
 
-@lru_cache(maxsize=512)
 def slash_shapes(symbol: str, max_fret: int):
     match = SYMBOL.fullmatch(symbol)
-    if not match or not 0 <= max_fret <= 24:
+    if not match:
         return ()
     root, quality, bass = match.groups()
-    if root not in PITCH or bass not in PITCH:
+    return _complete_shapes(root, {**INTERVALS, **ROOT_POSITION}[quality or ''], bass, max_fret)
+
+
+def root_shapes(symbol: str, max_fret: int):
+    match = ROOT_SYMBOL.fullmatch(symbol)
+    if not match:
         return ()
-    expected = {(PITCH[root] + step) % 12 for step in INTERVALS[quality or '']}
+    root, quality = match.groups()
+    return _complete_shapes(root, ROOT_POSITION[quality], root, max_fret)
+
+
+@lru_cache(maxsize=512)
+def _complete_shapes(root: str, steps: tuple, bass: str, max_fret: int):
+    if root not in PITCH or bass not in PITCH or not 0 <= max_fret <= 24:
+        return ()
+    expected = {(PITCH[root] + step) % 12 for step in steps}
     expected.add(PITCH[bass])
     candidates = {}
     for position in range(max_fret + 1):
@@ -54,7 +70,7 @@ def slash_shapes(symbol: str, max_fret: int):
             if frets in candidates:
                 continue
             pitches = [pitch + fret for pitch, fret in zip(TUNING, frets) if fret is not None]
-            if len(pitches) < max(4, len(expected)) or min(pitches) % 12 != PITCH[bass]:
+            if len(pitches) < (3 if len(expected) == 2 else 4) or min(pitches) % 12 != PITCH[bass]:
                 continue
             # Physical low-to-high string order must also start on the named bass.
             if pitches[0] != min(pitches) or {p % 12 for p in pitches} != expected:
