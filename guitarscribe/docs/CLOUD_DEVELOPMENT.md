@@ -1,0 +1,46 @@
+# 雲端開發（Claude Code cloud session）
+
+用途：在 Claude 的雲端主機上開發與測試，不佔用本機。**雲端 session 不部署**，也不接觸正式資料。
+
+## 第一次設定
+
+1. 在 claude.ai/code 新增環境，名稱 `guitarscribe`。
+2. Network access 選 **Limited**，勾選 Allow package managers，Allowed domains 加入：
+
+   ```text
+   cdn.playwright.dev
+   playwright.download.prss.microsoft.com
+   ```
+
+3. Setup script 貼上 `guitarscribe/infra/cloud_dev/setup.sh` 全文。
+4. 環境變數留空。不要放金鑰、密碼或 `access.json`。
+
+專案套件由 `.claude/settings.json` 的 SessionStart hook 執行 `session-start.sh` 安裝；本機執行時會直接略過。升級 `@playwright/test` 時，要同步修改 `setup.sh` 的版本並重新貼上。
+
+## 分工
+
+| 工作 | 雲端 session | 本機 |
+|---|---|---|
+| 讀程式、TDD、文件、完整測試 | 可以 | 只跑相關測試 |
+| 推送 | 推到自己的分支並開 PR，由 CI 驗證 | 可推 `main` |
+| `cloud_status.py`、`activity_timeline.py` | 沒有憑證，不執行 | 可以 |
+| 打包、備份、部署、啟停 VM | **不可以** | 依 `APP_RELEASE_RUNBOOK.md` |
+
+雲端 session 缺少憑證是刻意的設計，不要要求使用者貼上憑證，也不要重設或重建資源。交付時寫明「尚未部署」，由本機 session 接手。
+
+雲端主機閒置後可能被回收，要保留的內容必須提交並推送。未進 git 的檔案（私人音檔、`output`、筆記）在雲端看不到，屬正常情況。
+
+## 測試指令
+
+Python 路徑兩邊相同：`$HOME/.cache/guitarscribe-runtime/bin/python`（後端，3.11）、`$HOME/.cache/guitarscribe-gateway/bin/python`（雲端入口與發布工具，3.12；本機未必有）。指令見 `CLAUDE.md`，完整定義以 `.github/workflows/ci.yml` 為準。
+
+與 CI 的差異：雲端 session 用 Node 22，CI 用 Node 20；後端直接在主機上跑，CI 用 Docker。放行依據仍是 CI 全綠。
+
+## 工作慣例
+
+- 用繁體中文回報，重點放在使用者價值、驗收條件、風險與證據；技術查核由開發端完成，不推給 PO。
+- 需要 PO 親自聽或操作的項目單獨列出，附最短驗收步驟。
+- 估計類功能（歌詞分配、拍長等）上線前，先拿已由人工確認的資料當答案量準確度，再決定標記規則；「待確認」標太多等於沒標。真實歌詞與樂譜不得寫進測試或文件。
+- 推送會取消同一分支進行中的 CI，等跑完再推文件更新。
+- 測試在高負載下逾時，先單獨重跑，再判斷是負載還是退步。
+- 測試逾時中止可能留下 Vite 佔住連接埠；確認是自己啟動的才停止。
