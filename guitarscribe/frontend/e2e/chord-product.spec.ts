@@ -2024,7 +2024,7 @@ test('PBI-08c triplets share the time of two: (1_ 2_ 3_) is one beat',()=>{
   expect(bar.notes[3].start).toBeCloseTo(1,9);
   expect(parseJianpuBar('( 1_ 2_ 3_ ) 4 5 6',4)).toMatchObject({error:''});
   expect(parseJianpuBar('(1 2 3) 5 6',4).total).toBeCloseTo(4,9);
-  expect(parseJianpuBar('(1_ 2_) 3',4).error).toBe('三連音的括號裡要放 3 個音（例：(1_ 2_ 3_)）。');
+  expect(parseJianpuBar('(1_ 2_) 3',4).error).toBe('三連音的括號裡要放 3 個音，或一長一短 2 個音（例：(1_ 2_ 3_)、(1 2_)）。');
   expect(parseJianpuBar('(1_ 2_ 3_ 4',4).error).toBe('三連音少了「)」。');
 });
 test('PBI-08c lyric syllables line up with sung notes; rests and held beats take none; - keeps a syllable going',()=>{
@@ -2258,6 +2258,7 @@ test('PBI-13f every way of writing in the length table reads as the beats it sta
   const rows=(title:string)=>LENGTH_TABLE.find(s=>s.title===title)!.rows;
   expect(rows('湊滿 1 拍').every(r=>r.beats===1)&&rows('湊滿 2 拍').every(r=>r.beats===2)&&rows('填滿 4 拍的例子').every(r=>r.beats===4)).toBe(true);
   expect(rows('三連音').every(r=>r.write.includes('('))).toBe(true);
+  expect(rows('三連音').map(r=>r.write)).toEqual(expect.arrayContaining(['(5 6_)','(5_ 6)']));expect(JSON.stringify(LENGTH_TABLE)).not.toContain('近似');
   for(const {wrong,right} of WRITING_MISTAKES){expect(parseJianpuBar(wrong,4).error,wrong).not.toBe('');expect(parseJianpuBar(right,4).error,right).toBe('');}
 });
 test('PBI-13f the length table opens inside the melody editor on a phone and leaves the typed notes alone',async({page})=>{
@@ -2475,6 +2476,50 @@ test('PBI-13d the melody editor has it too, at the chosen speed; the first and l
   await page.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.5');
   await page.getByRole('button',{name:'連前後聽 Bar 4',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
   expect(await heard()).toEqual({marks:[2],length:6});
+});
+
+// PBI-13g (PO 2026-12-26): a triplet may hold two notes, one twice as long as the other, for a swung rhythm.
+test('PBI-13g two notes share a triplet when one is twice as long: (5 6_) is two thirds and one third of a beat',()=>{
+  const read=(text:string)=>{const b=parseJianpuBar(text,4);return {error:b.error,total:+b.total.toFixed(9),notes:b.notes.map(n=>[n.degree,+n.start.toFixed(4),+n.beats.toFixed(4)])};};
+  expect(read('(5 6_)')).toEqual({error:'',total:1,notes:[[5,0,.6667],[6,.6667,.3333]]});
+  expect(read('(5_ 6)')).toEqual({error:'',total:1,notes:[[5,0,.3333],[6,.3333,.6667]]});
+  expect(read('(5_ 6__)')).toEqual({error:'',total:.5,notes:[[5,0,.3333],[6,.3333,.1667]]});
+  expect(read('(5__ 6_)')).toEqual({error:'',total:.5,notes:[[5,0,.1667],[6,.1667,.3333]]});
+  expect(read('（５　６＿）')).toEqual(read('(5 6_)'));expect(read("(#5' b6,_)")).toMatchObject({error:'',total:1});
+  expect(read('(0 6_) 5 6 7')).toMatchObject({error:'',total:4,notes:[[0,0,.6667],[6,.6667,.3333],[5,1,1],[6,2,1],[7,3,1]]});
+  // Two notes that are not thirds, and any other number of notes, are still pointed out, with both ways to write it.
+  for(const text of ['(5_ 6_)','(5 6)','(5 6__)','(5. 6_)','(5. 6_.)','(5_)','()','(5__ 6__ 7__ 1__)'])
+    expect(read(text).error,text).toBe('三連音的括號裡要放 3 個音，或一長一短 2 個音（例：(1_ 2_ 3_)、(1 2_)）。');
+  // Three notes read exactly as before, even of different lengths.
+  expect(read('(5_ 6_ 7_)').notes).toEqual([[5,0,.3333],[6,.3333,.3333],[7,.6667,.3333]]);
+  expect(read('(5_. 0__ 6_)')).toEqual({error:'',total:1,notes:[[5,0,.5],[0,.5,.1667],[6,.6667,.3333]]});
+});
+test('PBI-13g a swung pair sounds without a gap and stays whole when a phrase is split into bars',()=>{
+  const tones=tuneOfBar(parseJianpuBar('(5 6_) (5_ 6) 1 -',4).notes,[0,1,3,4],5,'C').map(t=>[t.midi,+t.start.toFixed(3),+t.end.toFixed(3)]);
+  expect(tones).toEqual([[67,0,.667],[69,.667,1],[67,1,1.667],[69,1.667,3],[60,3,5]]);
+  expect(parsePhrase('(5 6_) 5 - (5_ 6) (5 6_) 1 - -',[4,4])).toMatchObject({error:'',texts:['(5 6_) 5 - (5_ 6)','(5 6_) 1 - -']});
+  expect(parsePhrase('5 - - 1_ (5 6_) 1 - - 1_',[4,4]).error).toContain('|');
+  expect(pitchesOf('(5 6_) 1')).toEqual(['5','6','1']);
+});
+test('PBI-13g a bar takes swung pairs next to a full triplet: beats, widths, one 3 per bracket, lyric, saved as typed',async({page})=>{
+  const {saves,input}=await melodyFlowSetup(page);const bar2=page.getByLabel('Bar 2',{exact:true});
+  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  await input(2).fill('(5_ 6_) 1 - -');await expect(bar2.getByRole('alert')).toContainText('一長一短 2 個音');
+  await expect(bar2.getByRole('button',{name:'完成',exact:true})).toBeDisabled();
+  await input(2).fill('(5 6_) (5_ 6_ 7_) (5_ 6) 1');await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
+  await expect(bar2.getByRole('button',{name:'試聽 Bar 2 簡譜',exact:true})).toBeEnabled();
+  await bar2.getByRole('button',{name:'完成',exact:true}).click();
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:2,lyric:'',notation:'(5 6_) (5_ 6_ 7_) (5_ 6) 1'}]);
+  const shown=bar2.getByRole('button',{name:'編輯 Bar 2 簡譜：(5 6_) (5_ 6_ 7_) (5_ 6) 1',exact:true}),notes=shown.locator('.jianpu-note');
+  // One 3 for each bracket, on its second note.
+  expect(await notes.evaluateAll(all=>all.map(n=>n.querySelector('.jianpu-tuplet')?.textContent??''))).toEqual(['','3','','3','','','3','']);
+  // Written lengths: a line under the short notes only.
+  expect(await notes.evaluateAll(all=>all.map(n=>/jianpu-under-(\d)/.exec(n.querySelector('.jianpu-digit')!.className)![1]))).toEqual(['0','1','1','1','1','1','0','0']);
+  const [long,short]=await Promise.all([notes.nth(0).boundingBox(),notes.nth(1).boundingBox()]);expect(long!.width/short!.width).toBeCloseTo(2,1);
+  await bar2.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).fill('一二三四五六七八');await bar2.getByRole('textbox',{name:'Bar 2 歌詞',exact:true}).press('Enter');
+  await expect(shown.locator('.jianpu-lyric')).toHaveText(['一','二','三','四','五','六','七','八']);
+  if(process.env.GUITARSCRIBE_SHOT)await bar2.screenshot({path:process.env.GUITARSCRIBE_SHOT});
 });
 
 // PBI-13e (PO 2026-12-24): write one to four bars, a phrase, together. Bars stay stored one by one.

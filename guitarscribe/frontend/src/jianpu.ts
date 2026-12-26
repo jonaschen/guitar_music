@@ -1,12 +1,21 @@
 /** Jianpu (numbered notation) for one bar, typed the usual way; lengths are in beats of the bar's grid. */
 export type JianpuNote={degree:number;octave:number;accidental:''|'#'|'b';start:number;beats:number;text:string;
-  /** Inside a triplet: three notes share the time of two (PBI-08c). */tuplet?:boolean;
+  /** Inside a triplet: three notes share the time of two (PBI-08c); a long and a short note may fill it too (PBI-13g). */tuplet?:boolean;
+  /** The note that carries the 3: the second one in each bracket. */tupletMark?:boolean;
   /** Opens the bar with -: the note of the bar before goes on (PBI-13e). */held?:boolean};
 export type JianpuBar={notes:JianpuNote[];total:number;error:string};
 
 const HOLD=/^-(_{0,2})(\.?)$/;
 const TOKEN=/^([#b]?)([0-7])([',]*)(_{0,2})(\.?)$/;
 export const HELP='用 1–7 表示音、0 休止、- 延長一拍、_ 半拍、__ ¼ 拍、. 附點、\' 高八度、, 低八度、(1_ 2_ 3_) 三連音。';
+
+const TRIPLET='三連音的括號裡要放 3 個音，或一長一短 2 個音（例：(1_ 2_ 3_)、(1 2_)）。';
+/** Two notes fill a triplet when one is a plain sign twice as long as the other: thirds, shared 2 + 1 or 1 + 2. */
+function fillsTriplet(group:JianpuNote[]){
+  if(group.length!==2)return group.length===3;
+  const [short,long]=group.map(n=>n.beats).sort((a,b)=>a-b);
+  return long===short*2&&(short===.5||short===.25);
+}
 
 /**
  * A phone's Chinese keyboard types full-width digits and symbols (５＿．－＇，（）) and curly quotes; read them as the
@@ -31,11 +40,11 @@ export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
     if(token==='('){if(group)return {notes,total:cursor,error:'三連音少了「)」。'};group=[];continue;}
     if(token===')'){
       if(!group)return {notes,total:cursor,error:`看不懂「)」：${HELP}`};
-      if(group.length!==3)return {notes,total:cursor,error:'三連音的括號裡要放 3 個音（例：(1_ 2_ 3_)）。'};
+      if(!fillsTriplet(group))return {notes,total:cursor,error:TRIPLET};
       // Three notes in the time of two: squeeze the group to two thirds from where it started.
       const from=group[0].start;let at=from;
       for(const n of group){n.start=at;n.beats=n.beats*2/3;n.tuplet=true;at+=n.beats;}
-      cursor=at;group=null;continue;
+      group[1].tupletMark=true;cursor=at;group=null;continue;
     }
     const hold=HOLD.exec(token);
     if(hold){

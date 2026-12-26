@@ -12,7 +12,7 @@ function Table({title,heads,rows}:{title:string;heads:string[];rows:{key:string;
 export function LengthGuide(){
   return <details className="length-guide"><summary>拍長怎麼判斷？</summary>
     <p>先只打音高（例：5 6 1），再按「拍節奏」。也可以邊聽邊數 1 2 3 4：</p>
-    <ul><li>一個數字唱一個音：1 拍，寫 5</li><li>一個數字唱兩個音：各半拍，寫 5_ 6_</li><li>一個數字平均唱三個音：三連音，寫 (5_ 6_ 7_)</li>
+    <ul><li>一個數字唱一個音：1 拍，寫 5</li><li>一個數字唱兩個音：各半拍，寫 5_ 6_</li><li>一個數字平均唱三個音：三連音，寫 (5_ 6_ 7_)</li><li>兩個音一長一短、有搖擺感：寫 (5 6_)</li>
       <li>拖到下一個數字還沒換音：加 -，寫 5 -</li><li>拖過下一個數字，過一半才換音：1½ 拍加半拍，寫 5. 6_</li><li>從前一節拖過來：開頭寫 -（前一節要填滿）</li><li>沒有唱的地方：寫 0</li></ul>
     <p>「拍節奏」只認得半拍和 ¼ 拍：先拍節奏，再加三連音的括號，不然括號和休止會被換掉。</p>
     <p>對照表（點開看寫法）：</p>

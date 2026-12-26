@@ -147,10 +147,9 @@ export function BarMelody({bar,label,onEdit,flow}:{bar:NotePosition;label:string
   const shown=parseJianpuBar(saved,beats),total=Math.max(beats,shown.total);
   // PBI-08c: the bar's lyric sits under its notes, one syllable per sung note.
   const lyric=line?.lyric?.trim()&&!shown.error?alignLyric(line.lyric,shown.notes):null;
-  let run=0;const marks=shown.notes.map(n=>{run=n.tuplet?run+1:0;return !!n.tuplet&&run%3===2;});
   return <>
     <button type="button" className="bar-melody" aria-label={`編輯 ${label} 簡譜：${saved}`} disabled={flow.covered} onClick={start}>
-      {shown.error?<span className="jianpu-raw">{saved}</span>:shown.notes.map((n,i)=><Note key={i} note={n} total={total} mark={marks[i]} lyric={lyric?lyric.syllables[i]:undefined}/>)}
+      {shown.error?<span className="jianpu-raw">{saved}</span>:shown.notes.map((n,i)=><Note key={i} note={n} total={total} mark={!!n.tupletMark} lyric={lyric?lyric.syllables[i]:undefined}/>)}
     </button>
     {lyric&&(lyric.extra||lyric.missing)?<p className="bar-lyric-fit" role="note" aria-label={`${label} 歌詞對齊`}>{lyric.extra?`歌詞比音符多 ${lyric.extra} 字：一字一音，拖長音在歌詞打 -`:`還有 ${lyric.missing} 個音沒有歌詞；拖長音可在歌詞打 -`}</p>:null}
   </>;
