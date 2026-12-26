@@ -1,0 +1,76 @@
+{
+  "release": "releases/2026-12-26-v5",
+  "app_commit": "229934e3a3efb4aa9a6283cfbb62fda08c42a2d4",
+  "app_sha256": "143e6dfe5afbed396e38ef56c7c34fb40573480492653ed95084f9993ff401bf",
+  "app_bytes": 2097140,
+  "previous_release": "releases/2026-12-26-v4 (bb2e772)",
+  "authorized_by": "PO 2026-12-26: 需要 而且我剛剛嘗試選擇 Capo 按法無法採用; then ok, after being told the remaining step was to apply v5 to the live site",
+  "scope": [
+    "BUG-CAPO-01 complete shapes for dim/aug/sus/dim7/add9/5 chords; a few chords without a shape no longer lock every Capo; suggesting and adopting share one chord spelling",
+    "PBI-15a six-beat bars written as 6/8",
+    "PBI-15b suggested steady grid for songs left without one: heard first, saved only on request",
+    "PBI-15c (part) 6/8 audition strums once or twice a bar"
+  ],
+  "remote_ci": [
+    {
+      "run": 51948799528,
+      "commit": "229934e",
+      "result": "success",
+      "frontend_e2e": "487 passed, 7 skipped",
+      "webkit": "56 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "6 passed",
+      "backend": "1693 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "backend_related": "1010 passed, 686 deselected",
+    "focused_browser": "16 passed",
+    "real_song_copy": "song a3be2991 copied to a scratch folder: suggestion heard and applied, Capo 4 adopted, both still there after reload"
+  },
+  "suggestion_accuracy": {
+    "cloud_songs_with_a_grid_set_by_the_user": 2,
+    "tempo_and_meter_match": 2,
+    "but_suggested": 0,
+    "why": "84% and 90% of beats on the grid, under the 90% limit (PBI-15d)",
+    "first_beat": "differs from the user's in both; not known which is right"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261226T130411Z-ff8a13ccb7914ec89028481772139b25.json",
+    "sha256": "e87488e6c7285975ffee7e72afa77e042238a4eb91928a8779145cb48eaf2cc1",
+    "generation": "1798290479698950"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-26-v5/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-hkuvKXJv.js (same name as in the package; contains the new grid text)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active",
+    "grid_suggestion": "a3be2991: 6 beats, 202 BPM, first beat 0.313 s",
+    "capo": "the user's live working score of a3be2991: all 9 Capo choices 165/165 and every suggested shape found after the change; calculation only, nothing saved"
+  },
+  "not_checked": [
+    "pressing 採用 or 套用建議 in a browser on the live site",
+    "the suggested grid by ear",
+    "physical phone"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261226T131347Z-d5f2272170f0481ab07472603e994901.json",
+    "sha256": "f2fca5dae86f6bc4674cb5a8d9660a77d77181e504400b1f77efda79e472385f",
+    "generation": "1798290959060961"
+  },
+  "vm_after": {
+    "state": "running",
+    "note": "woken for this release; the user's browser was active from 13:14Z, so it was left on for them and stops by itself when idle"
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-26-v5/previous. No schema change. Under v4, a song saved as 6/8 is labelled 6/4 on the grid line and its count-in runs at half speed; its saved bars and beats stay correct."
+}
