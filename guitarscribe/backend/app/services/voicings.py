@@ -17,7 +17,8 @@ COMMON_VOICINGS: dict[str, list[dict]] = {
 }
 
 
-ROOT_PITCH = {"C": 8, "C#": 9, "Db": 9, "D": 10, "D#": 11, "Eb": 11, "E": 0, "F": 1, "F#": 2, "Gb": 2, "G": 3, "G#": 4, "Ab": 4, "A": 5, "A#": 6, "Bb": 6, "B": 7}
+ROOT_PITCH = {"C": 8, "C#": 9, "Db": 9, "D": 10, "D#": 11, "Eb": 11, "E": 0, "F": 1, "F#": 2, "Gb": 2, "G": 3, "G#": 4, "Ab": 4, "A": 5, "A#": 6, "Bb": 6, "B": 7,
+              "E#": 1, "Fb": 0, "B#": 8, "Cb": 7}  # Correct spellings such as C#7/E#.
 ROOT_RE = re.compile(r"^([A-G](?:#|b)?)")
 TRIAD_RE = re.compile(r"^([A-G](?:#|b)?)(m)?$")
 EXTENDED_RE = re.compile(r"^([A-G](?:#|b)?)(maj7|m7b5|m7|m6|7|6)$")

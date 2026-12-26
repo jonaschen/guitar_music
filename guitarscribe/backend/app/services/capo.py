@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 
 from ..models.score import SongScore
-from .transposition import TranspositionService
+from .transposition import NOTE_TO_PITCH, TranspositionService
 from .voicings import ChordVoicingProvider
 from .voicing_optimizer import SongVoicingOptimizer, STANDARD_TUNING_MIDI
 
@@ -38,6 +38,8 @@ class CapoAdvisor:
             return []
         target_key = score.key_context.target.key
         preference = score.key_context.accidental_preference
+        source = score.key_context.source
+        semitones = NOTE_TO_PITCH[target_key] - NOTE_TO_PITCH[source.key]
         result = []
         def position_cost(voicing):
             if preferred_fret is None: return 0.0
@@ -64,7 +66,7 @@ class CapoAdvisor:
                 if previous_end is not None and chord.start > previous_end + .001: finish_segment()
                 previous_end = chord.end
                 if chord.symbol == 'N.C.': finish_segment(); continue
-                shape = self.transposition.transpose_chord_symbol(chord.symbol, -capo, preference, score.analysis.mode)
+                _, shape = self.transposition.chord_names(chord.source_symbol or chord.symbol, semitones, capo, preference, source.mode)
                 options = [v for v in self.voicings.get(shape, capo=capo, max_fret=score.guitar.max_fret)
                            if 'incomplete' not in v.tags and 'root-note' not in v.tags]
                 if options: segment.append(options); segment_ids.append(chord.id)

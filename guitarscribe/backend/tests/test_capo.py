@@ -1,6 +1,7 @@
-from app.models.analysis import ChordEvent
+from app.models.analysis import AccidentalPreference, ChordEvent
 from app.models.score import SongScore
 from app.services.capo import CapoAdvisor
+from app.services.transposition import NOTE_TO_PITCH, TranspositionService
 from app.models.analysis import ChordVoicing
 import pytest
 
@@ -99,3 +100,41 @@ def test_chords_without_a_full_shape_are_named_once_in_song_order():
     for row in CapoAdvisor().recommend(score, max_capo=2):
         assert row.covered_chords == 1 and row.total_chords == 4
         assert row.uncovered_symbols == ['Cmaj9', 'G13']
+
+
+def adoptable(score):
+    """What pressing 採用 checks: every suggested shape must exist after the Capo change."""
+    delta = NOTE_TO_PITCH[score.key_context.target.key] - NOTE_TO_PITCH[score.key_context.source.key]
+    for row in CapoAdvisor().recommend(score, max_capo=8):
+        retuned = {c.id: c for c in TranspositionService().transpose_score(score, delta, score.key_context.accidental_preference, row.capo).chords}
+        assert len(row.voicing_plan) == len(score.chords)
+        for identifier, voicing in row.voicing_plan.items():
+            assert voicing in {v.id for v in retuned[identifier].available_voicings}, (row.capo, retuned[identifier].shape_symbol, voicing)
+    return retuned
+
+
+# 2026-12-26: C#7/E# was offered as A7/C# and then rebuilt as A7/Db, so 採用 was refused.
+SPELLED = ['C#7/E#', 'C#/E#', 'Cb', 'Fb/Ab', 'B#m', 'F#/A#', 'Bbm7', 'D', 'Gm7']
+
+
+@pytest.mark.parametrize('mode', ['major', 'minor'])
+@pytest.mark.parametrize('preference', list(AccidentalPreference))
+@pytest.mark.parametrize('target', ['F#', 'G', 'Eb'])
+def test_every_suggested_capo_can_really_be_adopted(mode, preference, target):
+    score = SongScore(chords=[ChordEvent(id=str(i), start=i, end=i+1, symbol=s) for i, s in enumerate(SPELLED)])
+    score.key_context.source.key = score.key_context.target.key = 'F#'; score.key_context.source.mode = mode
+    score.key_context.accidental_preference = preference
+    adoptable(score)  # As analysed: never retuned, names still as detected.
+    score = TranspositionService().transpose_score(score, NOTE_TO_PITCH[target] - NOTE_TO_PITCH['F#'], preference, 3)
+    adoptable(score)
+    # Scores saved before this fix already carry the rewritten name next to the original one.
+    score.chords[0].symbol = 'C#7/F' if target == 'F#' else score.chords[0].symbol
+    adoptable(score)
+
+
+def test_changing_only_the_capo_keeps_chord_names_as_written():
+    score = SongScore(chords=[ChordEvent(id=str(i), start=i, end=i+1, symbol=s) for i, s in enumerate(SPELLED)])
+    retuned = TranspositionService().transpose_score(score, 0, AccidentalPreference.AUTO, 4)
+    assert [c.symbol for c in retuned.chords] == SPELLED
+    # Asking for flats is still a request to rewrite the names.
+    assert TranspositionService().transpose_score(score, 0, AccidentalPreference.FLATS, 4).chords[5].symbol == 'Gb/Bb'

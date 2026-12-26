@@ -76,8 +76,7 @@ class TranspositionService:
         for chord in result.chords:
             if chord.source_symbol is None:
                 chord.source_symbol = chord.symbol
-            chord.symbol = self.transpose_chord_symbol(chord.source_symbol, normalized, accidental_preference, source_mode)
-            chord.shape_symbol = self.transpose_chord_symbol(chord.symbol, -capo_value, accidental_preference, source_mode)
+            chord.symbol, chord.shape_symbol = self.chord_names(chord.source_symbol, normalized, capo_value, accidental_preference, source_mode)
             # A selected physical shape cannot simply be carried across a key or
             # capo change. Rebuild candidates for the new shape and choose the
             # provider's best playable option, so exports and score playback are
@@ -110,6 +109,12 @@ class TranspositionService:
 
         return result
 
+    def chord_names(self, source_symbol: str, semitones: int, capo: int, accidental_preference: AccidentalPreference, mode: str) -> tuple[str, str]:
+        """Sounding name and the shape under the capo. Suggesting and applying a capo must both ask here,
+        because a fingering's id carries the shape's spelling (A7/C# is not found under A7/Db)."""
+        sounding = self.transpose_chord_symbol(source_symbol, semitones, accidental_preference, mode)
+        return sounding, self.transpose_chord_symbol(sounding, -capo, accidental_preference, mode)
+
     def transpose_chord_symbol(
         self,
         symbol: str,
@@ -118,7 +123,8 @@ class TranspositionService:
         mode: str = "major",
     ) -> str:
         match = CHORD_RE.match(symbol)
-        if not match:
+        # Nothing to move: keep names as written (E# must not turn into F) unless a spelling was asked for.
+        if not match or (semitones % 12 == 0 and accidental_preference == AccidentalPreference.AUTO):
             return symbol
 
         root, quality, bass = match.groups()
