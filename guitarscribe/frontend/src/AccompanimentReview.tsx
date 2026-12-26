@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import {scoreBeatSeconds} from './constantBeatGrid';
 import type { SongScore } from "./types";
 import { measureLayout } from "./measureLayout";
 import { notationBars } from "./melodyNotation";
@@ -51,7 +52,7 @@ export function AccompanimentReview({ score, sourceAvailable, playing, preparing
     <p className="review-chords" aria-label="本段和弦">{chords.length ? chords.map(c => c.symbol).join(" → ") : "這段沒有和弦事件"}</p>
     <div className="review-bar-list" aria-label="本段小節和弦">
       {selected.map(bar => {
-        const layout = measureLayout(score.beats,bar.start,bar.end,score.analysis.bpm);
+        const layout = measureLayout(score.beats,bar.start,bar.end,60/scoreBeatSeconds(score));
         const entries = score.chords.filter(c => c.end > bar.start && c.start < bar.end);
         return <article key={`${bar.number}-${bar.start}`} className={playhead >= bar.start && playhead < bar.end && playing ? "review-bar is-playing" : "review-bar"}>
           <header><strong>Bar {bar.number}</strong><small>{bar.start.toFixed(1)}–{bar.end.toFixed(1)} 秒</small></header>

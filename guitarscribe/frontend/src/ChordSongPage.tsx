@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode} from 'react';
+import {scoreBeatSeconds} from './constantBeatGrid';
 import {AccompanimentReview, type ReviewMode} from './AccompanimentReview';
 import {readingBars,fullNotePositions} from './songNoteTimeline';
 import {SongNotesProvider,LocatedSongNotes,useSongNotes,type ScoreWrites} from './SongNotes';
@@ -154,7 +155,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     {onPlayTune&&tune.bars.length?<div className="song-controls tune-controls"><button type="button" aria-label="聽簡譜" title="從目前位置起，播放填好的簡譜" onClick={playTune}>♪ 聽簡譜</button>{tuneControls()}</div>:null}
     <div className="notation-sheet" aria-label="和弦譜" ref={sheetRef}>
       {bars.map((bar,barIndex)=>{
-        const layout=measureLayout(score.beats,bar.start,bar.end,score.analysis.bpm);
+        const layout=measureLayout(score.beats,bar.start,bar.end,60/scoreBeatSeconds(score));
         const entries=score.chords.filter(c=>c.end>bar.start&&c.start<bar.end);
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
         return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>

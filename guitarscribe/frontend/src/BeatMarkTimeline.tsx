@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {beatSeconds, firstDownbeat, type ConstantGrid} from './constantBeatGrid';
+import {beatSeconds, firstDownbeat, tempoName, type ConstantGrid} from './constantBeatGrid';
 import {energyEnvelope, gridFromMarks, type MarkFit} from './beatMarks';
 import {loadSpectrumAudio} from './spectrumAudioLoader';
 
@@ -61,7 +61,7 @@ export function BeatMarkTimeline({api, job, duration, window: view, grid, playhe
   return <div className="beat-timeline" role="group" aria-label="拍點時間軸">
     <p className="beat-timeline-help">播放時聽到一拍就按下方的「標記拍點」（電腦可按空白鍵）；也可以直接點時間軸上的聲音高峰。<strong>第一下請標在小節的第一拍</strong>。點標記可刪除。</p>
     {fit ? <p className="beat-timeline-preview" role="status">
-      {`預覽：♩=${+fit.grid.bpm.toFixed(2)}・第一拍 ${fit.grid.anchor.toFixed(2)} 秒（標記與拍線平均相差 ${Math.round(fit.errorMs)} 毫秒）。虛線是預覽的拍線。`}
+      {`預覽：${tempoName(fit.grid.bpm, fit.grid.beatsPerBar)}・第一拍 ${fit.grid.anchor.toFixed(2)} 秒（標記與拍線平均相差 ${Math.round(fit.errorMs)} 毫秒）。虛線是預覽的拍線。`}
       <button type="button" onClick={() => { onApply(fit.grid); setFit(null); }}>套用</button>
       <button type="button" onClick={() => setFit(null)}>取消</button>
     </p> : null}

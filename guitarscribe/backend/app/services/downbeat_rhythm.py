@@ -28,8 +28,8 @@ def _observed_events(score: SongScore, *, every_beat: bool):
 
     if score.analysis.timing_status == 'unmetered':
         raise ValueError('拍格尚未確認，無法按小節刷奏。')
-    if score.analysis.time_signature not in {'3/4', '4/4'}:
-        raise ValueError('每小節一下目前支援 3/4 或 4/4 拍。')
+    if score.analysis.time_signature not in {'3/4', '4/4', '6/8'}:
+        raise ValueError('每小節一下目前支援 3/4、4/4 或 6/8 拍。')
     duration = score.song.duration_seconds
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError('Invalid audio duration')

@@ -73,9 +73,11 @@ def audition_manifest(score,content='chord',pulse='original',preview=None):
         ring=[c.end for c in chords]
         for i in range(len(chords)-2,-1,-1):
             if pitches[i] and pitches[i+1] and abs(chords[i].end-chords[i+1].start)<1e-9:ring[i]=ring[i+1]
+        # 6/8 is felt in two groups of three, so "two" is twice a bar there.
+        group=3 if score.analysis.time_signature=='6/8' else 2
         attacks=[]
         for start,end,beat,ordinal,limit,has_next in units:
-            if pulse=='bar' and beat!=1 or pulse=='two' and ordinal%2:continue
+            if pulse=='bar' and beat!=1 or pulse=='two' and ordinal%group:continue
             attacks.append((start,beat,limit))
             if pulse=='half' and has_next:attacks.append(((start+end)/2,0,limit))
         events=[e for e in base.events if e.track!='guitar'];starts=[c.start for c in chords]

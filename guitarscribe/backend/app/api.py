@@ -447,6 +447,18 @@ async def get_local_timing_preview(job_id: str, job_service: AnalysisJobService 
     return await asyncio.to_thread(preview_for_job, job, job_service.store.job_dir(job_id))
 
 
+@app.get('/api/v1/jobs/{job_id}/grid-suggestion', tags=['Analysis jobs'])
+async def get_grid_suggestion(job_id: str, job_service: AnalysisJobService = Depends(get_job_service)):
+    from .services.grid_suggestion import suggest_for_job
+    try:
+        job = job_service.get(job_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, 'Analysis job not found') from exc
+    if job.status != JobStatus.COMPLETED or job.score is None:
+        raise HTTPException(409, 'A grid suggestion is available after analysis completes')
+    return await asyncio.to_thread(suggest_for_job, job, job_service.store.job_dir(job_id))
+
+
 def require_note_source(job_id, service):
     try:
         job = service.get(job_id)

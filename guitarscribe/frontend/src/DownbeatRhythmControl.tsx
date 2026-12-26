@@ -2,7 +2,7 @@ import type {SongScore} from './types';
 
 /** Uses the shared score, autosave and undo path; no separate player state. */
 export function DownbeatRhythmControl({score,onCommit}:{score:SongScore;onCommit:(base:SongScore,next:SongScore)=>boolean}) {
-  if(score.analysis.timing_status==='unmetered'||!['3/4','4/4'].includes(score.analysis.time_signature)||!score.beats.length)return null;
+  if(score.analysis.timing_status==='unmetered'||!['3/4','4/4','6/8'].includes(score.analysis.time_signature)||!score.beats.length)return null;
   const selected=score.rhythm.pattern_id==='observed-downbeats-v1';
   const eachBeat=score.rhythm.pattern_id==='observed-quarter-beats-v1';
   const meter=Number(score.analysis.time_signature[0]);

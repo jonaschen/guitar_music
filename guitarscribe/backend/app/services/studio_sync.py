@@ -437,7 +437,8 @@ def project_studio_score(
     if intervals:
         median_dt = statistics.median(intervals)
         if median_dt > 0:
-            bpm = round(max(20.0, min(300.0, 60.0 / median_dt)), 1)
+            # Saved tempo counts quarter notes; one beat is an eighth note in 6/8.
+            bpm = round(max(20.0, min(300.0, 60.0 / median_dt * 4 / base_score.analysis.beat_unit)), 1)
 
     projected_chords: list[ChordEvent] = []
     for seg in chord_doc['segments']:

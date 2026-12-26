@@ -1,4 +1,5 @@
 import {TonalHypothesisPanel} from './TonalHypothesisPanel';
+import {tempoName} from './constantBeatGrid';
 import {stopReference} from './TheoryAudio';
 import {mobileDemoUrl} from './MobileDemoPage';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -313,7 +314,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
     try{
       const next=regridRoots(doc,scoreGrid),time=audioState==='playing'?player.read():position;player.stop();
       if(sheet.update(next)){setSelected((next.segments.find(s=>time>=s.start&&time<s.end)??next.segments[0]).id);setTrial(null);setPlan(null);
-        setGridNotice(`已依和弦譜的拍格重新分段（♩=${+scoreGrid.bpm.toFixed(2)}・每小節 ${scoreGrid.beats} 拍）。${sheet.version?'原本的分段已存進「歷次保存」，':''}按「復原」可退回。`);}
+        setGridNotice(`已依和弦譜的拍格重新分段（${tempoName(scoreGrid.bpm,scoreGrid.beats)}・每小節 ${scoreGrid.beats} 拍）。${sheet.version?'原本的分段已存進「歷次保存」，':''}按「復原」可退回。`);}
     }catch(error){setGridNotice(String(error));}
   },[doc,scoreGrid,editable]);
   const candidateBusy=['running','cancelling'].includes(evidence.state);

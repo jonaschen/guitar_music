@@ -20,6 +20,17 @@ class AnalysisSummary(BaseModel):
     confidence: float = 0.0
     warnings: list[str] = Field(default_factory=list)
 
+    @property
+    def beat_unit(self) -> int:
+        """Note value of one saved beat: 4 = quarter, 8 = eighth as in 6/8."""
+        unit = self.time_signature.partition('/')[2]
+        return int(unit) if unit.isdigit() and int(unit) > 0 else 4
+
+    @property
+    def beat_seconds(self) -> float:
+        """Length of one saved beat; bpm counts quarter notes, whatever the meter."""
+        return 60 / max(self.bpm, 1) * 4 / self.beat_unit
+
 class KeySignature(BaseModel):
     key: str = "C"
     mode: str = "major"

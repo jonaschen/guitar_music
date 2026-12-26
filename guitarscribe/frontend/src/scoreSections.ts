@@ -1,4 +1,5 @@
 import type {SongScore} from './types';
+import {scoreBeatSeconds} from './constantBeatGrid';
 import type {StructureDocument} from './songStructureDocument';
 import {readingBars} from './songNoteTimeline';
 
@@ -46,7 +47,7 @@ export function alignStructure(doc:StructureDocument,score:SongScore,structureVe
   const follow=score.sections_from?.structure_version===structureVersion&&(score.sections??[]).map(s=>s.id).join('|')===ids;
   const placed=follow?score:sectionsFromStructure({...score,sections_from:null},doc,structureVersion);
   if(!placed||(placed.sections??[]).map(s=>s.id).join('|')!==ids)return null;
-  const times=sectionTimes(placed),halfBeat=30/(score.analysis.bpm||120),moves:SectionMove[]=[];
+  const times=sectionTimes(placed),halfBeat=scoreBeatSeconds(score)/2,moves:SectionMove[]=[];
   const sections=doc.sections.map((s,i)=>{
     const start=i===0?0:+times[i].start.toFixed(6),end=i+1<doc.sections.length?+times[i+1].start.toFixed(6):doc.source.duration;
     // Following: the grid moved the bar, but a bar that was a far guess on entry still needs the user.

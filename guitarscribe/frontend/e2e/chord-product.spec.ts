@@ -1439,7 +1439,7 @@ test('simplified chord candidate reports nothing to change, server errors and st
 });
 
 // PBI-07a: confirm or set a constant beat grid, then read chords by bar.
-import {applyConstantGrid, buildGridBeats, gridFromScore, gridSummary, tapTempo, validateGrid} from '../src/constantBeatGrid';
+import {applyConstantGrid, buildGridBeats, gridFromScore, gridSummary, scoreBeatSeconds, tapTempo, validateGrid} from '../src/constantBeatGrid';
 test('constant beat grid numbers bar 1 from the first downbeat and keeps a short pickup',()=>{
   const at=(beats:any[])=>beats.map(b=>[+b.time.toFixed(3),b.beat,b.measure]);
   expect(at(buildGridBeats({bpm:120,beatsPerBar:4,anchor:1.3},5))).toEqual([[0.3,3,0],[0.8,4,0],[1.3,1,1],[1.8,2,1],[2.3,3,1],[2.8,4,1],[3.3,1,2],[3.8,2,2],[4.3,3,2],[4.8,4,2]]);
@@ -1475,6 +1475,23 @@ test('tap tempo needs four taps and ignores one stray tap',()=>{
   expect(tapTempo([10,10.46,10.93,11.39,11.6,12.32])).toBeCloseTo(130.4,0);
 });
 
+// PBI-15a: six beats in a bar are eighth notes; the saved tempo keeps counting quarter notes for exports.
+test('a six-beat bar is written as 6/8 and every beat keeps its seconds',()=>{
+  const grid={bpm:202,beatsPerBar:6,anchor:.313};
+  expect(gridSummary(grid)).toBe('♪=202（♩.=67.33）・每拍 0.30 秒・6/8・第 1 小節從 0.31 秒開始');
+  const next=applyConstantGrid(score as any,grid);
+  expect(next.analysis).toMatchObject({time_signature:'6/8',bpm:101});
+  expect(scoreBeatSeconds(next)).toBeCloseTo(60/202,9);
+  expect(next.beats[1].time-next.beats[0].time).toBeCloseTo(60/202,5);
+  expect(gridFromScore(next)).toEqual(grid);
+  // Detected 6/8 without a grid set by hand is read back in beats too.
+  expect(gridFromScore({...next,provenance:score.provenance} as any)).toMatchObject({beatsPerBar:6,bpm:202});
+  expect(readingBars(next)[1].end-readingBars(next)[1].start).toBeCloseTo(6*60/202,4);
+  // Songs saved as 6/4 before this change keep their own numbers.
+  expect(scoreBeatSeconds({...next,analysis:{...next.analysis,time_signature:'6/4',bpm:202}})).toBeCloseTo(60/202,9);
+  expect(scoreBeatSeconds(score as any)).toBeCloseTo(.5,9);
+});
+
 const plainTimeline={...score,analysis:{...score.analysis,timing_status:'unmetered',bpm:0,time_signature:''},beats:[],
   chords:[{...score.chords[0],end:3.217},{...score.chords[0],id:'g',symbol:'G',start:3.217,end:8}]};
 async function countClicks(page:any){await page.addInitScript(()=>{const w=window as any;w.__osc=0;const o=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){w.__osc++;return o.call(this);};});}
@@ -1507,6 +1524,54 @@ test('a song without a beat grid gets one on the beat-grid page and switches to 
   await page.getByRole('button',{name:'復原',exact:true}).click();
   await expect(page.getByLabel('和弦時間表')).toBeVisible();
   await expect(summary).toContainText('尚未設定拍格');
+});
+// PBI-15b: the grid closest to the analysed beats is offered, heard first, and saved only when the player applies it.
+const slowRock={bpm:202,beats_per_bar:6,anchor:.313,first_beat:'likely',beats_on_grid:767,beats_total:789,downbeats_on_grid:150,downbeats_total:159};
+const offerGrid=(page:any,suggestion:any,extra:any={})=>page.route('**/api/v1/jobs/product-job/grid-suggestion',(r:any)=>r.fulfill({json:{job_id:'product-job',duration_seconds:8,source_start_seconds:0,reason:'steady_grid',suggestion,...extra}}));
+test('a suggested 6/8 grid is heard without saving, applied on request, and undone in one step',async({page})=>{
+  await countClicks(page);await offerGrid(page,slowRock);await setup(page,plainTimeline);
+  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({contentType:'audio/wav',body:sourceWav()}));
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'gridded'}});});
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await expect(summary).toContainText('有建議拍格：6/8・♪=202');
+  await summary.getByRole('button',{name:'設定拍格',exact:true}).click();
+  const offer=gridPage(page).getByRole('group',{name:'建議拍格',exact:true});
+  await expect(offer).toContainText('♪=202（♩.=67.33）・每拍 0.30 秒・6/8・第 1 小節從 0.31 秒開始');
+  await expect(offer).toContainText('789 個拍點有 767 個對得上');
+  await expect(offer).not.toContainText('不確定');
+  // The page's starting 120 BPM is nobody's choice, so nothing is claimed about how well it fits.
+  await expect(page.getByLabel('小節對齊建議')).toHaveCount(0);
+  await offer.getByRole('button',{name:'試聽建議',exact:true}).click();
+  await expect(metronome(page).getByLabel('速度（每分鐘拍數）')).toHaveValue('202');
+  await expect(metronome(page).getByRole('button',{name:'停止',exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>(window as any).__osc)).toBeGreaterThan(3);
+  await page.waitForTimeout(1500);expect(saved).toBeUndefined();
+  await offer.getByRole('button',{name:'套用建議',exact:true}).click();
+  await expect(offer).toHaveCount(0);
+  await expect.poll(()=>saved?.score?.analysis?.time_signature).toBe('6/8');
+  expect(saved.score.analysis.bpm).toBe(101);
+  expect(saved.score.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['c',0,3.217],['g',3.217,8]]);
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(page.getByLabel('和弦譜')).toBeVisible();
+  await expect(summary).toContainText('♪=202（♩.=67.33）');
+  const pulse=page.getByLabel('撥奏頻率');
+  await expect(pulse.locator('option')).toHaveText(['沿用原刷奏','每小節一次','每小節兩次','每拍一次','每拍兩次']);
+  await expect(pulse.locator('option[value=two]')).toHaveJSProperty('disabled',false);await expect(pulse.locator('option[value=half]')).toHaveJSProperty('disabled',true);
+  for(const width of [390,1440]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(page.getByLabel('和弦時間表')).toBeVisible();
+  await expect(summary).toContainText('有建議拍格');
+});
+test('an uncertain first beat is said out loud, and a mismatched or missing suggestion offers nothing',async({page})=>{
+  await offerGrid(page,{...slowRock,bpm:122.03,beats_per_bar:4,first_beat:'unsure'});await setup(page,plainTimeline);
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await summary.getByRole('button',{name:'設定拍格',exact:true}).click();
+  await expect(gridPage(page).getByRole('group',{name:'建議拍格',exact:true})).toContainText('第 1 拍是哪一拍不確定');
+  for(const [suggestion,extra] of [[slowRock,{job_id:'other'}],[slowRock,{duration_seconds:9}],[{...slowRock,bpm:'202'},{}],[{...slowRock,anchor:99},{}],[null,{reason:'no_steady_grid'}]] as any[]){
+    await offerGrid(page,suggestion,extra);const asked=page.waitForResponse('**/grid-suggestion');await page.reload();await asked;
+    await expect(summary).toContainText('尚未設定拍格');await expect(summary).not.toContainText('建議');
+  }
 });
 test('the beat-grid page nudges tempo and first beat live, refuses bad input, and loops chosen seconds',async({page})=>{
   await setup(page);

@@ -6,6 +6,13 @@ export const MANUAL_GRID_VERSION='manual-constant-grid-v1';
 const EPS=1e-6;
 
 export const beatSeconds=(grid:ConstantGrid)=>60/grid.bpm;
+/** Six beats in a bar are eighth notes felt in two groups of three: 6/8. */
+const beatUnit=(beatsPerBar:number)=>beatsPerBar===6?8:4;
+export const meterName=(beatsPerBar:number)=>`${beatsPerBar}/${beatUnit(beatsPerBar)}`;
+/** Tempo as printed on a score; in 6/8 also the slower pulse a player taps. */
+export const tempoName=(bpm:number,beatsPerBar:number)=>beatUnit(beatsPerBar)===8?`♪=${+bpm.toFixed(2)}（♩.=${+(bpm/3).toFixed(2)}）`:`♩=${+bpm.toFixed(2)}`;
+/** Seconds per beat of a saved score: its bpm counts quarter notes, while one beat may be an eighth. */
+export const scoreBeatSeconds=(score:SongScore)=>60/Math.max(score.analysis.bpm,1)*4/(Number(score.analysis.time_signature.split('/')[1])||4);
 const mod=(n:number,m:number)=>((n%m)+m)%m;
 
 /** Earliest downbeat at or after 0: bar 1 starts here, earlier beats are a pickup (measure 0). */
@@ -46,12 +53,12 @@ export function validateGrid(grid:ConstantGrid,duration:number){
 }
 
 export const gridSummary=(grid:ConstantGrid)=>
-  `♩=${+grid.bpm.toFixed(2)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${grid.beatsPerBar}/4・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
+  `${tempoName(grid.bpm,grid.beatsPerBar)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${meterName(grid.beatsPerBar)}・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
 
 /** Rebuild only the beat grid; chords, melody and lyrics keep their seconds. */
 export function applyConstantGrid(score:SongScore,grid:ConstantGrid):SongScore{
   return {...score,
-    analysis:{...score.analysis,timing_status:'metered',bpm:grid.bpm,time_signature:`${grid.beatsPerBar}/4`},
+    analysis:{...score.analysis,timing_status:'metered',bpm:grid.bpm*4/beatUnit(grid.beatsPerBar),time_signature:meterName(grid.beatsPerBar)},
     beats:buildGridBeats(grid,score.song.duration_seconds),
     provenance:{...score.provenance,tempo_map_version:MANUAL_GRID_VERSION,
       parameters:{...score.provenance.parameters,manual_grid_bpm:grid.bpm,manual_grid_beats_per_bar:grid.beatsPerBar,manual_grid_anchor:grid.anchor}}};

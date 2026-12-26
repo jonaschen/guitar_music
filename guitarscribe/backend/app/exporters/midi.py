@@ -188,7 +188,7 @@ def _rhythm_accent(score: SongScore, slot: int) -> float:
 
 
 def _rhythm_slots(score: SongScore):
-    """One shared pattern phase, interpolated on the existing quarter-note grid.
+    """One shared pattern phase, interpolated on the existing beat grid.
 
     Before/after available beats (or without beats), extrapolate using BPM.
     This is accompaniment scheduling, not a correction to the detected grid.
@@ -197,7 +197,7 @@ def _rhythm_slots(score: SongScore):
     """
     beat_info = sorted({beat.time: beat for beat in score.beats}.values(), key=lambda beat: beat.time)
     beats = [beat.time for beat in beat_info]
-    beat_seconds = 60 / max(score.analysis.bpm, 1)
+    beat_seconds = score.analysis.beat_seconds
     step = 4 / max(score.rhythm.subdivision, 1)
     origin = beats[0] if beats else 0.0
     limit = max([score.song.duration_seconds, *(chord.end for chord in score.chords)])

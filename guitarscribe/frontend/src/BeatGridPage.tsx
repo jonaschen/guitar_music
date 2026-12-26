@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SongScore} from './types';
-import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import type {GridSuggestion} from './gridSuggestion';
 import {BeatMarkTimeline} from './BeatMarkTimeline';
 import {barPhaseSuggestion,shiftBeats} from './barPhase';
 
@@ -8,7 +9,7 @@ const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const fmt=(v:number,d:number)=>String(+v.toFixed(d));
 type Range={start:number;end:number;from:number};
-type Props={score:SongScore;playhead:number;playing:boolean;
+type Props={score:SongScore;suggestion:GridSuggestion|null;playhead:number;playing:boolean;
   onPlay:(range:Range,beats:SongScore['beats'])=>void;onStop:()=>void;
   /** Every valid adjustment goes straight into the working score. */
   onChange:(grid:ConstantGrid)=>void;onClose:()=>void;
@@ -18,7 +19,7 @@ type Props={score:SongScore;playhead:number;playing:boolean;
   api:string;job:string|undefined};
 
 /** Beat-grid page: tune tempo, then the first beat, against a looping metronome over the original. */
-export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
+export function BeatGridPage({score,suggestion,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
   const duration=score.song.duration_seconds,saved=gridFromScore(score);
   const [grid,setGrid]=useState<ConstantGrid>(()=>saved??{bpm:score.analysis.bpm>0?+score.analysis.bpm.toFixed(2):120,beatsPerBar:Number(score.analysis.time_signature.split('/')[0])||4,anchor:0});
   const [text,setText]=useState({bpm:fmt(grid.bpm,2),anchor:fmt(grid.anchor,3)});
@@ -35,6 +36,8 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
   const window_={start:loopStart,end:Math.min(duration,loopStart+loopLength)};
 
   const set=(next:ConstantGrid)=>{setGrid(next);setText({bpm:fmt(next.bpm,2),anchor:fmt(next.anchor,3)});onChange(next);};
+  // Hearing a suggestion changes only what this page plays; 套用 is what saves it.
+  const preview=(next:ConstantGrid)=>{setGrid(next);setText({bpm:fmt(next.bpm,2),anchor:fmt(next.anchor,3)});setListening(true);};
   const typed=(field:'bpm'|'anchor',value:string)=>{
     const nextText={...text,[field]:value};setText(nextText);
     const next={...grid,bpm:Number(nextText.bpm),anchor:Number(nextText.anchor)};
@@ -65,17 +68,22 @@ export function BeatGridPage({score,playhead,playing,onPlay,onStop,onChange,onCl
       <button type="button" className="primary-action" onClick={()=>{if(listening)onStop();onClose();}}>回到和弦譜</button>
     </header>
     <p role="status">{saved?gridSummary(saved):'尚未設定拍格：先按「播放循環」聽，再調速度和第一拍。'}</p>
+    {!saved&&suggestion?<div className="beat-grid-control" role="group" aria-label="建議拍格">
+      <p className="beat-grid-summary"><strong>建議拍格</strong> {gridSummary(suggestion.grid)}
+        <button type="button" onClick={()=>preview(suggestion.grid)}>試聽建議</button><button type="button" onClick={()=>set(suggestion.grid)}>套用建議</button></p>
+      <p className="beat-grid-note">依分析到的拍點估計：{suggestion.beatsTotal} 個拍點有 {suggestion.beatsOnGrid} 個對得上。{suggestion.firstBeatSure?'':'第 1 拍是哪一拍不確定，套用後可用「小節線延後一拍」調整。'}試聽不會存檔，請用耳朵確認後再套用。</p>
+    </div>:null}
     <ol className="beat-grid-steps">
       <li>先調<strong>速度</strong>，讓拍子聲和音樂一樣快（不再越來越前或越後）。</li>
       <li>再調<strong>第一拍</strong>，讓重音落在小節的第一拍上。</li>
       <li>重複 1、2 微調；可把循環移到歌曲後段，檢查後面也對得上。</li>
     </ol>
-    {phase?<p className="beat-grid-note beat-phase-hint" role="note" aria-label="小節對齊建議">{phase.best===0
+    {phase&&(saved||listening)?<p className="beat-grid-note beat-phase-hint" role="note" aria-label="小節對齊建議">{phase.best===0
       ?`目前排法和換和弦位置一致：換和弦最常落在第 1 拍（${phase.counts[0]}/${phase.total} 次）。`
       :<>換和弦最常落在目前的第 {phase.best+1} 拍（{phase.counts[phase.best]}/{phase.total} 次，第 1 拍 {phase.counts[0]} 次）{phase.clear?'':'，差距不大'}。和弦時間也是估計，請到鼓聲清楚的段落聽重音再決定。
         <button type="button" onClick={()=>set(shiftBeats(heard,phase.best,duration))}>{`試聽：把第 ${phase.best+1} 拍當第 1 拍`}</button></>}</p>:null}
     <p className="beat-grid-note">每次調整都會立刻存入樂譜，其他畫面同步生效；整段調整可用「復原」一次還原。</p>
-    <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+    <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n===6?`6（${meterName(6)}）`:n}</option>)}</select></label>
     {error?<p role="alert">{error}</p>:null}
     <BeatMarkTimeline api={api} job={job} duration={duration} window={window_} grid={heard} playhead={playhead} onApply={set} onMarkNow={registerMark}/>
     <div className="metronome-bar" role="group" aria-label="節拍器播放列">

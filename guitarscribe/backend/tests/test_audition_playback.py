@@ -94,3 +94,11 @@ async def test_api_rejects_another_songs_preview_even_if_duration_matches():
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test') as c:
         r=await c.post('/scores/audition-playback?pulse=one&source_job=song-b',json=s.model_dump(mode='json'))
         assert r.status_code==422 and '來源與目前樂譜不符' in r.text
+
+
+@pytest.mark.parametrize('pulse,beats', [('bar', [0, 6]), ('two', [0, 3, 6, 9]), ('one', list(range(12)))])
+def test_six_eight_strums_once_or_twice_a_bar(pulse, beats):
+    s = score(); s.song.duration_seconds = 3.6; s.analysis.time_signature = '6/8'; s.analysis.bpm = 100
+    s.beats = [BeatInfo(time=round(i*.3, 6), beat=i % 6+1, measure=i//6+1) for i in range(12)]
+    s.chords[1].end = 3.6
+    assert [e.start for e in guitar(s, 'chord', pulse)] == [round(b*.3, 6) for b in beats]
