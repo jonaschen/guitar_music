@@ -1,0 +1,70 @@
+{
+  "release": "releases/2026-12-26-v4",
+  "app_commit": "bb2e7720edb58e39e3e15264d8373c3d7b46c3a7",
+  "app_sha256": "d2216a3ba33d4ff37573a35944adb0b8bca05555233d805a8d08516e43db485b",
+  "app_bytes": 2093872,
+  "previous_release": "releases/2026-12-26-v1 (2300ec7)",
+  "skipped_names": "v2 (dc06fd5) and v3 (3caf50d) were packaged locally only, replaced by later commits before CI finished; never uploaded or applied",
+  "authorized_by": "PO 2026-12-26: 開始做 PBI-13g，完成後直接部署; 順便修三連音用 - 拖長時顯示成附點的問題; 好，一起修，CI 通過後直接部署; CI 通過了就部署",
+  "scope": [
+    "PBI-13g two-note (long-short) triplets, and held triplets no longer drawn as dotted",
+    "PBI-13h every jianpu length drawn with the signs it was written with"
+  ],
+  "remote_ci": [
+    {
+      "run": 51935445394,
+      "commit": "bb2e772",
+      "result": "success",
+      "frontend_e2e": "483 passed, 7 skipped",
+      "webkit": "56 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "52 passed (PBI-08, 12, 13, 14 and jianpu; Chromium)",
+    "tdd": "PBI-13g, the held-triplet drawing and PBI-13h tests red first",
+    "note": "one PBI-13c audition test failed once under 3 workers, then passed 4/4 alone, in later local runs and in remote CI"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261226T105746Z-6782103068934e9486579b7ab6916e94.json",
+    "sha256": "f85c981ec7b3dcd9e32960539db7d1dc94fa349a544006d87b282c1e7e0b747e"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-26-v4/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-CbHRCaT9.js (same name as in the package; contains the new triplet text)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "not_checked": [
+    "the new signs on a real song on the live site",
+    "physical phone"
+  ],
+  "operation_note": "The IAP SSH session dropped during two backups; each backup finished on the host. The release was applied detached from SSH (setsid nohup, log polled), so a dropped session could not interrupt it.",
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261226T110740Z-b05c1daa0d864793be38fd0ce840b2e6.json",
+    "sha256": "43abddb4dbbfad3ba06df825356ab48f0bc630e7034b6ffa6b4bffeead6003b7",
+    "also_timer": "backups/manifests/20261226T111201Z-0d5e89b149114eb199e220633cf1ed53.json"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261226T111546Z-2be591a9aa5341869ecc054e67aa02ad.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 69009,
+    "remaining_seconds": 74991
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-26-v4/previous. No schema change. The older app shows bars written with the two-note form as raw text; nothing is lost."
+}
