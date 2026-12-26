@@ -15,13 +15,19 @@ import type {NotePosition} from './songNoteTimeline';
 const KEYS:[string,string][]=[['-','延長一拍'],['_','半拍'],['.','附點'],["'",'高八度'],[',','低八度'],['#','升'],['b','降'],['0','休止'],['(','三連音開始'],[')','三連音結束']];
 const ATTACH=new Set(['_','.',"'",',',')']);
 
+/** What a triplet's last note is held on for: a dash for each beat, then a shorter one with its own underline. */
+function Tail({beats}:{beats:number}){
+  const whole=Math.floor(beats+1e-9),part=beats-whole;
+  return <span className="jianpu-dash">{' –'.repeat(whole)}{part>1e-9?<> <span className={`jianpu-under-${part<=.375?2:1}`}>–{part===.75||part===.375?'.':''}</span></>:null}</span>;
+}
+
 function Note({note,total,mark,lyric}:{note:JianpuNote;total:number;mark:boolean;lyric?:string|null}){
-  // Underlines follow the written length: a triplet's 1_ still has one line.
-  const written=note.tuplet?note.beats*1.5:note.beats,dots=Math.abs(note.octave),under=written<1-1e-9?(written<=.375?2:1):0;
+  // Underlines follow the written length: a triplet's 1_ still has one line, also when it is held on.
+  const written=note.tuplet?(note.beats-(note.tail??0))*1.5:note.beats,dots=Math.abs(note.octave),under=written<1-1e-9?(written<=.375?2:1):0;
   return <span className="jianpu-note" data-beats={String(+note.beats.toFixed(4))} style={{flex:`0 0 ${note.beats/total*100}%`}}>
     <span className="jianpu-dots" aria-hidden>{mark?<span className="jianpu-tuplet">3</span>:null}{note.octave>0?'•'.repeat(dots):'\u00a0'}</span>
-    <span className="jianpu-line"><span className={`jianpu-digit jianpu-under-${under}`}>{note.accidental==='b'?'♭':note.accidental}{note.held?'–':note.degree}{note.beats%1&&note.beats>1?'.':''}</span>
-    {note.beats>=2?<span className="jianpu-dash">{' –'.repeat(Math.floor(note.beats)-1)}</span>:null}</span>
+    <span className="jianpu-line"><span className={`jianpu-digit jianpu-under-${under}`}>{note.accidental==='b'?'♭':note.accidental}{note.held?'–':note.degree}{!note.tail&&note.beats%1&&note.beats>1?'.':''}</span>
+    {note.tail?<Tail beats={note.tail}/>:note.beats>=2?<span className="jianpu-dash">{' –'.repeat(Math.floor(note.beats)-1)}</span>:null}</span>
     <span className="jianpu-dots" aria-hidden>{note.octave<0?'•'.repeat(dots):'\u00a0'}</span>
     {lyric!==undefined?<span className="jianpu-lyric">{lyric??'\u00a0'}</span>:null}
   </span>;

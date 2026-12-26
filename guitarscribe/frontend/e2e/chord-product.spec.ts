@@ -2522,6 +2522,26 @@ test('PBI-13g a bar takes swung pairs next to a full triplet: beats, widths, one
   if(process.env.GUITARSCRIBE_SHOT)await bar2.screenshot({path:process.env.GUITARSCRIBE_SHOT});
 });
 
+// PO 2026-12-26: a triplet's last note held on with - was drawn as a dotted note.
+test('PBI-13g a triplet held on with - keeps its own sign and shows what is held, not a dot',async({page})=>{
+  const {input}=await melodyFlowSetup(page);const bar2=page.getByLabel('Bar 2',{exact:true});
+  const lines=(notes:any)=>notes.evaluateAll((all:Element[])=>all.map(n=>[n.querySelector('.jianpu-line')!.textContent!.trim(),/jianpu-under-(\d)/.exec(n.querySelector('.jianpu-digit')!.className)![1]]));
+  await bar2.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  await input(2).fill('(5 6_) - (5_ 6_ 7_) -_ 1_');await expect(bar2.getByLabel('Bar 2 拍數',{exact:true})).toHaveText('已填 4／4 拍');
+  const expected=[['5','0'],['6 –','1'],['5','1'],['6','1'],['7 –','1'],['1','1']];
+  expect(await lines(bar2.locator('.bar-melody-preview .jianpu-note'))).toEqual(expected);
+  await bar2.getByRole('button',{name:'完成',exact:true}).click();
+  const shown=bar2.locator('.bar-melody .jianpu-note');expect(await lines(shown)).toEqual(expected);
+  // A whole held beat is a plain dash; a held half beat has the half-beat line under it.
+  await expect(shown.nth(1).locator('.jianpu-dash .jianpu-under-1')).toHaveCount(0);await expect(shown.nth(4).locator('.jianpu-dash .jianpu-under-1')).toHaveText('–');
+  // The space each note takes still follows the real length: 1⅓ beats against ⅔.
+  const [first,held]=await Promise.all([shown.nth(0).boundingBox(),shown.nth(1).boundingBox()]);expect(held!.width/first!.width).toBeCloseTo(2,1);
+  if(process.env.GUITARSCRIBE_SHOT)await bar2.screenshot({path:process.env.GUITARSCRIBE_SHOT});
+  // Notes outside a triplet are drawn as before.
+  await bar2.getByRole('button',{name:/^編輯 Bar 2 簡譜/}).click();await input(2).fill('5. 6_ 7 -');await bar2.getByRole('button',{name:'完成',exact:true}).click();
+  expect(await lines(shown)).toEqual([['5.','0'],['6','1'],['7 –','0']]);
+});
+
 // PBI-13e (PO 2026-12-24): write one to four bars, a phrase, together. Bars stay stored one by one.
 test('PBI-13e a phrase is split into its bars: by | or by the beats; a note over the barline goes on as -',()=>{
   const texts=(text:string,beats=[4,4])=>{const p=parsePhrase(text,beats);return p.error||p.texts;};
