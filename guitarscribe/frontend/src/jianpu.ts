@@ -2,7 +2,8 @@
 export type JianpuNote={degree:number;octave:number;accidental:''|'#'|'b';start:number;beats:number;text:string;
   /** Inside a triplet: three notes share the time of two (PBI-08c); a long and a short note may fill it too (PBI-13g). */tuplet?:boolean;
   /** The note that carries the 3: the second one in each bracket. */tupletMark?:boolean;
-  /** Beats a triplet's last note is held on with - after its bracket; part of `beats`. */tail?:number;
+  /** Beats of its own sign, before a triplet shortens it or - holds it on. */written:number;
+  /** Beats it is held on with -; part of `beats`. */tail:number;
   /** Opens the bar with -: the note of the bar before goes on (PBI-13e). */held?:boolean};
 export type JianpuBar={notes:JianpuNote[];total:number;error:string};
 
@@ -51,8 +52,8 @@ export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
     if(hold){
       if(group)return {notes,total:cursor,error:'三連音裡不能用 -，請用音符長度。'};
       const last=notes.at(-1),length=(hold[1].length===2?.25:hold[1].length===1?.5:1)*(hold[2]?1.5:1);
-      if(last){last.beats+=length;if(last.tuplet)last.tail=(last.tail??0)+length;}
-      else notes.push({degree:0,octave:0,accidental:'',start:0,beats:length,text:'-',held:true});
+      if(last){last.beats+=length;last.tail+=length;}
+      else notes.push({degree:0,octave:0,accidental:'',start:0,beats:length,written:length,tail:0,text:'-',held:true});
       cursor+=length;continue;
     }
     const match=TOKEN.exec(token);
@@ -60,7 +61,7 @@ export function parseJianpuBar(text:string,beatsPerBar:number):JianpuBar{
     const [,accidental,degree,marks,underline,dot]=match;
     const base=underline.length===2?.25:underline.length===1?.5:1,beats=dot?base*1.5:base;
     const octave=[...marks].reduce((sum,mark)=>sum+(mark==="'"?1:-1),0);
-    const note:JianpuNote={degree:Number(degree),octave,accidental:accidental as JianpuNote['accidental'],start:cursor,beats,text:token};
+    const note:JianpuNote={degree:Number(degree),octave,accidental:accidental as JianpuNote['accidental'],start:cursor,beats,written:beats,tail:0,text:token};
     notes.push(note);group?.push(note);
     cursor+=beats;
   }
