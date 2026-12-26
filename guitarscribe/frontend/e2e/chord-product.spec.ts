@@ -2247,6 +2247,38 @@ test('PBI-13a a different number of taps and pitches is explained and can be app
   await input(2).fill('5 6');await bar2.getByRole('button',{name:'套用節奏',exact:true}).click();
   await expect(input(2)).toHaveValue('5 - 6 -');
 });
+// PBI-13f (PO 2026-12-26: how to write triplets and every length?): the table in the editor is checked by the parser itself.
+import {LENGTH_TABLE, WRITING_MISTAKES} from '../src/lengthGuide';
+test('PBI-13f every way of writing in the length table reads as the beats it states',()=>{
+  expect(LENGTH_TABLE.map(s=>s.title)).toEqual(['一個音的拍長','湊滿 1 拍','湊滿 2 拍','三連音','填滿 4 拍的例子']);
+  for(const {title,rows} of LENGTH_TABLE)for(const {write,beats} of rows){
+    const bar=parseJianpuBar(write,4);
+    expect(bar.error,`${title}：${write}`).toBe('');expect(bar.total,`${title}：${write}`).toBeCloseTo(beats,9);
+  }
+  const rows=(title:string)=>LENGTH_TABLE.find(s=>s.title===title)!.rows;
+  expect(rows('湊滿 1 拍').every(r=>r.beats===1)&&rows('湊滿 2 拍').every(r=>r.beats===2)&&rows('填滿 4 拍的例子').every(r=>r.beats===4)).toBe(true);
+  expect(rows('三連音').every(r=>r.write.includes('('))).toBe(true);
+  for(const {wrong,right} of WRITING_MISTAKES){expect(parseJianpuBar(wrong,4).error,wrong).not.toBe('');expect(parseJianpuBar(right,4).error,right).toBe('');}
+});
+test('PBI-13f the length table opens inside the melody editor on a phone and leaves the typed notes alone',async({page})=>{
+  const {input}=await melodyFlowSetup(page);await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const bar2=page.getByLabel('Bar 2',{exact:true}),guide=bar2.locator('.length-guide').first();await input(2).fill('5 6');
+  await bar2.getByText('拍長怎麼判斷？',{exact:true}).click();
+  await expect(guide).toContainText('先拍節奏，再加三連音的括號');
+  await expect(guide.getByRole('table')).toHaveCount(0);
+  await guide.getByText('三連音',{exact:true}).click();
+  const row=guide.getByRole('table',{name:'三連音',exact:true}).getByRole('row').filter({hasText:'三個音平分 1 拍'});
+  await expect(row.getByRole('cell')).toHaveText(['三個音平分 1 拍','(5_ 6_ 7_)','1']);
+  await guide.getByText('常見錯誤',{exact:true}).click();
+  await expect(guide.getByRole('table',{name:'常見錯誤',exact:true}).getByRole('row').filter({hasText:'音和音之間要空格'}).getByRole('cell').first()).toHaveText('56');
+  await expect(input(2)).toHaveValue('5 6');
+  for(const summary of await guide.locator('summary').all())expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const {violations}=await new AxeBuilder({page}).include('.length-guide').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
+  expect(violations.map(v=>`${v.id}: ${v.nodes.map(n=>n.target).join(', ')}`)).toEqual([]);
+  if(process.env.GUITARSCRIBE_SHOT)await guide.screenshot({path:process.env.GUITARSCRIBE_SHOT});
+});
 test('PBI-13a the editor shows which beat each note is on, how to count, and replays only this bar',async({page})=>{
   const {input}=await melodyFlowSetup(page);await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();

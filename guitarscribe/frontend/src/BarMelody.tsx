@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type 
 import {useSongNotes} from './SongNotes';
 import {barBeatCount} from './barLyrics';
 import {SPEEDS} from './playbackSpeed';
+import {LengthGuide} from './LengthGuide';
 import {AroundButton,BarlineHint,isComposing} from './BarLyric';
 import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, normalizeJianpu, parseJianpuBar, type JianpuNote} from './jianpu';
@@ -121,12 +122,7 @@ function MelodyEditor({all,flow,onSave,onClose}:{all:EditedBar[];flow:MelodyFlow
           <label><input type="checkbox" checked={fine} onChange={e=>change(taps,e.target.checked,nudge)}/>有 ¼ 拍的短音</label>
         </div>:null}
       </div>:null}
-      <details className="length-guide"><summary>拍長怎麼判斷？</summary>
-        <p>先只打音高（例：5 6 1），再按「拍節奏」。也可以邊聽邊數 1 2 3 4：</p>
-        <ul><li>一個數字唱一個音：1 拍，寫 5</li><li>一個數字唱兩個音：各半拍，寫 5_ 6_</li><li>一個數字平均唱三個音：三連音，寫 (5_ 6_ 7_)</li>
-          <li>拖到下一個數字還沒換音：加 -，寫 5 -</li><li>拖過下一個數字，過一半才換音：1½ 拍加半拍，寫 5. 6_</li><li>從前一節拖過來：開頭寫 -</li><li>沒有唱的地方：寫 0</li></ul>
-        <p>「拍節奏」認得半拍和 ¼ 拍，三連音請自己加括號。</p>
-      </details>
+      <LengthGuide/>
       {sung?<p>這{many?'一句':'小節'}歌詞有 {sung} 個字，通常一字一個音。</p>:null}
       <div className="bar-melody-keys">{(many?[...KEYS,['|','小節線'] as [string,string]]:KEYS).map(([key,name])=><button key={key} type="button" aria-label={`加入 ${key}（${name}）`} onMouseDown={e=>e.preventDefault()} onClick={()=>add(key)}>{key}</button>)}</div>
       <div className="bar-melody-actions"><button type="button" disabled={wrong} onClick={()=>done(false)}>完成</button>

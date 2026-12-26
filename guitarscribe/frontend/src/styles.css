@@ -1261,6 +1261,11 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .song-sheet .tap-pad:active { background: var(--accent); color: #111; }
 .tap-result { display: grid; gap: 4px; }
 .length-guide ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.5; }
+.length-guide summary { display: list-item; min-height: 44px; margin: 0; padding: 0; line-height: 44px; }
+.length-guide table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+.length-guide th, .length-guide td { padding: 4px; border-top: 1px solid #424b58; text-align: left; overflow-wrap: anywhere; }
+.length-guide th { color: var(--text-muted); font-weight: 400; white-space: nowrap; }
+.length-guide td:last-child { min-width: 3em; }
 .song-sheet .bar-melody-actions { flex-wrap: wrap; }
 /* PBI-13e: a phrase needs the whole row; its bars wrap like the sheet. */
 .notation-measure:has(.phrase-bar) { grid-column: 1 / -1; }
