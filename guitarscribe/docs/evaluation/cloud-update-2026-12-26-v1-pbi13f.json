@@ -1,0 +1,65 @@
+{
+  "release": "releases/2026-12-26-v1",
+  "app_commit": "2300ec742d69caf55e6f9da18d43bd7aa489e29b",
+  "app_sha256": "de3bf0e6bdc028700af9971faf38f00fa254931d8198173f9f565e1e158e1386",
+  "app_bytes": 2093926,
+  "previous_release": "releases/2026-12-24-v6 (06041ed)",
+  "authorized_by": "PO 2026-12-26: 好，提交推送，CI 通過後直接部署",
+  "scope": [
+    "PBI-13f length and triplet table inside the melody editor's 拍長怎麼判斷？ (frontend only)"
+  ],
+  "remote_ci": [
+    {
+      "run": 51929128878,
+      "commit": "2300ec7",
+      "result": "success",
+      "frontend_e2e": "478 passed, 7 skipped",
+      "webkit": "56 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "4 passed",
+      "backend": "1553 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "focused": "31 passed (PBI-08, PBI-12c, PBI-13; Chromium)",
+    "tdd": "both PBI-13f tests red first"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261226T095922Z-0552262c28a84c77a34a81b6b6add1ac.json",
+    "sha256": "a721f1e4d411c99ab36a36f811365329e8af13191e5304921926d1953e0e9f12"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-26-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-CGLpGr1Q.js (same name as in the package; contains the new guide text)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "not_checked": [
+    "table opened by hand on the live site",
+    "physical phone"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261226T100440Z-61c9c59b18d54804b08afe791358f3ea.json",
+    "sha256": "3924550c8eef77a7f3e8c30a63084ada1227298b316e0eaaa6e2060976bdcf05"
+  },
+  "pre_stop_backup": {
+    "manifest": "backups/manifests/20261226T100721Z-3ca0fd2add5b41a7af85de7ecfa4a9b5.json"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "can_wake": true,
+    "used_seconds": 67667,
+    "remaining_seconds": 76333
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-26-v1/previous. No schema change."
+}
