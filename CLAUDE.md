@@ -15,7 +15,7 @@ python3 skills/guitarscribe-scrum-team/scripts/scrum_preflight.py --repo "$PWD"
 python3 skills/guitarscribe-autopilot/scripts/cloud_status.py --repo "$PWD"
 ```
 
-## Cloud sessions (`CLAUDE_CODE_REMOTE=true`)
+## Cloud sessions (`CLAUDE_CODE_REMOTE=true`, or home is `/home/antigravity`)
 
 Read `guitarscribe/docs/CLOUD_DEVELOPMENT.md`. Develop and test only: push your own branch and open a PR, never deploy, wake or stop the VM. Skip `cloud_status.py` and `activity_timeline.py`; cloud credentials are absent by design, so do not ask for them. Report work as "not deployed".
 

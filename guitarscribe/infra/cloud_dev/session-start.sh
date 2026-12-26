@@ -1,6 +1,6 @@
 #!/bin/bash
-# SessionStart hook: install the project's packages in a Claude Code cloud session.
-# Does nothing on a personal computer. Skips whatever is already up to date.
+# Install the project's packages in a cloud session. Claude Code runs it as a SessionStart hook;
+# .agents/environment.json runs it for Antigravity. Does nothing on a personal computer. Skips whatever is already up to date.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 set -uo pipefail
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/guitarscribe"
@@ -25,5 +25,5 @@ install backend "$VENVS/guitarscribe-runtime" "$ROOT/backend/pyproject.toml" -- 
 install gateway "$VENVS/guitarscribe-gateway" "$ROOT/infra/on_demand/requirements.txt" -- gateway & b=$!
 install frontend "$ROOT/frontend/node_modules" "$ROOT/frontend/package-lock.json" -- frontend & c=$!
 wait $a; wait $b; wait $c
-# Always let the session start; the lines above tell Claude what is missing.
+# Always let the session start; the lines above tell the agent what is missing.
 exit 0

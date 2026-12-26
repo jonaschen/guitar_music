@@ -1,0 +1,3 @@
+{
+  "install": "cd \"$HOME/jonaschen/guitar_music\" 2>/dev/null; bash guitarscribe/infra/cloud_dev/setup.sh; CLAUDE_CODE_REMOTE=true bash guitarscribe/infra/cloud_dev/session-start.sh"
+}

@@ -1,8 +1,16 @@
-# 雲端開發（Claude Code cloud session）
+# 雲端開發（Antigravity Remote Agents／Claude Code）
 
-用途：在 Claude 的雲端主機上開發與測試，不佔用本機。**雲端 session 不部署**，也不接觸正式資料。
+用途：在 Google 或 Claude 的雲端主機上開發與測試，不佔用本機。**雲端 session 不部署**，也不接觸正式資料。
 
-## 第一次設定
+## 第一次設定：Antigravity（免費方案可用，目前優先）
+
+1. 執行 `agy --remote-agent --new-project`，連接 GitHub 並選擇本專案。
+2. 環境由 `.agents/environment.json` 自動安裝：先跑 `setup.sh`，再跑 `session-start.sh`。不必貼腳本，也不要設定金鑰。
+3. 開工前確認輸出有 `backend`、`gateway`、`frontend` 三行 `installed` 或 `ready`。若沒有自動執行，在專案根目錄手動跑同一行指令。
+
+2026-12-26 實測（手動執行同樣步驟，`948f57a`）：安裝約 1 分 42 秒；後端 1553 通過、3 跳過；前端建置成功。自動安裝、gateway 測試與瀏覽器測試尚未在該環境驗證。
+
+## 第一次設定：Claude Code（需付費方案，尚未實測）
 
 1. 在 claude.ai/code 新增環境，名稱 `guitarscribe`。
 2. Network access 選 **Limited**，勾選 Allow package managers，Allowed domains 加入：
@@ -15,7 +23,7 @@
 3. Setup script 貼上 `guitarscribe/infra/cloud_dev/setup.sh` 全文。
 4. 環境變數留空。不要放金鑰、密碼或 `access.json`。
 
-專案套件由 `.claude/settings.json` 的 SessionStart hook 執行 `session-start.sh` 安裝；本機執行時會直接略過。升級 `@playwright/test` 時，要同步修改 `setup.sh` 的版本並重新貼上。
+Claude 的專案套件由 `.claude/settings.json` 的 SessionStart hook 執行 `session-start.sh` 安裝；本機執行時會直接略過。升級 `@playwright/test` 時，要同步修改 `setup.sh` 的版本並重新貼上。
 
 ## 分工
 
@@ -32,7 +40,7 @@
 
 ## 測試指令
 
-Python 路徑兩邊相同：`$HOME/.cache/guitarscribe-runtime/bin/python`（後端，3.11）、`$HOME/.cache/guitarscribe-gateway/bin/python`（雲端入口與發布工具，3.12；本機未必有）。指令見 `CLAUDE.md`，完整定義以 `.github/workflows/ci.yml` 為準。
+Python 路徑各環境相同：`$HOME/.cache/guitarscribe-runtime/bin/python`（後端，3.11）、`$HOME/.cache/guitarscribe-gateway/bin/python`（雲端入口與發布工具，3.12；本機未必有）。指令見 `CLAUDE.md`，完整定義以 `.github/workflows/ci.yml` 為準。
 
 與 CI 的差異：雲端 session 用 Node 22，CI 用 Node 20；後端直接在主機上跑，CI 用 Docker。放行依據仍是 CI 全綠。
 

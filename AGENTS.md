@@ -15,6 +15,7 @@
 - 正式人工稿以雲端 `/srv/guitarscribe/work` 為準。本機資料是獨立副本；程式發布不得回灌本機 work 或初始遷移快照。
 - 原曲／低頻練習預設不混入人工和弦聲；理論參考音必須明確開啟。工程測試不等於音樂正確率或實體手機驗收。
 - 重現有風險的行為缺口後，以適當測試先證明失敗，再修正與驗證。完整環境／指令以 `.github/workflows/ci.yml` 和交接文件為準。
+- 在雲端主機開發時（`CLAUDE_CODE_REMOTE=true`，或家目錄為 `/home/antigravity`），先讀 `guitarscribe/docs/CLOUD_DEVELOPMENT.md`：只開發與測試，推送自己的分支並開 PR；不部署、不啟停 VM，也不索取憑證。
 - 服務更新由單一負責者進行。先核對活動、分析、備份與版本，再按 `guitarscribe/docs/APP_RELEASE_RUNBOOK.md` 執行；保留資料與可回退程式。沒有當下證據時不宣稱已通知其他 session 或已部署。
 - 不輸出或提交 `access.json`、SSH key、token、完整環境、私人錄音／截圖。缺憑證時記錄查核限制，不重設帳密或重建資源。
 
