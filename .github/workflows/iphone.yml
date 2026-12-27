@@ -71,8 +71,8 @@ jobs:
           test -n "$id"
           echo "IPHONE_UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
-          # The very first start of Safari is the slowest; have it behind us.
-          xcrun simctl openurl "$id" about:blank && sleep 30
+          # The very first start of Safari is the slowest; have it behind us. Any web address will do, also one that does not answer.
+          xcrun simctl openurl "$id" http://127.0.0.1:5290/ && sleep 30 || echo "Safari was not started beforehand"
       - name: Use the app on a simulated iPhone
         run: |
           mkdir -p ../output/iphone
