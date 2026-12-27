@@ -64,10 +64,11 @@ const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:
 
 before(async()=>{
   mkdirSync(SHOTS,{recursive:true});site=await serve(PORT);
-  const got=await call('POST','/session',{capabilities:{alwaysMatch:{platformName:'iOS',browserName:'Safari','appium:automationName':'XCUITest',...process.env.IPHONE_UDID?{'appium:udid':process.env.IPHONE_UDID}:{'appium:deviceName':'iPhone 17'},...process.env.WDA?{'appium:usePreinstalledWDA':true,'appium:prebuiltWDAPath':process.env.WDA}:{},
+  const start=()=>call('POST','/session',{capabilities:{alwaysMatch:{platformName:'iOS',browserName:'Safari','appium:automationName':'XCUITest',...process.env.IPHONE_UDID?{'appium:udid':process.env.IPHONE_UDID}:{'appium:deviceName':'iPhone 17'},...process.env.WDA?{'appium:usePreinstalledWDA':true,'appium:prebuiltWDAPath':process.env.WDA}:{},
     'appium:nativeWebTap':true,'appium:webviewConnectTimeout':120000,'appium:connectHardwareKeyboard':false,'appium:forceSimulatorSoftwareKeyboardPresence':true,'appium:wdaLaunchTimeout':600000,'appium:simulatorStartupTimeout':300000,'appium:newCommandTimeout':300}}});
-  session=got.sessionId;
-},{timeout:1200000});
+  // On a slow machine Safari may not open in time. Nothing of the app has run by then, so opening it again hides no fault of the app.
+  for(let turn=1;!session;turn++)try{session=(await start()).sessionId;}catch(e){console.log(`Safari did not open (${turn}): ${String(e).slice(0,300)}`);if(turn===3)throw e;await new Promise(r=>setTimeout(r,10000));}
+},{timeout:1500000});
 after(async()=>{if(session)await call('DELETE','').catch(()=>undefined);site?.close();});
 
 step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
