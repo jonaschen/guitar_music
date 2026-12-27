@@ -1,3 +1,5 @@
+import { speakers } from "./speakers";
+
 export type MelodyTone = { start: number; end: number; midi: number; velocity?: number };
 
 // Join only touching, different pitches. Keep rests, overlapping voices and
@@ -43,7 +45,7 @@ export function playMelodyPhrase(context: BaseAudioContext, notes: readonly Melo
   }
   gain.gain.setValueAtTime(level(audible[audible.length - 1]), end - edge);
   gain.gain.linearRampToValueAtTime(0, end);
-  source.connect(gain).connect(context.destination);
+  source.connect(gain).connect(speakers(context));
   try { source.start(start); source.stop(end); }
   catch (error) { try { source.stop(); } catch { /* Not started. */ } source.disconnect(); gain.disconnect(); throw error; }
   return source;
