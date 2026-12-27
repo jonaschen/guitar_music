@@ -96,5 +96,28 @@ GitHub 的自動測試時間：Story Studio 約 1–2 分鐘，GuitarScribe 約 
 | | Claude | Antigravity |
 |---|---|---|
 | Story Studio | 498 項通過，0 跳過 | 498 項通過，0 跳過 |
-| GuitarScribe | 自動安裝成功。各組測試都通過過；其中 1 項第一次失敗、重跑通過，原因已查出（PR #7） | 自動安裝與完整瀏覽器測試還沒驗證 |
+| GuitarScribe | 自動安裝成功。各組測試都通過過；其中 1 項第一次失敗、重跑通過，原因已查出（PR #7） | 自動安裝成功；後端 1701 通過、3 跳過，gateway 140 通過，建置成功。四組瀏覽器測試還沒有結果 |
 | 讀寫 Google Drive | 還沒測試 | 還沒測試 |
+
+## 9. 費用
+
+2026-12-27 查詢，價格與額度會變動，以各服務的帳單頁為準。
+
+| 項目 | 費用 | 會不會多扣錢 |
+|---|---|---|
+| Claude Pro | 每月 US$20，稅與當地價格另計 | 雲端主機不另收費，和其他 Claude 使用共用額度。只有開啟 usage credits 才會超額計費 |
+| Antigravity | Free 可用 | Free 和 Plus 用完就等每週重置。付費的 Pro、Ultra 只有開啟 AI credit overages 才會用點數 |
+| Google Drive | 依 Google 方案的容量 | 容量用完要升級，不會按用量扣款 |
+| Colab | 免費版可用 | 不會，但不保證隨時有主機 |
+| GitHub | 公開 repo 的自動測試免費；私人 repo 在 Free 方案每月 2,000 分鐘 | 沒設定付款方式時，用完就停止 |
+| GuitarScribe 主機（GCP） | 規劃約每月 NT$180–300，依實際用量 | **會**，按用量計費。限制是 31 天 40 小時，不是金額上限 |
+
+三個要確認的開關：
+
+1. Claude：Settings → Usage，不想超額付費就不要開 usage credits。
+2. Antigravity：Settings → Usage，關閉 Enable AI credit overages。
+3. GCP：每月看一次 Billing Reports。同專案還有其他服務，要篩選 GuitarScribe 的項目。
+
+雲端開發不會啟動 GuitarScribe 主機，所以開發次數不影響 GCP 費用。GCP 費用的依據見 [Google_Cloud_Personal_2026-11-20.md](Google_Cloud_Personal_2026-11-20.md)。
+
+來源：[Claude 雲端](https://code.claude.com/docs/en/claude-code-on-the-web)、[Claude Pro](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan)、[Antigravity 方案](https://antigravity.google/docs/plans)、[Colab](https://research.google.com/colaboratory/faq.html)、[GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。
