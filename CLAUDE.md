@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Working in the cloud? Read `AGENTS.md` first.** Its cloud rules take precedence: work on a new branch and open a PR; never push directly to `main`.
+
 ## Start here
 
 `AGENTS.md` is the authoritative entry point and its rules apply in full. Before maintaining, developing or checking the cloud, read `guitarscribe/docs/MAINTENANCE_HANDOFF.md` (current deployed version, backup, data locations, release/rollback). Do not infer current state from chat history, old Roadmap checkboxes, root-level `GuitarScribe_*.md` consultant notes, or old tunnel URLs. Scrum backlog: `guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md`; latest worklog: `guitarscribe/docs/scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md`. Project skills live in `skills/` (`guitarscribe-scrum-team`: Scrum/SOLID/strict TDD, user is Product Owner; `guitarscribe-autopilot`: read-only cloud status and ops). Docs are mostly in Traditional Chinese.
