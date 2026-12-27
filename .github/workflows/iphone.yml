@@ -59,6 +59,9 @@ jobs:
       - name: Install Appium
         # The part that runs on the phone comes ready-made: building it here takes longer than the whole check.
         run: |
+          # One part is compiled on Intel machines. Node brings the files for that along; downloading them again broke off once.
+          export npm_config_nodedir="$(dirname "$(dirname "$(node -p process.execPath)")")"
+          test -f "$npm_config_nodedir/include/node/node.h"
           npm install -g appium@4.1.0
           appium driver install xcuitest@13.15.0
           appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$RUNNER_TEMP/wda"
