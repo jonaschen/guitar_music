@@ -1,0 +1,49 @@
+name: iPhone simulator
+
+# Slower than the other checks and on a scarcer machine, so it only runs when the web page itself changes.
+on:
+  push:
+    branches: [main]
+    paths: ['guitarscribe/frontend/**', '.github/workflows/iphone.yml']
+  pull_request:
+    paths: ['guitarscribe/frontend/**', '.github/workflows/iphone.yml']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: Touch, keyboard and lock screen in Safari
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: guitarscribe/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: guitarscribe/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Install Appium
+        run: npm install -g appium@4.1.0 && appium driver install xcuitest@13.15.0
+      - name: Use the app on a simulated iPhone
+        run: |
+          mkdir -p ../output/iphone
+          appium --log ../output/iphone/appium.log --log-level error:debug > /dev/null 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
+          node --test iphone/iphone.test.ts
+      - name: Keep the pictures and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: guitarscribe/output/iphone
+          retention-days: 7

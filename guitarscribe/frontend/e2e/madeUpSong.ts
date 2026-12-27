@@ -25,11 +25,17 @@ export const score={
   beats:Array.from({length:SECONDS*2},(_,i)=>({time:i*.5,beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),
   chords:events.map((e,i)=>({id:'c'+i,start:e.start,end:e.end,symbol:names[i%4],confidence:1,origin:'model',edited:false,voicing_id:null,available_voicings:[]})),
   melody:[],rhythm:{subdivision:8,pattern_id:'',display:['D',null,'D','U'],confidence:1,label:'test'},provenance:{beat_engine:'test',chord_engine:'test',melody_engine:'test',parameters:{}}};
-/** Answers the page as if the song had been analysed. Open /?job=loud-job after this. */
+/** What the service would answer for this song, or undefined for anything it does not have. Open /?job=loud-job. */
+export function answer(path:string):{json:unknown}|{wav:true}|undefined{
+  const p=path.split('?')[0];
+  if(p.endsWith('/api/v1/capabilities'))return {json:{melody_available:false,youtube_enabled:true}};
+  if(p.endsWith('/api/v1/jobs/loud-job'))return {json:{id:'loud-job',status:'completed',progress:100,artifacts:['source'],score}};
+  if(p.endsWith('/api/v1/jobs/loud-job/audio'))return {wav:true};
+  if(/\/revisions\/[^/]+\/history$/.test(p)||p.endsWith('/rhythm-patterns'))return {json:[]};
+  if(p.endsWith('/revisions'))return {json:{revision_id:'auto-saved'}};
+  if(p.endsWith('/scores/playback/manifest')||p.endsWith('/scores/audition-playback'))return {json:{revision:'loud',duration_seconds:SECONDS,bpm:120,time_signature:'4/4',events}};
+}
+/** Answers the page as if the song had been analysed. */
 export async function serveSong(page:Page){
-  await page.route('**/api/v1/capabilities',r=>r.fulfill({json:{melody_available:false,youtube_enabled:true}}));
-  await page.route('**/api/v1/jobs/loud-job',r=>r.fulfill({json:{id:'loud-job',status:'completed',progress:100,artifacts:['source'],score}}));
-  await page.route('**/api/v1/jobs/loud-job/audio',r=>r.fulfill({body:wav(),contentType:'audio/wav'}));
-  await page.route('**/revisions/*/history',r=>r.fulfill({json:[]}));await page.route('**/revisions',r=>r.fulfill({json:{revision_id:'auto-saved'}}));await page.route('**/rhythm-patterns?*',r=>r.fulfill({json:[]}));
-  for(const path of ['**/scores/playback/manifest','**/scores/audition-playback?*'])await page.route(path,r=>r.fulfill({json:{revision:'loud',duration_seconds:SECONDS,bpm:120,time_signature:'4/4',events}}));
+  await page.route('**/backend/**',r=>{const a=answer(r.request().url());return !a?r.fallback():'wav' in a?r.fulfill({body:wav(),contentType:'audio/wav'}):r.fulfill({json:a.json});});
 }
