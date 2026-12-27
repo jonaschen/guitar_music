@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {chordSound,clicksIn,clipped,differences,takeOutChords,takeOutOriginal,type GuitarEvent,type Stereo} from './listening';
+import {chordSound,clicksIn,clipped,differences,takeOutChords,takeOutOriginal,type GuitarEvent,type Stereo,recordSound} from './listening';
 
 // The checking tool itself: it must pass sound that is right and find sound that was spoiled on purpose.
 const RATE=16000;
@@ -47,4 +47,14 @@ test('PBI-16c beat clicks over the original are found to the millisecond, with t
     for(let i=0;i<end*RATE;i++){const t=i/RATE,v=(t<.002?top*t/.002:top*(1e-5/top)**((t-.002)/(end-.002)))*Math.sin(2*Math.PI*hz*t);for(const ch of heard)ch[at+i]+=v;}});
   const found=clicksIn(takeOutOriginal(heard,[SONG[0].slice(8*RATE,20*RATE),SONG[1].slice(8*RATE,20*RATE)],RATE,8).rest,RATE);
   expect(found.map(c=>c.strong)).toEqual([true,false,false,false,true,false]);found.forEach((c,i)=>expect(Math.abs(c.at-beats[i]),JSON.stringify(found)).toBeLessThan(.003));
+});
+test('PBI-16e the recorder keeps every sample while the page is too busy to listen, as on a shared CI machine',async({page})=>{
+  test.setTimeout(60000);await page.route('**/quiet.html',r=>r.fulfill({contentType:'text/html',body:'<h1>quiet</h1>'}));const ear=await recordSound(page);await page.goto('/quiet.html');
+  await page.evaluate(async()=>{const c=new AudioContext(),osc=c.createOscillator(),gain=c.createGain();await c.resume();gain.gain.value=.5;osc.frequency.value=441;osc.connect(gain).connect(c.destination);osc.start();
+    // Uneven stretches in which nothing else can run, one to several times as long as a block of the recorder.
+    let k=0;const work=()=>{const until=performance.now()+[250,620,90,430,900][k++%5];while(performance.now()<until);setTimeout(work,60);};setTimeout(work,300);});
+  await ear.start();await page.waitForTimeout(4000);const {left,rate}=await ear.stop();
+  expect(left.length/rate).toBeGreaterThan(3);
+  // Nothing doubled or left out where the pieces meet: an even tone never jumps.
+  const from=left.findIndex(v=>v!==0),step=2*Math.PI*441/rate*.5*1.02;let jump=0;for(let i=from+1;i<left.length;i++)jump=Math.max(jump,Math.abs(left[i]-left[i-1]));expect(jump).toBeLessThan(step);
 });
