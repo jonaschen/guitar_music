@@ -1,0 +1,125 @@
+{
+  "release": "releases/2026-12-27-v7",
+  "app_commit": "45e3635943ede1082312a0b56d95b612ea9f206b",
+  "app_sha256": "4bbfc2263fd0098b4064a645edd8f12f9dea991b4658023cf9c48b563480e8f8",
+  "app_bytes": 2102468,
+  "previous_release": "releases/2026-12-27-v2 (0dcb83a)",
+  "authorized_by": "PO 2026-12-27: ok (to fixing BUG-CHORDCUT-01); PO 2026-12-27: CI 通過了就部署",
+  "scope": [
+    "BUG-CHORDCUT-01 chord names wider than their beats take turns on two rows; starts, widths and times of chords do not change"
+  ],
+  "packages_not_deployed": {
+    "releases/2026-12-27-v3": "14ceb4b: names 2.5 px higher or lower than in the next bar with the fonts of remote CI",
+    "releases/2026-12-27-v4": "00f7262: lower edge of letters such as j was cut",
+    "releases/2026-12-27-v5": "5d81ebb: same files as v7; CI stopped by a test that failed by chance",
+    "releases/2026-12-27-v6": "1802703: same files as v7; CI stopped by a WebKit test that failed by chance"
+  },
+  "remote_ci": [
+    {
+      "run": 52048786648,
+      "commit": "14ceb4b",
+      "result": "failure",
+      "why": "2 tests: chord names not level between bars (a real fault, fixed)"
+    },
+    {
+      "run": 52050730769,
+      "commit": "00f7262",
+      "result": "cancelled",
+      "why": "replaced by the next push"
+    },
+    {
+      "run": 52052083762,
+      "commit": "5d81ebb",
+      "result": "failure",
+      "why": "1 older test expected the recording to start at exactly 0 s; it starts on a whole audio sample, up to 0.02 ms later. 12 of 20 repeats failed on this computer before the test was corrected, 0 of 20 after"
+    },
+    {
+      "run": 52054575142,
+      "commit": "1802703",
+      "result": "failure",
+      "why": "1 older WebKit test counted the hidden player reading ahead as a load for playback; it now counts what the app fetches to play"
+    },
+    {
+      "run": 52057395692,
+      "commit": "45e3635",
+      "result": "success",
+      "frontend_e2e": "503 passed, 7 skipped",
+      "webkit": "58 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "6 passed",
+      "backend": "1701 passed, 3 skipped",
+      "cloud": "140 passed"
+    }
+  ],
+  "real_song_walk": {
+    "backup": "20261227T021716Z",
+    "commit": "5d81ebb, whose 287 packaged files are the same as in this release",
+    "songs": 6,
+    "sizes": [
+      "390 px phone size in Chrome",
+      "1280 px"
+    ],
+    "passed": 12,
+    "failed": 0,
+    "songs_after_walk": "all 6 same as the backup",
+    "names_that_cannot_be_read": {
+      "old_look": {
+        "phone": [
+          42,
+          151
+        ],
+        "desktop": [
+          33,
+          138
+        ]
+      },
+      "this_release": {
+        "phone": [
+          0,
+          0
+        ],
+        "desktop": [
+          0,
+          0
+        ]
+      },
+      "note": "the two songs with the most cut names; the count includes names of which only the continuation line was cut"
+    }
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261227T052647Z-5a4afbc6148b4e32a787541ab03202e4.json",
+    "sha256": "ea531d407a3a2e943fdd755f3756940514bb96a2304d1bb391af1f4f72fba7b2",
+    "generation": "1798349423462761"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-27-v7/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-C1peOTUw.js and index-Cbn9QvIw.css, as in the package",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active"
+  },
+  "not_checked": [
+    "the chord page in a browser on the live site",
+    "physical phone or Safari with real songs",
+    "WebKit walk on this computer (libnice10 missing)"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261227T053138Z-1f235d5837894a4a87eb9d4c18bbc17a.json",
+    "sha256": "4586c2fc3e3663e85b12534eb164ea95fb53e0c6af98468aac54c170be10269b",
+    "generation": "1798349625610889"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "note": "woken for this release at 2026-12-27T05:25Z and stopped afterwards; backup before stopping 20261227T053359Z",
+    "remaining_seconds": 68972
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-27-v7/previous. No schema change."
+}
