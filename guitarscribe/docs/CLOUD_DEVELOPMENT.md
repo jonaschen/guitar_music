@@ -10,7 +10,7 @@
 
 2026-12-26 實測（手動執行同樣步驟，`948f57a`）：安裝約 1 分 42 秒；後端 1553 通過、3 跳過；前端建置成功。主機規格為 4 vCPU、15 GiB 記憶體、磁碟 98 GB。自動安裝、gateway 測試與瀏覽器測試尚未在該環境驗證。
 
-## 第一次設定：Claude Code（需付費方案，尚未實測）
+## 第一次設定：Claude Code（需付費方案）
 
 1. 在 claude.ai/code 新增環境，名稱 `guitarscribe`。
 2. Network access 選 **Limited**，勾選 Allow package managers，Allowed domains 加入：
@@ -22,6 +22,8 @@
 
 3. Setup script 貼上 `guitarscribe/infra/cloud_dev/setup.sh` 全文。
 4. 環境變數留空。不要放金鑰、密碼或 `access.json`。
+
+2026-12-27 實測（`d1ce73f`，自動安裝成功）：後端 1701 通過、3 跳過（49 秒）；gateway 140 通過；瀏覽器主測試 503 通過、7 跳過（14 分 30 秒）；WebKit 58 通過；上傳復原 6 通過；學習筆記（WebKit）首次 4 通過、1 失敗，重跑 3 次全過，原因與修正見 PR #7。
 
 Claude 的專案套件由 `.claude/settings.json` 的 SessionStart hook 執行 `session-start.sh` 安裝；本機執行時會直接略過。升級 `@playwright/test` 時，要同步修改 `setup.sh` 的版本並重新貼上。
 
