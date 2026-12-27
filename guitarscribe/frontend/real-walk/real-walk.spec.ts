@@ -56,6 +56,20 @@ for(const song of songs)test(`${song.role}`,async({page},info)=>{
   test.info().annotations.push({type:'view',description:metered?'bars':'one row per chord'});
   if(!metered&&song.timing==='metered')problems.push('open: a song with bars is shown without them');
 
+  if(metered)await step('read every chord name',async()=>{
+    // Cut off, covered by a neighbour, or missing although no other part of the chord shows it (BUG-CHORDCUT-01).
+    const wrong=await page.locator('.notation-sheet .measure-chords > button[data-chord-id]').evaluateAll(all=>{
+      const shown=new Set<string>(),bad:string[]=[],where=(b:Element)=>b.getAttribute('aria-label')??'';
+      for(const b of all){
+        const words=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let node=words.nextNode();while(node&&!node.textContent!.trim())node=words.nextNode();
+        if(!node)continue;shown.add((b as HTMLElement).dataset.chordId!);
+        b.scrollIntoView({block:'center'});const range=document.createRange();range.selectNodeContents(node);const r=range.getBoundingClientRect(),y=(r.top+r.bottom)/2;
+        if(![r.left+1,r.right-1].every(x=>b.contains(document.elementFromPoint(x,y)))||[b,...b.querySelectorAll('*')].some(e=>getComputedStyle(e).overflowX!=='visible'&&e.scrollWidth>e.clientWidth+1))bad.push(where(b));
+      }
+      return [...bad,...all.filter(b=>!shown.has((b as HTMLElement).dataset.chordId!)).map(b=>where(b)+' (no name)')];
+    });
+    expect(wrong,`${wrong.length} names cannot be read`).toEqual([]);await page.evaluate(()=>scrollTo(0,0));
+  });
   await step('play from the middle',async()=>{
     await chordButtons().nth(Math.floor(await chordButtons().count()/2)).click();
     await expect(page.locator('.playback-status')).toContainText('播放中',{timeout:60000});

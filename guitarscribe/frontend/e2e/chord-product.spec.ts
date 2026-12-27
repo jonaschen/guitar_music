@@ -1,4 +1,5 @@
 import {markLyric,undoLyricMark} from '../src/lyricMarking';
+import {placeNames} from '../src/chordRows';
 import {createReviewTransportClock} from '../src/transportClock';
 import {readFileSync} from "node:fs";
 const acceptedGrid=JSON.parse(readFileSync(new URL("./fixtures/accepted-chord-grid.json",import.meta.url),"utf8"));
@@ -373,6 +374,59 @@ test('activity log: renaming a chord on the sheet sends the edit and the save re
   expect(new Set(events.map(e=>e.sid)).size).toBe(1);
 });
 
+// BUG-CHORDCUT-01: on real songs up to four names in ten were cut to 「G…」 or to a bare line.
+test('BUG-CHORDCUT-01 names are placed in as few rows as they need and never move a chord',()=>{
+  expect(placeNames([{left:0,slot:80,name:50},{left:80,slot:80,name:80}],160)).toBeNull();
+  const beats=[0,40,80,120].map(left=>({left,slot:40,name:56}));
+  expect(placeNames(beats,160)).toEqual([{row:0,shift:0},{row:1,shift:0},{row:0,shift:0},{row:1,shift:-16}]);
+  // A name left out (null) takes no room; three names starting together need three rows.
+  expect(placeNames([{left:0,slot:10,name:null},{left:10,slot:150,name:50}],160)).toBeNull();
+  expect(placeNames([{left:0,slot:10,name:50},{left:10,slot:10,name:50},{left:20,slot:140,name:50}],160)!.map(p=>p.row)).toEqual([0,1,2]);
+});
+for(const [size,width,height] of [['phone',390,844],['desktop',1280,900]] as const)test(`BUG-CHORDCUT-01 every chord name in a crowded bar can be read and tapped (${size})`,async({page})=>{
+  const chord=(id:string,symbol:string,start:number,end:number)=>({...score.chords[0],id,symbol,start,end});
+  await page.setViewportSize({width,height});
+  await setup(page,{...score,chords:[chord('a','Dmaj7/F#',0,.5),chord('b','F#m7b5',.5,1),chord('c','Bbmaj7',1,1.5),chord('d','Gmaj7/B',1.5,2),chord('e','C',2,4),chord('f','Bb',4,5.7),chord('h','Am',5.7,5.9),chord('g','Ebmaj7',5.9,8)]});
+  const buttons=page.locator('.notation-sheet .measure-chords > button[data-chord-id]');await expect(buttons).toHaveCount(9);
+  const names=()=>buttons.evaluateAll(all=>all.map(b=>{
+    const words=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let node=words.nextNode();while(node&&!node.textContent!.trim())node=words.nextNode();
+    const track=b.parentElement!.getBoundingClientRect(),box=b.getBoundingClientRect(),left=(box.left-track.left)/track.width;
+    if(!node)return {name:'',left,seen:false,inside:true};
+    b.scrollIntoView({block:'center'});const range=document.createRange();range.selectNodeContents(node);
+    const r=range.getBoundingClientRect(),bar=b.closest('.notation-measure')!.getBoundingClientRect(),y=(r.top+r.bottom)/2;
+    // What is really on top at both ends of the word: this chord, not a neighbour and not the clipped edge.
+    const seen=[r.left+1,r.right-1].every(x=>b.contains(document.elementFromPoint(x,y)))&&[b,...b.querySelectorAll('*')].every(e=>getComputedStyle(e).overflowX==='visible'||e.scrollWidth<=e.clientWidth);
+    return {name:node.textContent!.trim(),left,seen,inside:r.right<=bar.right&&r.left>=bar.left};}));
+  await expect.poll(async()=>(await names()).map(n=>n.name)).toEqual(['Dmaj7/F#','F#m7b5','Bbmaj7','Gmaj7/B','C','Bb','Am','','Ebmaj7']);
+  const read=await names();
+  expect(read.filter(n=>n.name&&!(n.seen&&n.inside)).map(n=>n.name)).toEqual([]);
+  [0,.25,.5,.75,0,0,.85,.95,0].forEach((left,i)=>expect(read[i].left).toBeCloseTo(left,1));
+  // The sliver before the barline keeps its place and its label; its name is on the longer part next door.
+  await expect(buttons.nth(7)).toHaveAccessibleName('播放 Bar 3 的 Ebmaj7');
+  // A name moved within a single row lines up with the bar beside it.
+  const middle=(bar:string)=>page.getByLabel(bar,{exact:true}).getByText(/^(C|Bb)$/).last().evaluate(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2-e.closest('.measure-chords')!.getBoundingClientRect().top;});
+  expect(Math.abs(await middle('Bar 2')-await middle('Bar 3'))).toBeLessThanOrEqual(1);
+  // A bar with room looks as before.
+  await expect(page.getByLabel('Bar 2',{exact:true}).locator('.measure-chords')).not.toHaveClass(/stagger/);
+  await page.locator('details.song-options > summary').click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  const name=page.getByLabel('Bar 1',{exact:true}).getByText('F#m7b5',{exact:true}),box=(await name.boundingBox())!;
+  await name.click({position:{x:box.width-3,y:box.height/2}});await expect(page.locator('#compact-chord-name')).toHaveValue('F#m7b5');
+});
+test('BUG-CHORDCUT-01 while editing, a long name leaves the add button of its bar free',async({page})=>{
+  const chord=(id:string,symbol:string,start:number,end:number)=>({...score.chords[0],id,symbol,start,end});
+  await page.setViewportSize({width:390,height:844});await setup(page,{...score,chords:[chord('a','C',0,1),chord('b','Gmaj7/B',1,1.5),chord('c','F',2,8)]});
+  await page.locator('details.song-options > summary').click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
+  const bar=page.getByLabel('Bar 1',{exact:true}),add=(await bar.getByRole('button',{name:'在 Bar 1 加和弦',exact:true}).boundingBox())!,name=(await bar.getByText('Gmaj7/B',{exact:true}).boundingBox())!;
+  expect(name.x+name.width<=add.x||name.y>=add.y+add.height||name.y+name.height<=add.y,JSON.stringify({name,add})).toBe(true);
+});
+test('BUG-CHORDCUT-01 a name is whole at any chord length, also when it only just fits',async({page})=>{
+  // A little longer in every bar: somewhere the name fits by a pixel or misses by one.
+  await setup(page,{...score,song:{...score.song,duration_seconds:32},beats:Array.from({length:64},(_,i)=>({time:i*.5,beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),
+    chords:Array.from({length:16},(_,i)=>[{...score.chords[0],id:`a${i}`,symbol:'Eb',start:i*2,end:i*2+.2+i*.012},{...score.chords[0],id:`b${i}`,symbol:'C',start:i*2+.2+i*.012,end:i*2+2}]).flat()});
+  const buttons=page.locator('.notation-sheet .measure-chords > button[data-chord-id]');await expect(buttons).toHaveCount(32);
+  await expect.poll(()=>buttons.evaluateAll(all=>all.filter(b=>[b,...b.querySelectorAll('*')].some(e=>getComputedStyle(e).overflowX!=='visible'&&e.scrollWidth>e.clientWidth)).map(b=>b.getAttribute('aria-label')))).toEqual([]);
+  expect(await page.locator('.measure-chords.stagger').count()).toBeGreaterThan(0);expect(await page.locator('.measure-chords:not(.stagger)').count()).toBeGreaterThan(0);
+});
 // PBI-16b: one tap notes where the player is and which version is open, so the problem can be replayed later.
 async function reports(page:any,answer=()=>204){
   const events:any[]=[];

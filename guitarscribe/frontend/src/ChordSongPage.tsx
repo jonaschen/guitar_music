@@ -16,6 +16,7 @@ import type {MelodyTone} from './connectedMelody';
 import {BarMelody,type MelodyFlow} from './BarMelody';
 import {ChordTimelinePage} from './ChordTimelinePage';
 import {measureLayout} from './measureLayout';
+import {ADD_BUTTON,NAME_OVERHANG,placeNames,useNameSizes} from './chordRows';
 import {insertionStarts} from './chordInsertion';
 import type {ChordEditScope} from './chordSlice';
 import {openingRange,structureOpening} from './songOpening';
@@ -73,6 +74,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     return barIndex===0&&firstShown&&!(firstShown.label==='start'&&songStart>1e-6)?firstShown.display_label:null;};
   const [startIndex,setStartIndex]=useState(0),[count,setCount]=useState(4);
   const index=Math.min(startIndex,Math.max(0,bars.length-1));
+  const nameSizes=useNameSizes(sheetRef);
   useReportContext(()=>{
     const at=readPlaybackTime?.()??playhead,top=transportRef.current?.getBoundingClientRect().bottom??0;
     const seen=[...sheetRef.current?.querySelectorAll('.notation-measure')??[]].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>top&&r.top<innerHeight;}).map(e=>e.getAttribute('aria-label')??'');
@@ -165,21 +167,32 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         const layout=measureLayout(score.beats,bar.start,bar.end,60/scoreBeatSeconds(score));
         const entries=score.chords.filter(c=>c.end>bar.start&&c.start<bar.end);
         const active=playing&&playhead>=bar.start&&playhead<bar.end;
+        const roman=(symbol:string)=>guide&&!editing?chordInsight(symbol,score.key_context.target.key,score.key_context.target.mode)?.roman:null;
+        // Names too wide for their beats go on a second row. A sliver at a barline leaves its name to the longer part in the next or last bar.
+        const canAdd=editing&&!!onAddChord&&insertionStarts(score,{start:bar.start,end:bar.end,bar:bar.number}).length>0;
+        const boxes=nameSizes?entries.map(c=>{
+          const from=Math.max(c.start,bar.start),to=Math.min(c.end,bar.end),left=layout.fraction(from)*nameSizes.bar,slot=layout.fraction(to)*nameSizes.bar-left,name=nameSizes.width(c.symbol+(c.start<bar.start?' —':''),roman(c.symbol));
+          const before=bars[barIndex-1],after=bars[barIndex+1],beside=Math.max(before?bar.start-Math.max(c.start,before.start):0,after?Math.min(c.end,after.end)-bar.end:0);
+          return {left,slot,name:name>slot&&to-from<scoreBeatSeconds(score)/2&&beside>to-from?null:name};
+        }):[],places=nameSizes&&placeNames(boxes,nameSizes.bar+(canAdd?-ADD_BUTTON:NAME_OVERHANG)),rows=places?Math.max(...places.map(p=>p.row))+1:1;
+        // One row is as high as a bar whose names all fit.
+        const rowHeight=nameSizes?Math.max(rows>1?0:44,nameSizes.line+(guide&&!editing?nameSizes.small:0)+4):0;
         return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
           {sectionLabel(bar.number,barIndex)?<span className="measure-section" aria-label="段落">{sectionLabel(bar.number,barIndex)}</span>:null}
           <button type="button" className="measure-number" aria-label={`從 ${barName(bar.number)} 播放`} title="從這一小節播放" disabled={unavailable||preparing} onClick={()=>playNote(bar.start)}>{bar.number===0?'起始':bar.number}</button>
-          <div className="measure-chords">{entries.length?entries.flatMap((c,i)=>{
+          <div className={`measure-chords${places?' stagger':''}`} style={places?{minHeight:rows*rowHeight+12}:undefined}>{entries.length?entries.flatMap((c,i)=>{
             // Width follows beats, so a chord's length in the bar is visible at a glance.
             const from=Math.max(c.start,bar.start),to=Math.min(c.end,bar.end),left=layout.fraction(from),width=layout.fraction(to)-left;
             const prevEnd=i?layout.fraction(Math.min(entries[i-1].end,bar.end)):0,gap=left-prevEnd;
-            const degree=guide&&!editing?chordInsight(c.symbol,score.key_context.target.key,score.key_context.target.mode)?.roman:null;
+            const degree=roman(c.symbol),place=places?.[i];
+            const label=<><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{degree?<small className="chord-degree">{degree}</small>:null}</>;
             const piece=<button key={c.id} style={{flex:`0 0 ${(width*100).toFixed(3)}%`}} data-beats={layout.beats(from,to)??undefined} type="button" data-chord-id={c.id} data-start={Math.max(c.start,bar.start)} data-end={Math.min(c.end,bar.end)} className={playing&&playhead>=Math.max(c.start,bar.start)&&playhead<Math.min(c.end,bar.end)?'current-chord':''} disabled={!editing&&unavailable} aria-label={`${editing?'編輯':'播放'} ${barName(bar.number)} 的 ${c.symbol}`} title={`${c.symbol} · ${layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}`} onClick={()=>{
             if(editing){onStop();onEditChord?.(c.id,{start:bar.start,end:bar.end,bar:bar.number});}
             else {const from=Math.max(c.start,bar.start);onStop();if(loop&&(from<start||from>=end))setLoop(false);onPlay(mode,loop&&from>=start&&from<end?start:0,loop&&from>=start&&from<end?end:score.song.duration_seconds,loop&&from>=start&&from<end,from);}
-          }}><span>{c.symbol}{c.start<bar.start?<span className="tie-mark" aria-label="延續"> —</span>:null}</span>{degree?<small className="chord-degree">{degree}</small>:null}{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</button>;
+          }}>{boxes[i]?.name===null?null:place?<span className={`chord-place${place.shift<0?' chord-place-moved':''}`} style={{left:place.shift,top:place.row*rowHeight,height:rowHeight}}>{label}</span>:<>{label}{score.provenance.parameters?.chord_grid_candidate && entries.length>1 && /^\d+(?:\.5)? 拍$/.test(layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))) ? <small className="chord-duration">{layout.length(Math.max(c.start,bar.start),Math.min(c.end,bar.end))}</small> : null}</>}</button>;
             return gap>1e-4?[<span key={`${c.id}-gap`} className="measure-gap" style={{flex:`0 0 ${(gap*100).toFixed(3)}%`}}/>,piece]:[piece];
           }):<span className="no-chord">—</span>}
-          {editing&&onAddChord&&insertionStarts(score,{start:bar.start,end:bar.end,bar:bar.number}).length?<button type="button" className="measure-add" aria-label={`在 ${barName(bar.number)} 加和弦`} onClick={()=>{onStop();onAddChord({start:bar.start,end:bar.end,bar:bar.number});}}>＋</button>:null}
+          {canAdd?<button type="button" className="measure-add" aria-label={`在 ${barName(bar.number)} 加和弦`} onClick={()=>{onStop();onAddChord!({start:bar.start,end:bar.end,bar:bar.number});}}>＋</button>:null}
           <span className="measure-beats" aria-hidden="true">{layout.ticks.map((t,i)=><span key={i} className={`measure-beat${t.beat===1?' measure-downbeat':''}`} style={{left:`${(t.fraction*100).toFixed(3)}%`}}/>)}</span></div>
           {positions[barIndex]?<BarLine bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} flow={lyricFlow(barIndex)} melody={<BarMelody bar={positions[barIndex]} label={barName(bar.number)} onEdit={onStop} flow={melodyFlow(barIndex)}/>}/>:null}
           <LocatedSongNotes onEdit={onStop} start={bar.start} end={bar.end} positions={positions} onSeek={playNote} disabled={unavailable||preparing} exclude={positions[barIndex]}/>
