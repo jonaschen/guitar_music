@@ -404,7 +404,7 @@ for(const [size,width,height] of [['phone',390,844],['desktop',1280,900]] as con
   // The sliver before the barline keeps its place and its label; its name is on the longer part next door.
   await expect(buttons.nth(7)).toHaveAccessibleName('播放 Bar 3 的 Ebmaj7');
   // A name moved within a single row lines up with the bar beside it.
-  const middle=(bar:string)=>page.getByLabel(bar,{exact:true}).getByText(/^(C|Bb)$/).last().evaluate(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2-e.closest('.measure-chords')!.getBoundingClientRect().top;});
+  const middle=(bar:string)=>page.getByLabel(bar,{exact:true}).getByText(/^(C|Bb)$/).last().evaluate(e=>{const letters=document.createRange();letters.selectNodeContents(e);const r=letters.getBoundingClientRect();return (r.top+r.bottom)/2-e.closest('.measure-chords')!.getBoundingClientRect().top;});
   // Also where the letters are of another height than here: remote CI, or an iPhone.
   for(const font of ['','Liberation Sans','DejaVu Sans','Noto Sans CJK TC']){
     if(font)await page.addStyleTag({content:`.song-sheet *{font-family:"${font}" !important}`});
@@ -415,6 +415,22 @@ for(const [size,width,height] of [['phone',390,844],['desktop',1280,900]] as con
   await page.locator('details.song-options > summary').click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();
   const name=page.getByLabel('Bar 1',{exact:true}).getByText('F#m7b5',{exact:true}),box=(await name.boundingBox())!;
   await name.click({position:{x:box.width-3,y:box.height/2}});await expect(page.locator('#compact-chord-name')).toHaveValue('F#m7b5');
+});
+test('BUG-CHORDCUT-01 letters below the line, like the j of maj7, are drawn whole in any font',async({page})=>{
+  await setup(page,{...score,chords:[{...score.chords[0],symbol:'Gmaj7',end:4},{...score.chords[0],id:'g',symbol:'Bbmaj7',start:4,end:8}]});
+  const name=page.getByLabel('Bar 1',{exact:true}).locator('button[data-chord-id]');await expect(name).toHaveText('Gmaj7');await page.mouse.move(0,0);
+  for(const font of ['','Liberation Sans','DejaVu Sans','Noto Sans CJK TC'])for(const guide of [false,true]){
+    if(guide)await page.getByRole('button',{name:'看懂和弦',exact:true}).click();
+    const look=async(css:string)=>{const tag=await page.addStyleTag({content:`.song-sheet *{${font?`font-family:"${font}" !important;`:''}transition:none !important}${css}`});await name.scrollIntoViewIfNeeded();const picture=await name.screenshot();await tag.evaluate(e=>(e as HTMLElement).remove());return picture;};
+    const asIs=await look(''),uncut=await look('.measure-chords > button, .measure-chords > button *{overflow:visible !important}');
+    // Clearly different pixels only: the soft edge of a letter may lose a trace of grey.
+    const missing=await page.evaluate(async pictures=>{
+      const [a,b]=await Promise.all(pictures.map(async bytes=>{const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'})),canvas=new OffscreenCanvas(image.width,image.height),draw=canvas.getContext('2d')!;draw.drawImage(image,0,0);return draw.getImageData(0,0,image.width,image.height).data;}));
+      let count=a.length===b.length?0:Infinity;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>60)count++;return count;
+    },[[...asIs],[...uncut]]);
+    expect.soft(missing,`${font||'default font'}${guide?' with degrees':''}`).toBe(0);
+    if(guide)await page.getByRole('button',{name:'看懂和弦',exact:true}).click();
+  }
 });
 test('BUG-CHORDCUT-01 while editing, a long name leaves the add button of its bar free',async({page})=>{
   const chord=(id:string,symbol:string,start:number,end:number)=>({...score.chords[0],id,symbol,start,end});

@@ -1146,7 +1146,7 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 /* PBI-07b: in a bar, a chord's width is its beats; ticks mark each beat (bar start stronger). */
 .song-sheet .measure-chords { flex-wrap: nowrap; gap: 0; position: relative; padding-bottom: 12px; }
 .song-sheet .measure-chords > button { min-width: 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; padding: 2px 4px; border-left: 2px solid rgba(137,194,167,.55); }
-.song-sheet .measure-chords > button > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.song-sheet .measure-chords > button > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding-bottom: 4px; margin-bottom: -4px; }
 .song-sheet .measure-chords .tie-mark { color: var(--text-muted); }
 /* BUG-CHORDCUT-01: names wider than their beats take turns on rows; every chord keeps its start, marked again beside the beat ticks. */
 .song-sheet .measure-chords.stagger > button { align-self: stretch; position: relative; overflow: visible; border-left: 0; }
