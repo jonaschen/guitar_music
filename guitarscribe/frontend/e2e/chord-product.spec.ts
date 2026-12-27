@@ -2758,7 +2758,8 @@ test('PBI-13d a bar can be heard with its neighbours: two beats either side, a t
   expect(await heard()).toEqual({marks:[],length:2});
   // Moving on repeats the way of listening used last.
   await around.click();await expect(page.locator('.playback-status')).toContainText('播放中');await clear();
-  await lyric(2).press('Enter');await expect(lyric(3)).toBeFocused();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
+  // The status still says 播放中 for the sound before this one; wait for the new sound itself.
+  await lyric(2).press('Enter');await expect(lyric(3)).toBeFocused();await expect.poll(async()=>(await heard()).length).toBeGreaterThan(0);await settled(page);
   expect(await heard()).toEqual({marks:[1,3],length:4});
 });
 test('PBI-13d the melody editor has it too, at the chosen speed; the first and last bars stop at the song edges',async({page})=>{
