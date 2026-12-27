@@ -52,11 +52,13 @@ test('mix uses one audio clock, no melody, loops and resumes without source offs
   await expect.poll(()=>page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.bufferDuration===8).length)).toBeGreaterThan(0);
   const first=await page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.when!==undefined));
   const original=first.find((s:any)=>s.bufferDuration===8);const guitar=first.find((s:any)=>s.bufferDuration!==8);
-  expect(original.context).toBe(guitar.context);expect(original.when).toBeCloseTo(guitar.when,6);expect(original.offset).toBe(0);expect(original.duration).toBe(4);expect(original.rate).toBe(1);
+  // The recording starts on a whole sample: at most one sample (0.00003 s) after the guitar, and from as much later in the recording.
+  const sample=.00003,late=(source:any)=>{expect(source.offset).toBeGreaterThanOrEqual(0);expect(source.offset).toBeLessThan(sample);expect(source.offset+source.duration).toBeCloseTo(4,6);return source.when-source.offset;};
+  expect(original.context).toBe(guitar.context);expect(late(original)).toBeCloseTo(guitar.when,6);expect(original.rate).toBe(1);
   expect(await page.evaluate(()=>(window as any).__oscillators)).toBe(0);
   await expect.poll(()=>page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.bufferDuration===8).length),{timeout:8000}).toBeGreaterThan(1);
   const loops=await page.evaluate(()=>(window as any).__sources.filter((s:any)=>s.bufferDuration===8));
-  expect(loops[1].when-loops[0].when).toBeCloseTo(4,6);expect(loops[1].offset).toBe(0);
+  expect(late(loops[1])-late(loops[0])).toBeCloseTo(4,6);
   // Pause only once the audio clock is well inside the new loop; on a slow machine it can still sit on the loop start.
   await expect.poll(()=>page.evaluate(when=>(window as any).__ctx.currentTime-when,loops.at(-1).when),{timeout:8000}).toBeGreaterThan(0.3);
   await panel.getByRole('button',{name:'暫停核對'}).click();
