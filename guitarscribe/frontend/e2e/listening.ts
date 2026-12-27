@@ -149,7 +149,7 @@ export async function recordSound(page:Page){
       taps.set(this,bus);(this as any).__keep=[readers,clock];}};
     AudioNode.prototype.connect=function(this:AudioNode,to:any,...rest:any[]){const bus=to instanceof AudioDestinationNode?taps.get(this.context):undefined;if(bus)connect.call(this,bus);return connect.call(this,to,...rest);} as any;
     BaseAudioContext.prototype.decodeAudioData=async function(this:BaseAudioContext,...args:any[]){const buffer=await decode.apply(this,args);/* The low-frequency picture decodes its own copy, at another rate, in an offline context. */if(!(this instanceof OfflineAudioContext)&&buffer.duration>5)sound.original=buffer;return buffer;} as any;
-    const watch=()=>{if(sound.on&&!sound.until.size&&sound.context){const now=document.querySelector<HTMLElement>('.notation-sheet .current-chord[data-chord-id]');sound.shown.push([sound.context.currentTime,now?.dataset.chordId??'',Number(now?.dataset.start??NaN),document.querySelector('.playback-status')?.textContent??'']);}requestAnimationFrame(watch);};requestAnimationFrame(watch);
+    const watch=()=>{if(sound.on&&!sound.until.size&&sound.context){const now=document.querySelector<HTMLElement>('.notation-sheet .current-chord[data-chord-id]');sound.shown.push([sound.context.currentTime,now?.dataset.chordId??'',Number(now?.dataset.start??NaN),document.querySelector('.playback-status')?.textContent??'',Number(document.querySelector('[aria-label="頻譜定位時間"]')?.getAttribute('aria-valuenow')??NaN)]);}requestAnimationFrame(watch);};requestAnimationFrame(watch);
   });
   const text=(value:string)=>{const bytes=Buffer.from(value,'base64');return new Float32Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));};
   return {
@@ -164,7 +164,7 @@ export async function recordSound(page:Page){
           if(b.frame>next){lost+=b.frame-next;run=[];}const from=run.length?next-b.frame:0;run.push({frame:b.frame+from,l:b.l.subarray(from,to),r:b.r.subarray(from,to)});if(long(run)>long(best))best=run;}
         const pack=(k:'l'|'r')=>{const all=new Float32Array(best.reduce((n,b)=>n+b.l.length,0));let at=0;for(const b of best){all.set(b[k],at);at+=b[k].length;}const bytes=new Uint8Array(all.buffer);let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(out);};
         const answer={rate:s.context?.sampleRate??0,frame:best[0]?.frame??0,left:pack('l'),right:pack('r'),lost,shown:s.shown};s.blocks=[];return answer;});
-      return {...got,left:text(got.left),right:text(got.right),shown:got.shown.map(([clock,chord,start,status]:any)=>({clock,chord,start,status}))};
+      return {...got,left:text(got.left),right:text(got.right),shown:got.shown.map(([clock,chord,start,status,position]:any)=>({clock,chord,start,status,position}))};
     },
     /** The recording as the app decoded it, for these seconds of the song. */
     original:async(from:number,to:number):Promise<Stereo>=>{
@@ -173,7 +173,7 @@ export async function recordSound(page:Page){
     },
   };
 }
-export type Shown={clock:number;chord:string;start:number;status:string};
+export type Shown={clock:number;chord:string;start:number;status:string;/** Song time of the cursor on the low-frequency picture. */position:number};
 
 /** The sound from its first audible sample on. `frame` moves with it. */
 export function fromFirstSound(heard:Heard,skip=.05):{sound:Stereo;frame:number}{
