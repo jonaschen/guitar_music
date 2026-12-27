@@ -57,7 +57,8 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  await type('Bar 12 歌詞','\n');await fieldInSight('Bar 13 歌詞');
+  // Return keeps the words and closes this field, so the driver may no longer find it afterwards. What counts is where the cursor is next.
+  await type('Bar 12 歌詞','\n').catch(e=>{if(!/no longer attached to the DOM/.test(e.message))throw e;});await fieldInSight('Bar 13 歌詞');
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
 });
 step('PBI-16d after the lock screen the song goes on from the right place, or says it is paused','lock',async()=>{
