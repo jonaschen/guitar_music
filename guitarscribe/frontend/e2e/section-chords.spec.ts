@@ -62,6 +62,16 @@ test('locked section spectrogram loads only ranged WAV bytes and caches across r
  expect(audioCalls).toBe(afterFirstCalls);
  expect(audioBytes).toBe(afterFirstBytes);
 });
+test('a start time typed the moment the section opens is kept and saved, not replaced by the section default',async({page})=>{
+ // Runs before the browser can handle anything else, so it types as early as any person or slow phone could.
+ await page.addInitScript(()=>{new MutationObserver((_,observer)=>{const field=document.querySelector<HTMLInputElement>('[aria-label="和弦開始秒數"]');if(!field)return;observer.disconnect();
+  (window as any).firstRange=[field.value,document.querySelector<HTMLInputElement>('[aria-label="和弦結束秒數"]')!.value];field.focus();field.select();document.execCommand('insertText',false,'5');}).observe(document,{subtree:true,childList:true});});
+ const server=await setup(page);await expect(page.getByLabel('頻譜定位時間',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('和弦開始秒數')).toHaveValue('5');await expect(page.getByLabel('和弦結束秒數')).toHaveValue('10');
+ expect(await page.evaluate(()=>(window as any).firstRange)).toEqual(['4','10']);
+ await page.getByLabel('和弦名稱',{exact:true}).fill('Am');await page.getByRole('button',{name:'採用／更新和弦',exact:true}).click();await expect(page.getByLabel('和弦保存狀態')).toHaveText('已保存');
+ expect(server.document.segments.filter(s=>s.symbol==='Am').map(s=>[s.start,s.end])).toEqual([[5,6],[6,10]]);
+});
 test('missing lock is explicit and selecting a section does not write or play',async({page})=>{
  const server=await setup(page,false);await expect(page.getByRole('button',{name:'採用／更新和弦',exact:true})).toHaveCount(0);await page.getByLabel('要練習的歌曲段落',{exact:true}).selectOption('chorus');await page.getByRole('button',{name:'鎖定這段練和弦',exact:true}).click();await expect(page.getByRole('heading',{name:'已鎖定：副歌',exact:true})).toBeVisible();expect(server.writes).toEqual([]);expect(await page.locator('audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);await page.reload();await expect(page.getByRole('heading',{name:'已鎖定：副歌',exact:true})).toBeVisible();
 });
