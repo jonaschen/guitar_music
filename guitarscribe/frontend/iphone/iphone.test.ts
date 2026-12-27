@@ -21,7 +21,8 @@ async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=
 /** A button or field by the name it is known by: its label, or else the words on it. */
 const find=async(name:string)=>(await call('POST','/element',{using:'xpath',value:`(//button|//input)[@aria-label="${name}" or (not(@aria-label) and normalize-space()="${name}")][not(@disabled)]`}))[ELEMENT] as string;
 /** What reached the page (the driver renames a button while it touches it, so tap() marks the button first): a slow simulator loses a touch or a key now and then. Lost ones are given again; one that arrived and did nothing is the app's fault. */
-const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.dataset.wanted||b.textContent.trim():e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true)');
+const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.dataset.wanted||b.textContent.trim():e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true);window.__keys=[];for(const t of ["keydown","keyup","compositionstart","compositionupdate","compositionend","beforeinput","input","change","blur"])addEventListener(t,e=>__keys.push([Math.round(performance.now()%1e5),t,e.key,e.keyCode,e.isComposing,e.inputType,e.data,e.target.value,(e.target.getAttribute?.("aria-label")||"").slice(0,6)].map(v=>v===undefined?"":String(v)).join("/")),true)');
+const keys=()=>run<string[]>('return __keys.splice(0)');
 async function arrives(what:string,give:()=>Promise<unknown>){
   for(let turn=1;;turn++){
     const before=await run<number>('return __got.length');await give();
@@ -48,16 +49,16 @@ async function fieldInSight(name:string){
   assert.equal(await phone('isKeyboardShown'),true,'the keyboard is on the screen');console.log(`${name}: ${JSON.stringify(f)}`);
 }
 /** The next key itself, on the keyboard on the screen, as a finger would press it. */
-async function next(){
+async function press(which:RegExp){
   const web=await call('GET','/context');await call('POST','/context',{name:'NATIVE_APP'});
   try{
-    const keys=await call('POST','/elements',{using:'-ios class chain',value:'**/XCUIElementTypeKeyboard/**/XCUIElementTypeButton'}),names:string[]=[];
-    for(const key of keys){const id=key[ELEMENT],name=String(await call('GET',`/element/${id}/attribute/name`));names.push(name);if(/^(next|return|go|done|下一|換行|前往|完成)/i.test(name)){await call('POST',`/element/${id}/click`,{});console.log(`pressed the key ${name}`);return;}}
-    throw Error(`no next key among ${names.join(', ')}`);
+    const names:string[]=[];for(const kind of ['Button','Key'])for(const key of await call('POST','/elements',{using:'-ios class chain',value:`**/XCUIElementTypeKeyboard/**/XCUIElementType${kind}`})){const id=key[ELEMENT],name=String(await call('GET',`/element/${id}/attribute/name`));names.push(name);if(which.test(name)){await call('POST',`/element/${id}/click`,{});console.log(`pressed the key ${name}`);return;}}
+    throw Error(`no such key among ${names.join(', ')}`);
   }finally{await call('POST','/context',{name:web});}
 }
+const next=()=>press(/^(next|return|go|done|下一|換行|前往|完成)/i);
 /** Failed or not, a picture of every step is kept. */
-const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:420000},async()=>{
+const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:900000},async()=>{
   await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();
   try{await body();}finally{await shot(file).catch(()=>undefined);}
 });
@@ -94,4 +95,15 @@ step('PBI-16d after the lock screen the song goes on from the right place, or sa
   if(/播放中/.test(now))assert.ok(later-at>1,`says it plays but went from ${at} to ${later} s`);else{assert.match(now,/已暫停/);assert.equal(later,at);await tap('播放');}
   const from=await seconds();await until('the song to play on',async()=>/播放中/.test(await status())&&await seconds()>from+1);
   await tap('暫停');await until('the pause',async()=>/已暫停/.test(await status()));
+});
+// To find out: when does the next key not go on to the next bar?
+step('probe: the next key after typing in different ways','probe',async()=>{
+  await tap('填寫 Bar 2 歌詞');await fieldInSight('Bar 2 歌詞');
+  const active=async()=>(await field()).name,sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+  for(const [text,wait,fingers] of [['la la',0,false],['la la',6000,false],['hel',0,true],['hel',6000,true],['',0,false],['la la',0,false],['la la',6000,false]] as [string,number,boolean][]){
+    const at=await active();await keys();
+    if(fingers)for(const c of text)await press(new RegExp(`^${c}$`,'i'));else if(text)await type(at,text);
+    await sleep(wait);const typed=await keys();
+    for(let turn=1;turn<=3;turn++){await next();await sleep(3000);const now=await active();console.log(`probe ${at} "${text}" ${fingers?'by finger':'by driver'} +${wait}: press ${turn} -> ${now}\n   typed ${turn===1?typed.join(' '):''}\n   then ${(await keys()).join(' ')}`);if(turn===1&&now===at)await shot(`probe-${at.slice(4,6).trim()}`);if(now!==at)break;}
+  }
 });
