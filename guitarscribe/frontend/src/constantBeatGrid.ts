@@ -55,6 +55,9 @@ export function validateGrid(grid:ConstantGrid,duration:number){
 export const gridSummary=(grid:ConstantGrid)=>
   `${tempoName(grid.bpm,grid.beatsPerBar)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${meterName(grid.beatsPerBar)}・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
 
+/** The grid in a few characters, for a report. */
+export const gridShort=(grid:ConstantGrid)=>`${meterName(grid.beatsPerBar)} ${tempoName(grid.bpm,grid.beatsPerBar)} 從${+firstDownbeat(grid).toFixed(3)}`;
+
 /** Farthest, in seconds, that the slower grid's beats sit from the other's; which beat is beat 1 makes no difference. */
 export function beatGap(a:ConstantGrid,b:ConstantGrid,duration:number){
   const [slow,fast]=a.bpm<=b.bpm?[a,b]:[b,a],step=beatSeconds(slow),beat=beatSeconds(fast);

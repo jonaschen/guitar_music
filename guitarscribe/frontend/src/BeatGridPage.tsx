@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SongScore} from './types';
-import {beatGap, beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {beatGap, beatSeconds, buildGridBeats, gridBarAt, gridShort, gridBarWindow, gridFromScore, gridSummary, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 import type {GridSuggestion} from './gridSuggestion';
 import {BeatMarkTimeline} from './BeatMarkTimeline';
 import {barPhaseSuggestion,shiftBeats} from './barPhase';
 import {analysedTimes,type ChordTimes} from './barAlignment';
+import {OddReport,useReportContext} from './OddReport';
 
 const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
@@ -35,6 +36,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
   const draft:ConstantGrid={...grid,bpm:Number(text.bpm),anchor:Number(text.anchor)};
   const error=text.bpm.trim()&&text.anchor.trim()?validateGrid(draft,duration):'請填入速度與第一拍。';
   const heard=error?grid:draft;
+  useReportContext(()=>({page:'grid',at:playheadRef.current,play:playing,hears:gridShort(heard)}));
   const window_={start:loopStart,end:Math.min(duration,loopStart+loopLength)};
 
   const set=(next:ConstantGrid)=>{setGrid(next);setText({bpm:fmt(next.bpm,2),anchor:fmt(next.anchor,3)});onChange(next);};
@@ -68,7 +70,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
 
   return <section className="beat-grid-page" aria-label="拍格設定">
     <header className="beat-grid-page-head">
-      <h2>拍格</h2>
+      <h2>拍格</h2><OddReport/>
       <button type="button" className="primary-action" onClick={()=>{if(listening)onStop();onClose();}}>回到和弦譜</button>
     </header>
     <p role="status">{saved?gridSummary(saved):'尚未設定拍格：先按「播放循環」聽，再調速度和第一拍。'}</p>

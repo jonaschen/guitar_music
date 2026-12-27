@@ -85,6 +85,20 @@ test('stale section links require reselect; narrow view and source mismatch rema
  await page.getByRole('button',{name:'鎖定這段練和弦',exact:true}).click();await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  server.mismatch=true;await page.reload();await expect(page.getByRole('alert')).toContainText('錄音來源已變動');expect(server.writes).toEqual([]);
 });
+// Found by walking a real song (2026-12-27): a song without a saved structure was told its recording had changed.
+test('a song without a saved structure is sent to the structure page, not told its recording changed',async({page})=>{
+ await page.route('**/backend/**',r=>r.fulfill({status:404,json:{detail:'fixture'}}));
+ const server=await setup(page,false),json=(body:any)=>(r:any)=>r.fulfill({json:{job_id:source.job_id,current_source:source,...body}});
+ await page.route('**/chord-practice',json({document:seed,version:0,source_matches:false,source_error:'原曲或歌曲結構來源不符，請保留草稿並重新載入。'}));
+ await page.route('**/song-structure',json({document:null,version:0,source_matches:true}));await page.reload();
+ await expect(page.getByRole('alert')).toContainText('請先在歌曲結構頁套用或保存結構');await expect(page.getByRole('alert')).not.toContainText('變動');
+ await expect(page.getByRole('link',{name:/結構/}).first()).toHaveAttribute('href',/practice=structure/);expect(server.writes).toEqual([]);
+});
+test('PBI-16b the section page reports which section and range is being practised',async({page})=>{
+ await setup(page);const events:any[]=[];await page.route('**/api/v1/activity?*',r=>{events.push(JSON.parse(new URL(r.request().url()).searchParams.get('ev')!));return r.fulfill({status:204,body:''});});
+ await page.getByRole('button',{name:'這裡怪怪的',exact:true}).click();await expect(page.getByRole('region',{name:'回報這裡怪怪的'}).getByRole('status')).toContainText('已記下');
+ expect(events.find(e=>e.t==='report')).toMatchObject({page:'section',j:'section-',section:structure.sections.find((x:any)=>x.id==='chorus')!.display_label,from:4,to:10,at:4,play:false});
+});
 test('missing browser storage does not prevent source-bound server saving',async({page})=>{
  await page.addInitScript(()=>{Storage.prototype.getItem=function(){throw Error('unavailable');};Storage.prototype.setItem=function(){throw Error('unavailable');};Storage.prototype.removeItem=function(){throw Error('unavailable');};});
  const server=await setup(page);await page.getByRole('button',{name:'編輯和弦 4.000–6.000',exact:true}).click();await page.getByLabel('和弦名稱',{exact:true}).fill('Em7');await page.getByRole('button',{name:'採用／更新和弦',exact:true}).click();await expect(page.getByLabel('和弦保存狀態')).toHaveText('已保存');expect(server.document.segments.some(s=>s.symbol==='Em7')).toBe(true);

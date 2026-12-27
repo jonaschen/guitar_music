@@ -9,6 +9,7 @@ import {BarLine,type LyricFlow} from './BarLyric';
 import {ChordGuide} from './ChordGuide';
 import {chordInsight} from './chordInsight';
 import {TuneControls} from './TuneControls';
+import {OddReport,useReportContext} from './OddReport';
 import {jianpuOne,setJianpuOne,tuneOfScore,tuneOfBars,pitchInto,beatTimesOf} from './jianpuTune';
 import {PHRASE_BARS} from './jianpuPhrase';
 import type {MelodyTone} from './connectedMelody';
@@ -72,6 +73,11 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     return barIndex===0&&firstShown&&!(firstShown.label==='start'&&songStart>1e-6)?firstShown.display_label:null;};
   const [startIndex,setStartIndex]=useState(0),[count,setCount]=useState(4);
   const index=Math.min(startIndex,Math.max(0,bars.length-1));
+  useReportContext(()=>{
+    const at=readPlaybackTime?.()??playhead,top=transportRef.current?.getBoundingClientRect().bottom??0;
+    const seen=[...sheetRef.current?.querySelectorAll('.notation-measure')??[]].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>top&&r.top<innerHeight;}).map(e=>e.getAttribute('aria-label')??'');
+    return {page:'chords',m:mode,bar:bars.find(b=>at>=b.start-1e-6&&at<b.end-1e-6)?.number,view:seen.length?`${seen[0]}–${seen[seen.length-1].replace('Bar ','')}`:undefined,loop:loop||undefined,edit:editing||undefined,write:writing||undefined};
+  });
   const start=loop ? bars[index]?.start??0 : 0;
   const end=loop ? bars[Math.min(index+count-1,bars.length-1)]?.end??score.song.duration_seconds : score.song.duration_seconds;
   const unavailable=mode!=='guitar' && !sourceAvailable;
@@ -125,6 +131,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
       <label title="放慢或加快，音高不變">速度 <select aria-label="播放速度" value={speed} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
       <button type="button" aria-pressed={guide} title="顯示每個和弦的級數、作用，以及為什麼接到下一個和弦" onClick={toggleGuide}>看懂和弦</button>
+      <OddReport/>
     </div>
     {playbackControls}
     {guide?<ChordGuide score={score} time={playhead}/>:null}

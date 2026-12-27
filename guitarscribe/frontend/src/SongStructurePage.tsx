@@ -1,3 +1,4 @@
+import {OddReport,useReportContext} from './OddReport';
 import {chordPracticeUrl} from './chordPracticeDocument';
 import {mobileDemoUrl} from './MobileDemoPage';
 import {useEffect,useRef,useState} from 'react';
@@ -17,6 +18,7 @@ export function SongStructurePage({api,job,title}:{api:string;job:string;title:s
  const index=Math.max(0,doc?.sections.findIndex(s=>s.id===selected)??0),section=doc?.sections[index],editable=!!doc&&!sheet.blocked;
  const url=new URL(window.location.href);url.searchParams.set('job',job);url.searchParams.set('practice','roots');url.searchParams.set('visual','1');for(const key of ['structure','structure_source','section_start','section_end','section_name'])url.searchParams.delete(key);
  const rootHref=url.pathname+url.search;
+ useReportContext(()=>({page:'structure',at:position,section:section?.display_label}));
  const nameDirty=!!section&&(label!==section.label||display!==section.display_label),boundsDirty=!!section&&(Number(start)!==section.start||Number(end)!==section.end);
  useEffect(()=>{if(!sheet.audioAllowed){stop();const a=audio.current;if(a){a.removeAttribute('src');a.load();}}},[sheet.audioAllowed]);
  useEffect(()=>{if(doc&&!doc.sections.some(s=>s.id===selected))setSelected(doc.sections[0].id);},[doc,selected]);
@@ -46,7 +48,7 @@ export function SongStructurePage({api,job,title}:{api:string;job:string;title:s
  async function importFile(file:File){try{if(!doc||file.size>8_000_000)throw Error('請選擇這首歌的結構 JSON 備份。');const raw=JSON.parse(await file.text());setPreview(parseStructure(JSON.stringify(raw.document??raw),doc.source));setNotice('已載入備份預覽，按「套用預覽」後才會保存。');}catch(error){setNotice(String(error));}}
  async function history(){try{const response=await fetch(sheet.endpoint+'/history');if(!response.ok)throw Error();const data=await response.json();setArchives(data);if(!data.length)setNotice('目前沒有較早的保存版本。');}catch{setNotice('歷次保存暫時無法載入。');}}
  return <main className="song-structure" aria-label="歌曲結構編輯" onPlayCapture={event=>{const current=event.target;if(current instanceof HTMLAudioElement)event.currentTarget.querySelectorAll('audio').forEach(player=>{if(player!==current)player.pause();});}}>
-  <header className="ss-header"><div><h1>{title}</h1><p>歌曲結構 · 先選一段，再聽與修正</p></div><a href={rootHref}>返回根音練習</a></header>
+  <header className="ss-header"><div><h1>{title}</h1><p>歌曲結構 · 先選一段，再聽與修正</p></div><OddReport/><a href={rootHref}>返回根音練習</a></header>
     <a className="mobile-demo-entry" href={mobileDemoUrl(job)}>手機介紹（不改進度）</a>
   <div className="ss-toolbar"><span className="ss-status" role="status" aria-label="結構保存狀態">{sheet.message}</span><button disabled={!sheet.canUndo||sheet.blocked} onClick={()=>{stop();sheet.undo();}}>復原</button><button disabled={!sheet.canRedo||sheet.blocked} onClick={()=>{stop();sheet.redo();}}>重做</button><button disabled={!doc} onClick={()=>download(JSON.stringify(doc,null,2),`song-structure-${job}.json`)}>下載結構備份</button></div>
   {sheet.blocked?<section className="ss-error" role="alert"><p>未保存的草稿會保留在本分頁。請先下載，再處理版本或連線問題。</p><div className="ss-actions"><button onClick={()=>download(sheet.rawDraft(),`structure-draft-${job}.json`)}>下載原始草稿</button><button disabled={sheet.busy} onClick={sheet.retry}>重試保存／載入</button><button disabled={sheet.busy} onClick={()=>{if(confirm('已下載要保留的草稿嗎？載入最新版本會替換本頁草稿。'))sheet.loadLatest();}}>載入最新版本</button></div></section>:null}

@@ -10,8 +10,9 @@ import { ChordSimplificationControl } from './ChordSimplificationControl';
 import { BeatGridControl } from './BeatGridControl';
 import { BeatGridPage } from './BeatGridPage';
 import { useGridSuggestion } from './gridSuggestion';
+import { useReportContext } from './OddReport';
 import { BarAlignmentControl } from './BarAlignmentControl';
-import { applyConstantGrid, gridClicks, gridFromScore, scoreBeatSeconds } from './constantBeatGrid';
+import { applyConstantGrid, gridClicks, gridFromScore, gridShort, scoreBeatSeconds } from './constantBeatGrid';
 import {DownbeatRhythmControl} from "./DownbeatRhythmControl";
 import {editChordSlice, removeChordSlice, type ChordEditScope} from "./chordSlice";
 import {beatCoordinate, shiftByBeats, retimeChord} from "./chordTiming";
@@ -367,6 +368,11 @@ export function App() {
   const [gridListening, setGridListening] = useState(false);
   const [gridPageOpen, setGridPageOpen] = useState(false);
   const { suggestion: gridSuggestion, chordTimes } = useGridSuggestion(score, API_BASE);
+  useReportContext(() => {
+    if (!score || new URLSearchParams(window.location.search).get("practice")) return {};
+    const at = readPlaybackTime(), saved = gridFromScore(score);
+    return { at, chord: score.chords.find(c => at >= c.start && at < c.end)?.symbol, play: isSynthPlaying, sp: playbackRate, capo: score.guitar.capo, tr: score.key_context.transpose_semitones, grid: saved && gridShort(saved), rev: revisionId, dirty: hasUnsavedChanges || undefined, err: error };
+  }, 0);
   // One beat-grid page visit is one undo step, however many nudges it takes.
   const gridSessionRef = useRef(false);
   const gridPageOpenRef = useRef(false);

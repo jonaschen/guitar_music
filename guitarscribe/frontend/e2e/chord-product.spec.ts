@@ -373,6 +373,59 @@ test('activity log: renaming a chord on the sheet sends the edit and the save re
   expect(new Set(events.map(e=>e.sid)).size).toBe(1);
 });
 
+// PBI-16b: one tap notes where the player is and which version is open, so the problem can be replayed later.
+async function reports(page:any,answer=()=>204){
+  const events:any[]=[];
+  await page.route('**/api/v1/activity?*',(r:any)=>{const e=JSON.parse(new URL(r.request().url()).searchParams.get('ev')!),status=answer();if(status===204)events.push(e);return r.fulfill({status,body:''});});
+  return {of:(t:string)=>events.filter(e=>e.t===t)};
+}
+const odd=(page:any)=>page.getByRole('button',{name:'這裡怪怪的',exact:true}),oddPanel=(page:any)=>page.getByRole('region',{name:'回報這裡怪怪的',exact:true});
+test('PBI-16b one tap reports the bar, time, chord and settings without stopping the music',async({page})=>{
+  const {of}=await reports(page);await page.setViewportSize({width:390,height:844});
+  await setup(page,{...score,chords:[{...score.chords[0],end:2},{...score.chords[0],id:'f',symbol:'F',start:2,end:8}]});
+  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({contentType:'audio/wav',body:sourceWav()}));
+  await page.getByRole('button',{name:'播放 Bar 2 的 F',exact:true}).click();
+  await expect(page.locator('.playback-status')).toContainText('播放中');
+  await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await expect(odd(page)).toBeInViewport({ratio:1});
+  await odd(page).click();
+  await expect(oddPanel(page).getByRole('status')).toContainText(/已記下：Bar [2-4]・0:0[2-7]・F/);
+  await expect(page.locator('.playback-status')).toContainText('播放中');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  // Seen on a real song: a panel half the screen high hid the bar being played.
+  expect((await oddPanel(page).boundingBox())!.height).toBeLessThanOrEqual(140);
+  const [event]=of('report');
+  expect(event).toMatchObject({page:'chords',chord:'F',play:true,m:'mix',sp:1,capo:0,tr:0,grid:'4/4 ♩=120 從0',w:390,h:844,j:'product-'});
+  expect(event.at).toBeGreaterThanOrEqual(2);expect(event.bar).toBeGreaterThanOrEqual(2);expect(event.id).toMatch(/^[a-z0-9]{4}$/);expect(event.view).toMatch(/^Bar \d+–/);
+  await oddPanel(page).getByRole('button',{name:'拍子',exact:true}).click();
+  await expect.poll(()=>of('report_note').map(e=>[e.id,e.k])).toEqual([[event.id,'拍子']]);await expect(oddPanel(page).getByRole('button',{name:'拍子',exact:true})).toHaveAttribute('aria-pressed','true');
+  await oddPanel(page).getByRole('button',{name:'補一句',exact:true}).click();await oddPanel(page).getByLabel('補一句').fill('第三拍太早');await oddPanel(page).getByRole('button',{name:'送出',exact:true}).click();
+  await expect.poll(()=>of('report_note').at(-1)).toMatchObject({id:event.id,s:'第三拍太早'});
+  await expect(oddPanel(page).getByRole('status')).toContainText('補充已送出');await expect(oddPanel(page).getByLabel('補一句')).toHaveCount(0);
+  await oddPanel(page).getByRole('button',{name:'關閉',exact:true}).click();await expect(oddPanel(page)).toHaveCount(0);
+});
+test('PBI-16b a report that did not arrive says so and can be sent again; a slip can be taken back',async({page})=>{
+  let status=503;const {of}=await reports(page,()=>status);await setup(page);
+  await odd(page).click();await expect(oddPanel(page).getByRole('alert')).toContainText('沒有送出去');
+  await expect(oddPanel(page).getByRole('button',{name:'拍子',exact:true})).toHaveCount(0);
+  status=204;await oddPanel(page).getByRole('button',{name:'再送一次',exact:true}).click();
+  await expect(oddPanel(page).getByRole('status')).toContainText('已記下');expect(of('report')).toHaveLength(1);
+  await oddPanel(page).getByRole('button',{name:'按錯了',exact:true}).click();await expect(oddPanel(page)).toHaveCount(0);
+  await expect.poll(()=>of('report_cancel').map(e=>e.id)).toEqual([of('report')[0].id]);
+});
+test('PBI-16b with both hands on the guitar the strip leaves by itself, but not while writing',async({page})=>{
+  await page.clock.install();const {of}=await reports(page);await setup(page);
+  await odd(page).click();await expect(oddPanel(page).getByRole('status')).toContainText('已記下');
+  await page.clock.runFor(16000);await expect(oddPanel(page)).toHaveCount(0);expect(of('report')).toHaveLength(1);expect(of('report_cancel')).toHaveLength(0);
+  await odd(page).click();await oddPanel(page).getByRole('button',{name:'補一句',exact:true}).click();await page.clock.runFor(60000);await expect(oddPanel(page).getByLabel('補一句')).toBeVisible();
+});
+test('PBI-16b the beat-grid page reports the grid being heard, and a song without bars reports the time',async({page})=>{
+  const {of}=await reports(page);await setup(page,plainTimeline);
+  await odd(page).click();await expect.poll(()=>of('report')[0]).toMatchObject({page:'seconds',at:0});expect(of('report')[0].bar).toBeUndefined();
+  await oddPanel(page).getByRole('button',{name:'關閉',exact:true}).click();
+  await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'設定拍格',exact:true}).click();
+  await metronome(page).getByRole('button',{name:'速度 +1',exact:true}).click();
+  await odd(page).click();await expect.poll(()=>of('report')[1]).toMatchObject({page:'grid',hears:'4/4 ♩=121 從0'});
+});
 test('PBI-10b deleting can leave a blank instead of letting the previous chord fill',()=>{
   const chords:any=[{...score.chords[0],id:'c',end:1},{...score.chords[0],id:'f',symbol:'F',start:1,end:2}];
   expect(removeChordSlice(chords,'f',{start:0,end:2,bar:1}).map(x=>[x.id,x.start,x.end])).toEqual([['c',0,2]]);

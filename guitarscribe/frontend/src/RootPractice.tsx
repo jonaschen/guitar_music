@@ -1,3 +1,4 @@
+import {OddReport,useReportContext} from './OddReport';
 import {TonalHypothesisPanel} from './TonalHypothesisPanel';
 import {tempoName} from './constantBeatGrid';
 import {stopReference} from './TheoryAudio';
@@ -318,6 +319,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
     }catch(error){setGridNotice(String(error));}
   },[doc,scoreGrid,editable]);
   const candidateBusy=['running','cancelling'].includes(evidence.state);
+  useReportContext(()=>({page:'roots',at:audioState==='playing'?player.read():position,play:audioState==='playing',m:mode,from:range.start,to:range.end}));
   return <main className="root-practice" aria-label="根音抓歌練習">
     <header className="root-header"><div><h1>{title}</h1><p>根音抓歌練習 · 一段一段，聽出自己的版本</p></div><button type="button" onClick={()=>{player.stop();onClose();}}>返回和弦頁</button></header>
     <a className="mobile-demo-entry" href={mobileDemoUrl(job)}>手機介紹（不改進度）</a>
@@ -329,6 +331,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
       <TonalHypothesisPanel onStopOriginal={()=>player.stop()} key={doc.source.fingerprint} api={api} job={job} fingerprint={doc.source.fingerprint} range={rangeValid?range:{start:segment.start,end:segment.end}} disabled={sheet.blocked}/><RootReusePanel api={api} job={job} document={doc} version={sheet.version} ready={!sheet.blocked&&!sheet.busy&&sheet.synced&&!gridChanged} serverAction={sheet.serverAction} onListen={(range,audioSha)=>{player.metronome(null);setMetronomeActive(false);playVisualRange(range.start,range.end,undefined,false,audioSha);}} onStop={()=>player.stop()} onGrid={()=>{showTools(true);toolsPanel.current?.scrollIntoView({block:'nearest'});}}/>
       <nav className="root-progression" ref={progression} aria-label="根音行進">{visibleSegments.map(({s,i})=><button type="button" key={s.id} aria-current={segment.id===s.id?'step':undefined} data-playing={audioState==='playing'&&position>=s.start&&position<s.end} aria-label={`第 ${i+1} 段 ${s.root===null?'待聽':ROOT_NAMES[s.root]} ${rootStamp(s.start)}`} onClick={()=>chooseSegment(s.id)}><small>{doc.grid?rootSegmentLabel(doc,s).split(' · ').slice(0,2).join(' · '):i+1}</small>{doc.grid?<small>{rootSegmentLabel(doc,s).split(' · ')[2]}</small>:null}<strong>{s.root===null?'?':ROOT_NAMES[s.root]}</strong><span>{s.status==='confirmed'?'已採用':s.status==='unsure'?'再聽':'待聽'}</span></button>)}</nav>
       <section className="root-workflow-transport" aria-label="主要播放控制">
+        <OddReport/>
         <div><strong>先聽原曲，再比較</strong><p aria-label="主要播放範圍">原曲 A–B：{rangeValid?`${rootStamp(range.start)}–${rootStamp(range.end)}`:'請設定有效範圍'}</p>{audioState!=='idle'&&playbackBounds?<p aria-label="正在播放範圍">{audioState==='preparing'?'準備播放':'正在播放'}：{rootStamp(playbackBounds.start)}–{rootStamp(playbackBounds.end)}</p>:null}</div>
         <button className="root-primary" disabled={audioState==='idle'&&!rangeValid} onClick={primaryPlayback}>{audioState==='preparing'?'取消準備播放':audioState==='playing'?'暫停播放':'播放原曲範圍'}</button>
         <label><input type="checkbox" aria-label="循環原曲範圍" checked={rangeLoop} onChange={e=>{if(scope==='range')player.stop();setRangeLoop(e.target.checked);}}/>A–B 循環</label>

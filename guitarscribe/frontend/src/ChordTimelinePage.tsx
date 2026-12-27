@@ -9,6 +9,7 @@ import {type ReviewMode} from './AccompanimentReview';
 import {PartialTimingSheet,useTimingPreview} from './PartialTimingSheet';
 import './chordTimeline.css';
 import {sourceJobId} from './scoreVersion';
+import {OddReport,useReportContext} from './OddReport';
 
 const stamp=(seconds:number)=>`${Math.floor(seconds/60)}:${(seconds%60).toFixed(1).padStart(4,'0')}`;
 /** A seconds-based chord sheet. Never derives measures from rejected timing. */
@@ -47,6 +48,7 @@ export function ChordTimelinePage({score,sourceAvailable,playing,preparing,playh
     const rect=element.getBoundingClientRect(),top=transportRef.current?.getBoundingClientRect().bottom??0;
     if(rect.top<top+16||rect.bottom>window.innerHeight-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
   },[current?.id,playing,editing,follow,holdScroll,previewVisible,compactVisible,playhead,notes?.marking]);
+  useReportContext(()=>({page:'seconds',m:mode,loop:loop||undefined,edit:editing||undefined}));
   const duration=score.song.duration_seconds;
   const valid=start.trim()!==''&&end.trim()!==''&&Number(start)>=0&&Number(start)<Number(end)&&Number(end)<=duration;
   const rangeStart=loop?Number(start):(score.song.source_type==='example'?score.chords[0]?.start??0:0),rangeEnd=loop?Number(end):duration;
@@ -61,6 +63,7 @@ export function ChordTimelinePage({score,sourceAvailable,playing,preparing,playh
       <button className="primary-action" type="button" disabled={!playing&&!preparing&&(unavailable||loop&&!valid)} onClick={()=>playing||preparing?onStop():play(playhead>=rangeStart&&playhead<rangeEnd?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
       <label title="放慢或加快，音高不變">速度 <select aria-label="播放速度" value={speed} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
+      <OddReport/>
     </div>
     {playbackControls}
     {playing?<p className="chord-follow-cue" aria-label="跟彈提示">目前 <strong>{current?.symbol??(compactVisible?'未標和弦':'休止')}</strong><span>接著 {next?.symbol??'結束'}</span></p>:null}

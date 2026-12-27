@@ -1276,3 +1276,11 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 @media (max-width: 640px) { .notation-measure:has(.bar-melody-editor) { grid-column: 1 / -1; } }
 .bar-melody-editor .tap-result label, .tune-check { display: flex; align-items: center; gap: 4px; min-height: 44px; }
 .bar-melody-editor .tap-result input, .song-sheet .tune-check input { width: 20px; min-height: 20px; height: 20px; }
+
+/* PBI-16b: one tap to note that something is off; a low strip, so the bar being played stays in view. */
+.odd-report { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; gap: 8px; padding: 8px 16px; background: #141820; color: #f8f3e8; border-top: 2px solid var(--accent-2); font-size: 14px; }
+.odd-report p { margin: 0; flex: 1; }
+.odd-report-row { display: flex; gap: 8px; align-items: center; margin: 0; }
+.odd-report button { min-height: 44px; padding: 4px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--text-muted); border-radius: 4px; }
+.odd-report button[aria-pressed="true"] { border-color: var(--accent-2); color: var(--accent-2); }
+.odd-report input { min-height: 44px; flex: 1; min-width: 0; font-size: 16px; }

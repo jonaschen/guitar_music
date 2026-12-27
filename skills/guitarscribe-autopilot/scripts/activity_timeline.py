@@ -10,6 +10,7 @@ show intent (saves on other pages, wake/stop) and to failures.
 Examples:
   activity_timeline.py --repo "$PWD" --since 2026-12-19T12:00:00Z --until 2026-12-19T14:00:00Z
   activity_timeline.py --repo "$PWD" --hours 6
+  activity_timeline.py --repo "$PWD" --hours 72 --reports   (only 「這裡怪怪的」, with how to replay each)
 """
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -48,6 +49,28 @@ def _generic(path):
     return re.sub(r'/revisions/[^/]+', '/revisions/<id>', path)
 
 
+PAGES = {'chords': '和弦譜', 'seconds': '秒數和弦頁', 'grid': '拍格頁', 'roots': '根音頁', 'structure': '歌曲結構頁', 'section': '選段和弦頁'}
+
+
+def _place(event):
+    at = event.get('at')
+    bar = event.get('bar')
+    return '・'.join(str(p) for p in (
+        f"歌曲 {event.get('j', '?')}", PAGES.get(event.get('page'), event.get('page')), event.get('section'),
+        None if bar is None else '起始片段' if bar == 0 else f'Bar {bar}',
+        f'{int(at // 60)}:{int(at % 60):02d}' if isinstance(at, (int, float)) else None, event.get('chord')) if p)
+
+
+def _settings(event):
+    speed = event.get('sp')
+    return '，'.join(str(p) for p in (
+        '播放中' if event.get('play') else '已暫停', MODES.get(event.get('m'), event.get('m')),
+        f'{float(speed) * 100:.0f}% 速度' if speed else None, f"Capo {event['capo']}" if event.get('capo') is not None else None,
+        f"移調 {event['tr']:+d}" if event.get('tr') else None, event.get('grid'), f"正在聽 {event['hears']}" if event.get('hears') else None,
+        f"畫面 {event['view']}" if event.get('view') else None, f"{event.get('w')}×{event.get('h')}",
+        '當時有還沒保存的修改' if event.get('dirty') else None, f"畫面提示：{event['err']}" if event.get('err') else None) if p)
+
+
 def describe(event):
     kind = event.get('t')
     if kind == 'open':
@@ -63,6 +86,12 @@ def describe(event):
         return f"播放（{MODES.get(event.get('m'), event.get('m'))}，從 {float(event.get('from', 0)):.1f} 秒{loop}{speed}）"
     if kind == 'stop':
         return '暫停'
+    if kind == 'report':
+        return f"★ 這裡怪怪的 {event.get('id')}：{_place(event)}（{_settings(event)}）"
+    if kind == 'report_note':
+        return f"★ 補充 {event.get('id')}：{event.get('k') or event.get('s')}"
+    if kind == 'report_cancel':
+        return f"取消回報 {event.get('id')}"
     if kind == 'error':
         return '畫面提示：' + str(event.get('m', ''))
     rest = {k: v for k, v in event.items() if k not in ('t', 'sid', 'j')}
@@ -109,6 +138,44 @@ def timeline(entries):
     return lines
 
 
+def reports(entries):
+    """Each 「這裡怪怪的」 that was not taken back, oldest first, with what the player added."""
+    events = []
+    for item in entries:
+        url = urlparse((item.get('httpRequest') or {}).get('requestUrl', ''))
+        if url.path != '/backend/api/v1/activity' or not item.get('timestamp'):
+            continue
+        try:
+            event = json.loads(parse_qs(url.query)['ev'][0])
+        except (KeyError, IndexError, ValueError):
+            continue
+        if isinstance(event, dict) and str(event.get('t', '')).startswith('report'):
+            events.append((item['timestamp'], event))
+    found = {}
+    for ts, event in sorted(events, key=lambda e: e[0]):
+        key = event.get('id')
+        if event['t'] == 'report':
+            found[key] = event | dict(time=ts, notes=[])
+        elif event['t'] == 'report_cancel':
+            found.pop(key, None)
+        elif key in found:
+            found[key]['notes'].append(str(event.get('k') or event.get('s')))
+    return list(found.values())
+
+
+def report_lines(found):
+    lines = []
+    for r in found:
+        lines += [f"{r['time'][:10]} {_local(r['time'])}  {r['id']}  {_place(r)}", f'    {_settings(r)}']
+        lines += [f'    「{note}」' for note in r['notes']]
+        # The log is only data: nothing but plain ids goes into a command that someone may run.
+        job, revision = str(r.get('j', '')), str(r.get('rev') or '')
+        if re.fullmatch(r'[0-9a-f]{8}', job):
+            pick = f' --revision {revision}' if re.fullmatch(r'[0-9a-f-]{36}', revision) else ''
+            lines.append(f'    重現：python3 guitarscribe/infra/on_demand/real_walk.py prepare --job {job}{pick}')
+    return lines
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--repo', type=Path, default=Path.cwd())
@@ -116,6 +183,7 @@ def main(argv=None):
     parser.add_argument('--until', help='UTC ISO time (default: now)')
     parser.add_argument('--hours', type=float, default=12, help='window size when --since is omitted')
     parser.add_argument('--limit', type=int, default=5000)
+    parser.add_argument('--reports', action='store_true', help='only 「這裡怪怪的」 reports')
     args = parser.parse_args(argv)
     config = json.loads((args.repo / 'guitarscribe/infra/on_demand/deployment.json').read_text())
     now = datetime.now(timezone.utc)
@@ -129,7 +197,13 @@ def main(argv=None):
     if result.returncode:
         print('無法讀取雲端日誌；請另外確認本機 gcloud 登入與權限。')
         return 1
-    lines = timeline(json.loads(result.stdout or '[]'))
+    entries = json.loads(result.stdout or '[]')
+    if args.reports:
+        found = reports(entries)
+        print(f'「這裡怪怪的」{since} → {until}，共 {len(found)} 則')
+        print('\n'.join(report_lines(found)) if found else '（這段時間沒有回報）')
+        return 0
+    lines = timeline(entries)
     print(f'練習紀錄（台北時間）{since} → {until}，共 {len(lines)} 筆')
     print('\n'.join(lines) if lines else '（這段時間沒有操作紀錄）')
     return 0

@@ -21,8 +21,9 @@ export function useChordPractice(api:string,job:string){
    const replies=await Promise.all([fetch(endpoint+'/chord-practice',{signal:controller.signal}),fetch(endpoint+'/song-structure',{signal:controller.signal})]);
    if(replies.some(r=>!r.ok))throw Error('段落或和弦稿暫時無法載入，請重試。');const [saved,sections]=await Promise.all(replies.map(r=>r.json()));if(controller.signal.aborted)return;
    if(saved.job_id===job&&saved.document){const retained=parseChordPractice(JSON.stringify(saved.document));if(retained.source.job_id===job){s.document=retained;setDocument(retained);}}
+   // Without a structure the backend cannot match one, so this must be said before the sources are compared.
+   if(sections.job_id===job&&sections.source_matches&&!sections.document)throw Error('請先在歌曲結構頁套用或保存結構，再選一段練和弦。');
    if(saved.job_id!==job||sections.job_id!==job||!saved.source_matches||!sections.source_matches||!saved.current_source||!sections.current_source||!sameSource(saved.current_source,sections.current_source))throw Error('錄音來源已變動，請回到歌曲結構核對。');
-   if(!sections.document)throw Error('請先在歌曲結構頁套用或保存結構，再選一段練和弦。');
    const doc=parseChordPractice(JSON.stringify(saved.document),saved.current_source),str=parseStructure(JSON.stringify(sections.document),saved.current_source);
    if(doc.source.job_id!==job||!Number.isInteger(saved.version)||saved.version<0||!Number.isInteger(sections.version)||sections.version<1)throw Error('載入的來源或版本不符。');
    s.document=doc;s.structure=str;s.version=saved.version;s.structureVersion=sections.version;s.saved=canonical(doc);setStructure(str);setMessage(saved.version?'已保存':'尚未採用和弦；原分析僅供參考。');

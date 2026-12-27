@@ -13,8 +13,18 @@ python3 guitarscribe/infra/on_demand/prepare_release.py \
   --out "$PWD/guitarscribe/output/cloud-release-NEW"
 ```
 
-3. 查看產生的 manifest，只應包含 `app.tar.gz`；記錄完整 commit、SHA256 與 bytes。工具不讀 work/runtime，網頁只取乾淨 Git 建置的 index/assets，不包含本機試聽素材。
-4. 將該 manifest 與 app.tar.gz 存入私人桶的新 `releases/<名稱>/`。維護工具可直接由同 commit 的 repo 透過 IAP SCP 上傳，不需要把網站密碼放 shell 命令列。
+3. 用真歌副本走一遍（只能在本機；不開 VM、不寫雲端，歌曲留在 git 忽略的 `output/real-walk`）。有沒過的步驟、`check` 顯示 CHANGED，或截圖看起來不對，就先不發布：
+
+```sh
+export GUITARSCRIBE_TEST_PYTHON=$HOME/.cache/guitarscribe-runtime/bin/python
+cd guitarscribe/frontend && npm run build
+$GUITARSCRIBE_TEST_PYTHON ../infra/on_demand/real_walk.py prepare
+npx playwright test --config playwright.realwalk.config.ts   # 截圖在 output/real-walk/run/shots
+$GUITARSCRIBE_TEST_PYTHON ../infra/on_demand/real_walk.py check
+```
+
+4. 查看產生的 manifest，只應包含 `app.tar.gz`；記錄完整 commit、SHA256 與 bytes。工具不讀 work/runtime，網頁只取乾淨 Git 建置的 index/assets，不包含本機試聽素材。
+5. 將該 manifest 與 app.tar.gz 存入私人桶的新 `releases/<名稱>/`。維護工具可直接由同 commit 的 repo 透過 IAP SCP 上傳，不需要把網站密碼放 shell 命令列。
 
 ```sh
 gcloud storage cp guitarscribe/output/cloud-release-NEW/app.tar.gz \
