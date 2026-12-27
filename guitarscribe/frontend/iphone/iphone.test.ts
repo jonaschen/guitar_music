@@ -28,16 +28,17 @@ const type=async(name:string,text:string)=>call('POST',`/element/${await find(na
 const status=()=>run<string>('return document.querySelector(".playback-status").textContent');
 const seconds=async()=>Number(/([\d.]+) \/ /.exec(await status())?.[1]);
 const shot=async(name:string)=>{writeFileSync(new URL(name+'.png',SHOTS),Buffer.from(await call('GET','/screenshot'),'base64'));};
-/** Where the field with the cursor is, against what the keyboard leaves of the page. */
-const field=()=>run<{name:string;top:number;bottom:number;seenTop:number;seenBottom:number;page:number}>(`const v=visualViewport,b=document.activeElement.getBoundingClientRect();
-  return {name:document.activeElement.getAttribute('aria-label')||document.activeElement.tagName,top:b.top,bottom:b.bottom,seenTop:v.offsetTop,seenBottom:v.offsetTop+v.height,page:innerHeight}`);
+/** Where the field with the cursor is, against what the keyboard leaves of the page. Both from the top of the page:
+ *  with the keyboard open Safari measures a field from the top of what is seen, not from offsetTop, which made a field in full view look hidden. */
+const field=()=>run<{name:string;top:number;bottom:number;seenTop:number;seenBottom:number}>(`const v=visualViewport,b=document.activeElement.getBoundingClientRect();
+  return {name:document.activeElement.getAttribute('aria-label')||document.activeElement.tagName,top:b.top+scrollY,bottom:b.bottom+scrollY,seenTop:v.pageTop,seenBottom:v.pageTop+v.height}`);
+type Field=Awaited<ReturnType<typeof field>>;
+const inSight=(f:Field)=>f.top>=f.seenTop-1&&f.bottom<=f.seenBottom+1;
 async function fieldInSight(name:string){
-  const f=await until(`the cursor in ${name}, clear of the keyboard`,async()=>{const f=await field();return f.name===name&&f.top>=f.seenTop&&f.bottom<=f.seenBottom&&f;}).catch(async e=>{throw Error(`${e.message}; now ${JSON.stringify(await field())}`);});
+  const f=await until(`the cursor in ${name}, clear of the keyboard`,async()=>{const f=await field();return f.name===name&&inSight(f)&&f;}).catch(async e=>{throw Error(`${e.message}; now ${JSON.stringify(await field())}`);});
   assert.equal(await phone('isKeyboardShown'),true,'the keyboard is on the screen');console.log(`${name}: ${JSON.stringify(f)}`);
 }
-const look=()=>run<string>(`const v=visualViewport,b=document.activeElement.getBoundingClientRect();return JSON.stringify({name:document.activeElement.getAttribute('aria-label')||document.activeElement.tagName,top:b.top,bottom:b.bottom,offsetTop:v.offsetTop,height:v.height,pageTop:v.pageTop,scrollY,inner:innerHeight,client:document.documentElement.clientHeight,doc:document.documentElement.scrollHeight})`);
-const PROBES=[['nothing','return 1'],['scrollIntoView center','document.activeElement.scrollIntoView({block:"center"})'],['scrollIntoView nearest','document.activeElement.scrollIntoView({block:"nearest"})'],
-  ['scrollBy','const v=visualViewport,b=document.activeElement.getBoundingClientRect();scrollBy({top:b.top-v.offsetTop-v.height/3,behavior:"instant"})'],['focus again','const e=document.activeElement;e.blur();e.focus()']];
+/** The next key itself, on the keyboard on the screen, as a finger would press it. */
 async function next(){
   const web=await call('GET','/context');await call('POST','/context',{name:'NATIVE_APP'});
   try{
@@ -68,16 +69,10 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  // The key itself, on the keyboard on the screen, as a finger would press it.
-  await next();
-  for(let bar=13;bar<18;bar++){
-    await new Promise(r=>setTimeout(r,2000));const seen=await look();console.log(`probe Bar ${bar} after next: ${seen}`);
-    if(bar===13)await shot('keyboard-bar-13');
-    const [name,script]=PROBES[bar-13];await run(script);await new Promise(r=>setTimeout(r,1500));console.log(`probe Bar ${bar} after ${name}: ${await look()}`);if(bar<17)await next();
-  }
-  await tap('填寫 Bar 12 歌詞').catch(()=>undefined);
-  await fieldInSight('Bar 13 歌詞');
+  await next();await fieldInSight('Bar 13 歌詞');
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
+  // The check itself: a field moved behind the keyboard, or above the page, must be noticed.
+  for(const way of [-450,1100]){await run('scrollBy({top:arguments[0],behavior:"instant"})',way);await until(`the field to be out of sight (${way})`,async()=>!inSight(await field()),15000);console.log(`moved ${way}: ${JSON.stringify(await field())}`);}
 });
 step('PBI-16d after the lock screen the song goes on from the right place, or says it is paused','lock',async()=>{
   await tap('播放');await until('the song to move on',async()=>await seconds()>1.5);
