@@ -58,7 +58,7 @@ async function press(which:RegExp){
 }
 const next=()=>press(/^(next|return|go|done|下一|換行|前往|完成)/i);
 /** Failed or not, a picture of every step is kept. */
-const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:900000},async()=>{
+const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:1200000},async()=>{
   await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();
   try{await body();}finally{await shot(file).catch(()=>undefined);}
 });
@@ -80,7 +80,7 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  await arrives('key Enter',next);await fieldInSight('Bar 13 歌詞');
+  await keys();await arrives('key Enter',next);await fieldInSight('Bar 13 歌詞').catch(async e=>{throw Error(`${e.message}; the page got ${(await keys()).join(' ')}`);});
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
   // The check itself: a field moved behind the keyboard, or above the page, must be noticed.
   for(const way of [-450,1100]){await run('scrollBy({top:arguments[0],behavior:"instant"})',way);await until(`the field to be out of sight (${way})`,async()=>!inSight(await field()),15000);console.log(`moved ${way}: ${JSON.stringify(await field())}`);}
@@ -88,7 +88,7 @@ step('PBI-16d the keyboard does not cover the lyric being written, nor the next 
 step('PBI-16d after the lock screen the song goes on from the right place, or says it is paused','lock',async()=>{
   await tap('播放');await until('the song to move on',async()=>await seconds()>1.5);
   // A slow machine can be late to notice that the screen went dark; what counts is that it did.
-  await phone('lock').catch(e=>console.log(`lock: ${e.message}`));await until('the lock screen',()=>phone('isLocked'),120000);assert.equal(await phone('isLocked'),true,'the phone is locked');await new Promise(r=>setTimeout(r,5000));await shot('locked');await phone('unlock');
+  for(let turn=1;;turn++)try{await phone('lock').catch(e=>console.log(`lock: ${e.message}`));await until('the lock screen',()=>phone('isLocked'),30000);break;}catch(e){if(turn===4)throw e;}assert.equal(await phone('isLocked'),true,'the phone is locked');await new Promise(r=>setTimeout(r,5000));await shot('locked');await phone('unlock');
   const back=await until('the page',async()=>await status()),at=await seconds();await new Promise(r=>setTimeout(r,2000));const now=await status(),later=await seconds();
   console.log(`after the lock screen: ${back} -> ${now}`);
   // What the screen says must be true: "playing" moves on, "paused" stays.
@@ -96,14 +96,16 @@ step('PBI-16d after the lock screen the song goes on from the right place, or sa
   const from=await seconds();await until('the song to play on',async()=>/播放中/.test(await status())&&await seconds()>from+1);
   await tap('暫停');await until('the pause',async()=>/已暫停/.test(await status()));
 });
-// To find out: when does the next key not go on to the next bar?
-step('probe: the next key after typing in different ways','probe',async()=>{
-  await tap('填寫 Bar 2 歌詞');await fieldInSight('Bar 2 歌詞');
-  const active=async()=>(await field()).name,sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
-  for(const [text,wait,fingers] of [['la la',0,false],['la la',6000,false],['hel',0,true],['hel',6000,true],['',0,false],['la la',0,false],['la la',6000,false]] as [string,number,boolean][]){
-    const at=await active();await keys();
-    if(fingers)for(const c of text)await press(new RegExp(`^${c}$`,'i'));else if(text)await type(at,text);
-    await sleep(wait);const typed=await keys();
-    for(let turn=1;turn<=3;turn++){await next();await sleep(3000);const now=await active();console.log(`probe ${at} "${text}" ${fingers?'by finger':'by driver'} +${wait}: press ${turn} -> ${now}\n   typed ${turn===1?typed.join(' '):''}\n   then ${(await keys()).join(' ')}`);if(turn===1&&now===at)await shot(`probe-${at.slice(4,6).trim()}`);if(now!==at)break;}
+// To find out: twice in four the first next key on a fresh page reached the page but did not go on to the next bar.
+const open=async()=>{await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();};
+step('probe: the first next key on a fresh page','probe',async()=>{
+  const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));let stuck=0;
+  for(let round=1;round<=10;round++){
+    if(round>1)await open();
+    await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');if(round%2)await shot('unused');
+    const typed=await keys();await next();await sleep(4000);const now=(await field()).name;if(now!=='Bar 13 歌詞')stuck++;
+    console.log(`probe ${round}: first next -> ${now}\n   typed ${typed.slice(-6).join(' ')}\n   then ${(await keys()).join(' ')}`);
+    if(now==='Bar 12 歌詞'){await next();await sleep(4000);console.log(`probe ${round}: second next -> ${(await field()).name}\n   then ${(await keys()).join(' ')}`);}
   }
+  console.log(`probe: stuck ${stuck} of 10`);
 });
