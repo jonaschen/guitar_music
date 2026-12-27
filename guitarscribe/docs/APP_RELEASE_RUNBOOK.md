@@ -19,9 +19,11 @@ python3 guitarscribe/infra/on_demand/prepare_release.py \
 export GUITARSCRIBE_TEST_PYTHON=$HOME/.cache/guitarscribe-runtime/bin/python
 cd guitarscribe/frontend && npm run build
 $GUITARSCRIBE_TEST_PYTHON ../infra/on_demand/real_walk.py prepare
-npx playwright test --config playwright.realwalk.config.ts   # 截圖在 output/real-walk/run/shots
+npx playwright test --config playwright.realwalk.config.ts   # 截圖在 output/real-walk/run/shots，聲音報告在 run/sound
 $GUITARSCRIBE_TEST_PYTHON ../infra/on_demand/real_walk.py check
 ```
+
+   其中 `sound.spec.ts` 錄下 App 的聲音，檢查和弦、拍點聲、放慢與簡譜試聽（6 首約 8 分鐘，只跑電腦尺寸）。報告裡的 `PROBLEM` 要先查清楚；`the recorder kept missing sound` 是電腦太忙而錄不完整，不是 App 的問題，等電腦閒下來再單獨重跑 `sound.spec.ts`。
 
 4. 查看產生的 manifest，只應包含 `app.tar.gz`；記錄完整 commit、SHA256 與 bytes。工具不讀 work/runtime，網頁只取乾淨 Git 建置的 index/assets，不包含本機試聽素材。
 5. 將該 manifest 與 app.tar.gz 存入私人桶的新 `releases/<名稱>/`。維護工具可直接由同 commit 的 repo 透過 IAP SCP 上傳，不需要把網站密碼放 shell 命令列。
