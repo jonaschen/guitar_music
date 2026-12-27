@@ -20,8 +20,8 @@ async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=
 }
 /** A button or field by the name it is known by: its label, or else the words on it. */
 const find=async(name:string)=>(await call('POST','/element',{using:'xpath',value:`(//button|//input)[@aria-label="${name}" or (not(@aria-label) and normalize-space()="${name}")][not(@disabled)]`}))[ELEMENT] as string;
-/** What reached the page: a slow simulator loses a touch or a key now and then. Lost ones are given again; one that arrived and did nothing is the app's fault. */
-const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.getAttribute("aria-label")||b.textContent.trim().replace(/\\s+/g," "):e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true)');
+/** What reached the page (the driver renames a button while it touches it, so tap() marks the button first): a slow simulator loses a touch or a key now and then. Lost ones are given again; one that arrived and did nothing is the app's fault. */
+const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.dataset.wanted||b.textContent.trim():e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true)');
 async function arrives(what:string,give:()=>Promise<unknown>){
   for(let turn=1;;turn++){
     const before=await run<number>('return __got.length');await give();
@@ -31,7 +31,7 @@ async function arrives(what:string,give:()=>Promise<unknown>){
 }
 /** A finger on the glass, at the place where the thing is drawn (nativeWebTap). */
 const tap=(name:string)=>arrives(name,async()=>{
-  const id=await until(name,()=>find(name));await run('arguments[0].scrollIntoView({block:"center"})',{[ELEMENT]:id});await new Promise(r=>setTimeout(r,400));await call('POST',`/element/${id}/click`,{});
+  const id=await until(name,()=>find(name));await run('arguments[0].scrollIntoView({block:"center"});arguments[0].dataset.wanted=arguments[1]',{[ELEMENT]:id},name);await new Promise(r=>setTimeout(r,400));await call('POST',`/element/${id}/click`,{});
 });
 const type=async(name:string,text:string)=>call('POST',`/element/${await find(name)}/value`,{text});
 const status=()=>run<string>('return document.querySelector(".playback-status").textContent');
