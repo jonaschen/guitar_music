@@ -106,6 +106,8 @@ export function differences(rest:Stereo,heard:Stereo,rate:number,share=.1,floor=
     const last=out.at(-1);if(last&&i/rate-last.to<.021){last.to=(i+span)/rate;last.share=Math.max(last.share,here);}else out.push({from:i/rate,to:(i+span)/rate,share:here});}
   return out;
 }
+/** The loudest sample; 1 is all the speakers can reproduce. */
+export const loudest=(heard:Stereo)=>Math.max(...heard.map(ch=>ch.reduce((m,v)=>Math.max(m,Math.abs(v)),0)));
 /** Samples the speakers cannot reproduce: louder than full scale. */
 export const clipped=(heard:Stereo)=>heard.reduce((sum,ch)=>sum+ch.reduce((n,v)=>n+(Math.abs(v)>1?1:0),0),0);
 
