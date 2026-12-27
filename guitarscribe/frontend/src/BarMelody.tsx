@@ -4,6 +4,7 @@ import {barBeatCount} from './barLyrics';
 import {SPEEDS} from './playbackSpeed';
 import {LengthGuide} from './LengthGuide';
 import {AroundButton,BarlineHint,isComposing} from './BarLyric';
+import {shiftHeld} from './heldShift';
 import {barNoteFor, setBarNote} from './barNotes';
 import {beatsLabel, normalizeJianpu, parseJianpuBar, type JianpuNote} from './jianpu';
 import {PHRASE_BARS, joinBars, parsePhrase} from './jianpuPhrase';
@@ -91,7 +92,7 @@ function MelodyEditor({all,flow,onSave,onClose}:{all:EditedBar[];flow:MelodyFlow
   const lengths=slots.map((s,i)=>beatsLabel((slots[i+1]??beats)-s)).join('、');
   const field={'aria-label':`${label} 簡譜`,autoFocus:true,value:draft,maxLength:500*group.length,autoCapitalize:'off',autoCorrect:'off',spellCheck:false,enterKeyHint:next===null?'done':'next',
     placeholder:many?"例：5 6 1' - | 2 3 5 -（不打 | 會依拍數分小節）":"例：5 6 1' -",onChange:(e:ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setDraft(normalizeJianpu(e.target.value)),
-    onKeyDown:(e:KeyboardEvent)=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(e.shiftKey)flow.replay?.(group.length);else done(true);}} as const;
+    onKeyDown:(e:KeyboardEvent)=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(shiftHeld(e))flow.replay?.(group.length);else done(true);}} as const;
   return <div className="bar-melody-editor" onKeyDown={e=>{if(e.key==='Escape'&&!isComposing(e)){e.preventDefault();cancel();}}}>
     {many?<textarea {...field} ref={input} rows={2}/>:<input {...field} ref={input} inputMode="text"/>}
     {phrase.error?<p role="alert">{phrase.error}</p>:null}

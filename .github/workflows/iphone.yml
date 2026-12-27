@@ -84,6 +84,8 @@ jobs:
         run: |
           grep -E 'rror|Failed|Unable|timed out' ../output/iphone/appium.log | cut -c1-300 | tail -40 || true
           echo ---; tail -80 ../output/iphone/appium.log | cut -c1-300
+          # Small copies in the log itself, for those who cannot download the pictures.
+          for p in ../output/iphone/*.png; do sips -Z 700 -s format jpeg -s formatOptions 45 "$p" --out "$RUNNER_TEMP/small.jpg" > /dev/null && echo "PICTURE $(basename "$p") $(base64 -i "$RUNNER_TEMP/small.jpg" | tr -d '\n')"; done
       - name: Keep the pictures and the log
         if: always()
         uses: actions/upload-artifact@v4
