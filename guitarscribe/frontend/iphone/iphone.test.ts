@@ -20,10 +20,19 @@ async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=
 }
 /** A button or field by the name it is known by: its label, or else the words on it. */
 const find=async(name:string)=>(await call('POST','/element',{using:'xpath',value:`(//button|//input)[@aria-label="${name}" or (not(@aria-label) and normalize-space()="${name}")][not(@disabled)]`}))[ELEMENT] as string;
-/** A finger on the glass, at the place where the thing is drawn (nativeWebTap). */
-async function tap(name:string){
-  const id=await until(name,()=>find(name));await run('arguments[0].scrollIntoView({block:"center"})',{[ELEMENT]:id});await new Promise(r=>setTimeout(r,400));await call('POST',`/element/${id}/click`,{});
+/** What reached the page: a slow simulator loses a touch or a key now and then. Lost ones are given again; one that arrived and did nothing is the app's fault. */
+const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.getAttribute("aria-label")||b.textContent.trim().replace(/\\s+/g," "):e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true)');
+async function arrives(what:string,give:()=>Promise<unknown>){
+  for(let turn=1;;turn++){
+    const before=await run<number>('return __got.length');await give();
+    const got=await until(what,async()=>{const now=(await run<string[]>('return __got')).slice(before);return now.includes(what)&&now;},15000).catch(async()=>null);if(got)return;
+    console.log(`the page did not get "${what}" (${turn}), but ${JSON.stringify((await run<string[]>('return __got')).slice(before))}`);if(turn===3)throw Error(`the page never got "${what}"`);
+  }
 }
+/** A finger on the glass, at the place where the thing is drawn (nativeWebTap). */
+const tap=(name:string)=>arrives(name,async()=>{
+  const id=await until(name,()=>find(name));await run('arguments[0].scrollIntoView({block:"center"})',{[ELEMENT]:id});await new Promise(r=>setTimeout(r,400));await call('POST',`/element/${id}/click`,{});
+});
 const type=async(name:string,text:string)=>call('POST',`/element/${await find(name)}/value`,{text});
 const status=()=>run<string>('return document.querySelector(".playback-status").textContent');
 const seconds=async()=>Number(/([\d.]+) \/ /.exec(await status())?.[1]);
@@ -49,7 +58,7 @@ async function next(){
 }
 /** Failed or not, a picture of every step is kept. */
 const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:420000},async()=>{
-  await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);
+  await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();
   try{await body();}finally{await shot(file).catch(()=>undefined);}
 });
 
@@ -69,7 +78,7 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  await next();await fieldInSight('Bar 13 歌詞');
+  await arrives('key Enter',next);await fieldInSight('Bar 13 歌詞');
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
   // The check itself: a field moved behind the keyboard, or above the page, must be noticed.
   for(const way of [-450,1100]){await run('scrollBy({top:arguments[0],behavior:"instant"})',way);await until(`the field to be out of sight (${way})`,async()=>!inSight(await field()),15000);console.log(`moved ${way}: ${JSON.stringify(await field())}`);}
