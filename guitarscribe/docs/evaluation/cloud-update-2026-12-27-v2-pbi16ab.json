@@ -1,0 +1,83 @@
+{
+  "release": "releases/2026-12-27-v2",
+  "app_commit": "0dcb83a2896ec0b82afcfe0158ab6c105a3abee1",
+  "app_sha256": "c970e21daece40a3b39f4b464f77236f6f930cfb8f9e5d1c7feff0c8ca6b3a33",
+  "app_bytes": 2101175,
+  "previous_release": "releases/2026-12-27-v1 (087209e)",
+  "authorized_by": "PO 2026-12-27: 好，排進待辦並開始做真歌試走和「這裡怪怪的」按鈕; PO 2026-12-22: finished work may be deployed directly",
+  "scope": [
+    "PBI-16a real-song walk before a release (local tool, not part of the app)",
+    "PBI-16b 「這裡怪怪的」 on the chord, seconds, beat-grid, root, structure and section pages",
+    "BUG-SECTION-01 a song without a saved structure is sent to the structure page instead of being told its recording changed"
+  ],
+  "remote_ci": [
+    {
+      "run": 52039635782,
+      "commit": "0dcb83a",
+      "result": "success",
+      "frontend_e2e": "497 passed, 7 skipped",
+      "webkit": "58 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "6 passed",
+      "backend": "1701 passed, 3 skipped",
+      "cloud": "140 passed"
+    }
+  ],
+  "real_song_walk": {
+    "backup": "20261226T131818Z",
+    "assets": "index-BS1uB2V8.js, the same name as in the package",
+    "songs": 6,
+    "sizes": [
+      "390 px phone size in Chrome",
+      "1280 px"
+    ],
+    "passed": 12,
+    "failed": 0,
+    "songs_after_walk": "all 6 same as the backup",
+    "can_it_find_a_known_bug": "the same walk on v4 (bb2e772) stops at adopting a Capo, as in BUG-CAPO-01"
+  },
+  "local_tests": {
+    "section_pages": "17 passed",
+    "structure_editor": "31 passed",
+    "root_practice": "60 passed",
+    "timeline_and_walk_tools": "25 passed",
+    "chord_page_suite": "stopped by the 10 minute limit on this computer; covered by remote CI"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261227T020927Z-2788d8f7d389470a9df4857ed4a51bab.json",
+    "sha256": "bc7dbad236c2183c006003d705ecdce7a667389d9979b90c9ed18ef3b988e672",
+    "generation": "1798337579910135"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-27-v2/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-BS1uB2V8.js (contains the new button)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active",
+    "report": "one test report and note sent straight to the live address, listed by activity_timeline.py --reports, then taken back"
+  },
+  "not_checked": [
+    "pressing the button in a browser on the live site",
+    "physical phone or Safari with real songs",
+    "WebKit walk on this computer (libnice10 missing)"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261227T021456Z-d065e68db05442bbb9cbe202d83430cf.json",
+    "sha256": "fc23277c2b37a54a59af7035b21bd9a9810dafdf20be955fc1316a7f1d88b639",
+    "generation": "1798337824872646"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "note": "woken for this release at 2026-12-27T02:08Z and stopped afterwards; backup before stopping 20261227T021716Z",
+    "remaining_seconds": 69664
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-27-v2/previous. No schema change."
+}
