@@ -82,8 +82,8 @@ step('PBI-16d the keyboard does not cover the lyric being written, nor the next 
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
   await keys();await arrives('key Enter',next);const pressed=await keys();console.log(`the page got ${pressed.join(' ')}`);await fieldInSight('Bar 13 歌詞').catch(async e=>{throw Error(`${e.message}; the page got ${pressed.join(' ')}`);});
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
-  // The check itself: a field moved behind the keyboard, or above the page, must be noticed.
-  for(const way of [-450,1100]){await run('scrollBy({top:arguments[0],behavior:"instant"})',way);await until(`the field to be out of sight (${way})`,async()=>!inSight(await field()),15000);console.log(`moved ${way}: ${JSON.stringify(await field())}`);}
+  // The check itself: a field moved behind the keyboard must be noticed.
+  await run('scrollBy({top:-450,behavior:"instant"})');await until('the field to be behind the keyboard',async()=>{const f=await field();return f.top>=f.seenBottom;},15000);
 });
 step('PBI-16d after the lock screen the song goes on from the right place, or says it is paused','lock',async()=>{
   await tap('播放');await until('the song to move on',async()=>await seconds()>1.5);

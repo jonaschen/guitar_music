@@ -83,6 +83,14 @@ test('PBI-16f accepted roots sound at their own time and pitch, and undecided pa
   const off=parts.flatMap(p=>judgeRoots(p,rate,problems));console.log('roots off by',off.map(ms).join(', '));
   expect(off.length).toBeGreaterThan(1);expect(clipped(sound)).toBe(0);expect(problems,problems.join('\n')).toEqual([]);
 });
+test('BUG-SLOWSTART-02 a busy page still starts the original in time with the accepted roots',async({page})=>{
+  // After each click the page is held up once, while the recording is made ready to play.
+  test.setTimeout(120000);const {ear,withRoots}=await openRoots(page),problems:string[]=[];
+  await page.evaluate(()=>{let busy=false;addEventListener('click',()=>{busy=true;},true);const make=BaseAudioContext.prototype.createBufferSource;
+    BaseAudioContext.prototype.createBufferSource=function(){if(busy){busy=false;for(const until=performance.now()+130;performance.now()<until;);}return make.call(this);};});
+  const {parts,rate}=await rounds(ear,await withRoots(),[],.4),off=judgeRoots(parts[0],rate,problems);console.log('roots off by',off.map(ms).join(', '));
+  expect(off.length).toBeGreaterThan(0);expect(problems,problems.join('\n')).toEqual([]);
+});
 test('PBI-16f clicks on the root page fall on the beats, with the first beat of the bar stressed',async({page})=>{
   test.setTimeout(120000);const {ear,listen}=await openRoots(page),problems:string[]=[];
   await page.getByLabel('節拍器 BPM',{exact:true}).fill(String(bpm));await page.getByLabel('小節對齊點秒數',{exact:true}).fill('0.25');await page.getByText('播放時加入節拍聲',{exact:true}).click();
