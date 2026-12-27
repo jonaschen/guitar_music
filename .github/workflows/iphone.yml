@@ -41,7 +41,8 @@ jobs:
   iphone:
     name: Touch, keyboard and lock screen in Safari
     needs: build
-    runs-on: macos-26
+    # The Arm machines are often all taken (2 of 4 runs were given up after 15 minutes); the same phones are on these.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     defaults:
       run:
