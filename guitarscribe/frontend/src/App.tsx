@@ -366,7 +366,7 @@ export function App() {
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
   const [gridListening, setGridListening] = useState(false);
   const [gridPageOpen, setGridPageOpen] = useState(false);
-  const gridSuggestion = useGridSuggestion(score, API_BASE);
+  const { suggestion: gridSuggestion, chordTimes } = useGridSuggestion(score, API_BASE);
   // One beat-grid page visit is one undo step, however many nudges it takes.
   const gridSessionRef = useRef(false);
   const gridPageOpenRef = useRef(false);
@@ -2478,7 +2478,7 @@ export function App() {
 
             {score ? (
               <>
-                {gridPageOpen && !MELODY_ENABLED ? <BeatGridPage score={score} suggestion={gridSuggestion} playhead={playbackTime} playing={isSynthPlaying || isSynthPreparing}
+                {gridPageOpen && !MELODY_ENABLED ? <BeatGridPage score={score} suggestion={gridSuggestion} chordTimes={chordTimes} playhead={playbackTime} playing={isSynthPlaying || isSynthPreparing}
                   onPlay={(range, beats) => { setGridListening(true); void toggleSynthPlayback({start: range.start, end: range.end, loop: true, from: range.from, reviewMode: "source", clickBeats: beats}); }}
                   onStop={() => { setGridListening(false); audioRef.current?.pause(); stopSynth(false); }}
                   onChange={grid => { const base = scoreRef.current; if (!base) return; const next = applyConstantGrid(base, grid); if (gridSessionRef.current) replaceScoreInSession(next); else if (recordScoreChange(next)) gridSessionRef.current = true; }}
@@ -2499,7 +2499,7 @@ export function App() {
                   playbackControls={!MELODY_ENABLED?<AuditionControls score={score} content={auditionContent} pulse={auditionPulse} onContent={v=>changeAudition(v,auditionPulse)} onPulse={v=>changeAudition(auditionContent,v)} sourceVolume={sourceVolume} guitarVolume={synthVolumes.guitar} onSourceVolume={updateSourceVolume} onGuitarVolume={updateGuitarVolume}/>:null}
                   keyControls={!MELODY_ENABLED ? <><small className="key-estimate">原曲推估：{score.key_context.source.key}{score.key_context.source.mode==="minor"?"小調":"大調"}（和弦估計，未確認）</small><label title="只移調伴奏，不更正原曲調性推估">伴奏移調（{score.key_context.target.mode==="minor"?"小調":"大調"}） <select aria-label="歌曲調性" value={score.key_context.target.key} disabled={isRetuningScore} onChange={e=>void retuneScore(e.target.value)}>{PITCH_TO_FLAT_KEY.map(key=><option key={key} value={key}>{key}</option>)}{!PITCH_TO_FLAT_KEY.includes(score.key_context.target.key)?<option value={score.key_context.target.key}>{score.key_context.target.key}</option>:null}</select></label><label>Capo <select aria-label="歌曲 Capo" value={capo} disabled={isRetuningScore} onChange={e=>void retuneScore(score.key_context.target.key,Number(e.target.value))}>{Array.from({length:9},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label></>:null}
                   holdScroll={gridListening}
-                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} suggestion={gridSuggestion} onOpen={() => { audioRef.current?.pause(); stopSynth(false); gridSessionRef.current = false; setGridPageOpen(true); }}/>{gridFromScore(score) ? <BarAlignmentControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/> : null}</> : null}
+                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} suggestion={gridSuggestion} onOpen={() => { audioRef.current?.pause(); stopSynth(false); gridSessionRef.current = false; setGridPageOpen(true); }}/>{gridFromScore(score) ? <BarAlignmentControl score={score} chordTimes={chordTimes} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/> : null}</> : null}
                   secondaryActions={!MELODY_ENABLED ? <><PerformanceDraftControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><DownbeatRhythmControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);setChordPerformance('original');return recordScoreChange(next);}}/><ChordSimplificationControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><button type="button" disabled={!undoHistory.length} onClick={undoScoreChange}>復原</button><button type="button" disabled={!redoHistory.length} onClick={redoScoreChange}>重做</button></>:null}
                   onScoreChange={(base, next) => { if (scoreRef.current !== base) return false; return recordScoreChange(next); }}
                   onScoreMigrate={(base, next) => { if (scoreRef.current !== base) return false; return replaceScoreInSession(next); }}

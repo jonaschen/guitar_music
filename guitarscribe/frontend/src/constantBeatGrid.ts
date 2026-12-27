@@ -55,6 +55,14 @@ export function validateGrid(grid:ConstantGrid,duration:number){
 export const gridSummary=(grid:ConstantGrid)=>
   `${tempoName(grid.bpm,grid.beatsPerBar)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${meterName(grid.beatsPerBar)}・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
 
+/** Farthest, in seconds, that the slower grid's beats sit from the other's; which beat is beat 1 makes no difference. */
+export function beatGap(a:ConstantGrid,b:ConstantGrid,duration:number){
+  const [slow,fast]=a.bpm<=b.bpm?[a,b]:[b,a],step=beatSeconds(slow),beat=beatSeconds(fast);
+  let gap=0;
+  for(let t=mod(slow.anchor,step);t<duration;t+=step)gap=Math.max(gap,Math.abs(mod(t-fast.anchor+beat/2,beat)-beat/2));
+  return gap;
+}
+
 /** Rebuild only the beat grid; chords, melody and lyrics keep their seconds. */
 export function applyConstantGrid(score:SongScore,grid:ConstantGrid):SongScore{
   return {...score,

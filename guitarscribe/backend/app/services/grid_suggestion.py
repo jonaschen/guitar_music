@@ -12,9 +12,14 @@ import numpy as np
 
 METERS = (2, 3, 4, 6)
 MIN_BEATS, MIN_DOWNBEATS = 32, 8
-# Share of saved beats that must fall on the grid, and of bar starts that must agree on beat 1.
-STEADY, SAME_FIRST_BEAT = .9, .8
+# Share of saved beats the grid must explain, and of bar starts that must agree on beat 1.
+STEADY, SAME_FIRST_BEAT = .8, .8
 MIN_COVERAGE = .5
+# A song that moved shows it in one part: beats that agree with each other, but on another position.
+PART_SECONDS, MIN_PART_BEATS, OWN_PULSE, MOVED = 30, 8, .8, .05
+# A part does not fit when few beats are explained, or when nearly all sit between the beats.
+# Counting double time still leaves half of them on the grid.
+PART_EXPLAINED, PART_ON_GRID = .6, .4
 
 
 def _times(values):
@@ -43,6 +48,28 @@ def _pulse(beats):
     return bpm, float(np.median(beats - index * period))
 
 
+def _parts(beats, phase, period, on_grid, between, duration):
+    """Whether any part keeps time somewhere else, and the time ranges whose beats miss the grid."""
+    half, moved, off = period / 2, False, []
+    edges = np.linspace(beats[0], beats[-1], max(1, round((beats[-1] - beats[0]) / PART_SECONDS)) + 1)
+    part = np.clip(np.searchsorted(edges, beats, side='right') - 1, 0, len(edges) - 2)
+    for i in range(len(edges) - 1):
+        inside = part == i
+        if inside.sum() < MIN_PART_BEATS:
+            continue
+        # Measured on half beats, so counting double time or the off-beat is not taken for a move.
+        pull = np.exp(2j * np.pi * (beats[inside] - phase) / half).mean()
+        moved |= bool(abs(pull) >= OWN_PULSE and abs(np.angle(pull)) / (2 * np.pi) * half > MOVED)
+        if (on_grid | between)[inside].mean() < PART_EXPLAINED or on_grid[inside].mean() < PART_ON_GRID:
+            start = 0 if i == 0 else round(float(edges[i]), 1)
+            end = round(float(duration if i == len(edges) - 2 else edges[i + 1]), 1)
+            if off and off[-1][1] == start:
+                off[-1][1] = end
+            else:
+                off.append([start, end])
+    return moved, off
+
+
 def suggest_grid(beats, downbeats, duration):
     beats, downbeats = _times(beats), _times(downbeats)
     if beats is None or downbeats is None or len(beats) < MIN_BEATS or len(downbeats) < MIN_DOWNBEATS:
@@ -55,7 +82,13 @@ def suggest_grid(beats, downbeats, duration):
     period = 60 / bpm
     tolerance = min(.07, .2 * period)
     on_grid = np.abs(beats - phase - np.round((beats - phase) / period) * period) <= tolerance
-    if on_grid.mean() < STEADY:
+    # Trackers often count double time or the off-beat for a while; the song itself stays steady.
+    half = period / 2
+    between = ~on_grid & (np.abs(beats - phase - np.round((beats - phase) / half) * half) <= min(.05, .2 * half))
+    if (on_grid | between).mean() < STEADY:
+        return None
+    moved, off_ranges = _parts(beats, phase, period, on_grid, between, duration)
+    if moved:
         return None
     index = np.round((downbeats - phase) / period).astype(int)
     gaps = Counter(np.diff(index).tolist())
@@ -67,7 +100,8 @@ def suggest_grid(beats, downbeats, duration):
     bar = period * meter
     return dict(bpm=bpm, beats_per_bar=meter, anchor=round(float((phase + first * period) % bar), 3),
                 first_beat='likely' if agreeing / len(downbeats) >= SAME_FIRST_BEAT else 'unsure',
-                beats_on_grid=int(on_grid.sum()), beats_total=len(beats),
+                beats_on_grid=int(on_grid.sum()), beats_between=int(between.sum()), beats_total=len(beats),
+                off_ranges=off_ranges,
                 downbeats_on_grid=int(agreeing), downbeats_total=len(downbeats))
 
 
@@ -75,7 +109,9 @@ def suggest_for_job(job, directory):
     """Works for jobs analysed long ago, because the rejected beats were kept."""
     score = job.score
     result = dict(job_id=job.id, duration_seconds=score.song.duration_seconds,
-                  source_start_seconds=score.song.source_start_seconds, suggestion=None)
+                  source_start_seconds=score.song.source_start_seconds, suggestion=None,
+                  # Chords aligned to a wrong grid keep its error; these are the times before any alignment.
+                  chord_times={c.id: [c.start, c.end] for c in score.chords})
     if score.analysis.timing_status != 'unmetered':
         return result | dict(reason='grid_available')
     path = directory / 'timing-rejection.json'

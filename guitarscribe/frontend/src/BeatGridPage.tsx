@@ -1,15 +1,17 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SongScore} from './types';
-import {beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {beatGap, beatSeconds, buildGridBeats, gridBarAt, gridBarWindow, gridFromScore, gridSummary, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 import type {GridSuggestion} from './gridSuggestion';
 import {BeatMarkTimeline} from './BeatMarkTimeline';
 import {barPhaseSuggestion,shiftBeats} from './barPhase';
+import {analysedTimes,type ChordTimes} from './barAlignment';
 
 const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const sameGrid=(a:ConstantGrid,b:ConstantGrid)=>a.bpm===b.bpm&&a.beatsPerBar===b.beatsPerBar&&a.anchor===b.anchor;
 const fmt=(v:number,d:number)=>String(+v.toFixed(d));
 type Range={start:number;end:number;from:number};
-type Props={score:SongScore;suggestion:GridSuggestion|null;playhead:number;playing:boolean;
+type Props={score:SongScore;suggestion:GridSuggestion|null;chordTimes?:ChordTimes;playhead:number;playing:boolean;
   onPlay:(range:Range,beats:SongScore['beats'])=>void;onStop:()=>void;
   /** Every valid adjustment goes straight into the working score. */
   onChange:(grid:ConstantGrid)=>void;onClose:()=>void;
@@ -19,7 +21,7 @@ type Props={score:SongScore;suggestion:GridSuggestion|null;playhead:number;playi
   api:string;job:string|undefined};
 
 /** Beat-grid page: tune tempo, then the first beat, against a looping metronome over the original. */
-export function BeatGridPage({score,suggestion,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
+export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPlay,onStop,onChange,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
   const duration=score.song.duration_seconds,saved=gridFromScore(score);
   const [grid,setGrid]=useState<ConstantGrid>(()=>saved??{bpm:score.analysis.bpm>0?+score.analysis.bpm.toFixed(2):120,beatsPerBar:Number(score.analysis.time_signature.split('/')[0])||4,anchor:0});
   const [text,setText]=useState({bpm:fmt(grid.bpm,2),anchor:fmt(grid.anchor,3)});
@@ -43,9 +45,11 @@ export function BeatGridPage({score,suggestion,playhead,playing,onPlay,onStop,on
     const next={...grid,bpm:Number(nextText.bpm),anchor:Number(nextText.anchor)};
     if(nextText.bpm.trim()&&nextText.anchor.trim()&&!validateGrid(next,duration)){setGrid(next);onChange(next);}
   };
+  const off=suggestion?.offRanges??[];
   const nudge=(delta:{bpm?:number;anchor?:number})=>set(nudgeGrid(heard,delta,duration));
   // PBI-10d: which beat is beat 1 is decided by ear; the chord changes only hint at it, and moves are whole beats.
-  const phase=barPhaseSuggestion(score,heard);
+  // Chords aligned to an earlier grid would only repeat that grid's beat 1, so their analysed times are used.
+  const phase=barPhaseSuggestion(analysedTimes(score,chordTimes),heard);
 
   // While listening, any change restarts the loop from where the music is, with clicks from the new grid.
   const key=`${heard.bpm}|${heard.beatsPerBar}|${heard.anchor}|${window_.start}|${window_.end}|${clickVolume}`;
@@ -68,10 +72,14 @@ export function BeatGridPage({score,suggestion,playhead,playing,onPlay,onStop,on
       <button type="button" className="primary-action" onClick={()=>{if(listening)onStop();onClose();}}>回到和弦譜</button>
     </header>
     <p role="status">{saved?gridSummary(saved):'尚未設定拍格：先按「播放循環」聽，再調速度和第一拍。'}</p>
-    {!saved&&suggestion?<div className="beat-grid-control" role="group" aria-label="建議拍格">
+    {suggestion?<div className="beat-grid-control" role="group" aria-label="建議拍格">
       <p className="beat-grid-summary"><strong>建議拍格</strong> {gridSummary(suggestion.grid)}
-        <button type="button" onClick={()=>preview(suggestion.grid)}>試聽建議</button><button type="button" onClick={()=>set(suggestion.grid)}>套用建議</button></p>
-      <p className="beat-grid-note">依分析到的拍點估計：{suggestion.beatsTotal} 個拍點有 {suggestion.beatsOnGrid} 個對得上。{suggestion.firstBeatSure?'':'第 1 拍是哪一拍不確定，套用後可用「小節線延後一拍」調整。'}試聽不會存檔，請用耳朵確認後再套用。</p>
+        <button type="button" aria-pressed={listening&&sameGrid(heard,suggestion.grid)} onClick={()=>preview(suggestion.grid)}>試聽建議</button>
+        {saved?<button type="button" aria-pressed={listening&&sameGrid(heard,saved)} onClick={()=>preview(saved)}>試聽我的拍格</button>:null}
+        <button type="button" onClick={()=>set(suggestion.grid)}>套用建議</button></p>
+      {saved?<p className="beat-grid-note">{`你的拍格和建議的拍子最多差 ${beatGap(saved,suggestion.grid,duration).toFixed(2)} 秒。試聽不會改動你的拍格。`}</p>:null}
+      <p className="beat-grid-note">{`依分析到的拍點估計：${suggestion.beatsTotal} 個拍點有 ${suggestion.beatsOnGrid} 個對得上${suggestion.beatsBetween?`，另有 ${suggestion.beatsBetween} 個剛好在兩拍正中間`:''}。`}{off.length?`${off.map(([a,b])=>`${stamp(a)}–${stamp(b)}`).join('、')} 的拍點對不上，請特別聽${off.length>1?'這幾段':'這一段'}。`:''}{suggestion.firstBeatSure?'':'第 1 拍是哪一拍不確定，套用後可用「小節線延後一拍」調整。'}</p>
+      <p className="beat-grid-note">{saved?'套用後可「復原」；再到和弦譜按「預覽：和弦對齊小節」，讓和弦跟上新的拍子。':'試聽不會存檔，請用耳朵確認後再套用。'}</p>
     </div>:null}
     <ol className="beat-grid-steps">
       <li>先調<strong>速度</strong>，讓拍子聲和音樂一樣快（不再越來越前或越後）。</li>

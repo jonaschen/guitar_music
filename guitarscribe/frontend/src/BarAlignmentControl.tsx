@@ -1,9 +1,9 @@
 import {useEffect, useState} from 'react';
 import type {SongScore} from './types';
-import {planBarAlignment, type AlignmentPlan} from './barAlignment';
+import {planBarAlignment, type AlignmentPlan, type ChordTimes} from './barAlignment';
 
 /** Whole-song chord alignment to the bar grid: preview first, adopt as one undoable score change. */
-export function BarAlignmentControl({score,onCommit}:{score:SongScore;onCommit:(base:SongScore,next:SongScore)=>boolean}){
+export function BarAlignmentControl({score,chordTimes,onCommit}:{score:SongScore;chordTimes?:ChordTimes;onCommit:(base:SongScore,next:SongScore)=>boolean}){
   const [preview,setPreview]=useState<{base:SongScore;plan:AlignmentPlan}|null>(null);
   const [notice,setNotice]=useState(''),[error,setError]=useState('');
   // Any other score change makes a preview stale; never adopt against a different base.
@@ -11,7 +11,7 @@ export function BarAlignmentControl({score,onCommit}:{score:SongScore;onCommit:(
 
   const show=()=>{
     setNotice('');setError('');
-    const plan=planBarAlignment(score);
+    const plan=planBarAlignment(score,chordTimes);
     if('error' in plan){setError(plan.error);setPreview(null);return;}
     setPreview({base:score,plan});
   };
@@ -24,7 +24,7 @@ export function BarAlignmentControl({score,onCommit}:{score:SongScore;onCommit:(
 
   const plan=preview?.plan,changed=plan?plan.moved.length+plan.folded.length:0;
   const summary=plan?changed
-    ?`${plan.moved.length} 個和弦會對齊到拍子，最多移動 ${plan.maxShiftBeats.toFixed(1)} 拍`
+    ?`${plan.fromAnalysis?'和弦時間從原始分析重新算起：':''}${plan.moved.length} 個和弦會對齊到拍子，最多移動 ${plan.maxShiftBeats.toFixed(1)} 拍`
       +(plan.folded.length?`；${plan.folded.length} 個短於一拍的和弦會併入前後（${plan.folded.map(f=>f.symbol).join('、')}）`:'')
       +(plan.keptManual?`；保留 ${plan.keptManual} 個手動指定`:'')+'。和弦名稱不變，按「採用對齊」才會改。'
     :'和弦都已經在拍子上，不需要對齊。':notice||'把和弦的開始與結束對齊到小節頭、半小節或拍子上（最多移動一拍），先預覽；手動指定的和弦不會動。';

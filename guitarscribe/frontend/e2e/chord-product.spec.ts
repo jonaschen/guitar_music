@@ -1573,6 +1573,71 @@ test('an uncertain first beat is said out loud, and a mismatched or missing sugg
     await expect(summary).toContainText('尚未設定拍格');await expect(summary).not.toContainText('建議');
   }
 });
+// PBI-15d: a grid set by hand is never replaced on its own, but it can be compared with the analysed beats.
+const handSet={...score,provenance:{...score.provenance,tempo_map_version:'manual-constant-grid-v1',parameters:{...(score.provenance as any).parameters,manual_grid_bpm:120,manual_grid_beats_per_bar:4,manual_grid_anchor:0}}};
+const fourBeats={bpm:120.01,beats_per_bar:4,anchor:.65,first_beat:'likely',beats_on_grid:403,beats_between:67,beats_total:478,off_ranges:[[0,2.4],[6,8]]};
+test('a hand-set grid that misses the beats is compared by ear and replaced only on request',async({page})=>{
+  await countClicks(page);await offerGrid(page,fourBeats);await setup(page,handSet);
+  await page.route('**/api/v1/jobs/product-job/audio',r=>r.fulfill({contentType:'audio/wav',body:sourceWav()}));
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'gridded'}});});
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await expect(summary).toContainText('第 1 小節從 0.00 秒開始。另有建議拍格，可先試聽比較');
+  await summary.getByRole('button',{name:'調整拍格',exact:true}).click();
+  const offer=gridPage(page).getByRole('group',{name:'建議拍格',exact:true}),tempo=metronome(page).getByLabel('速度（每分鐘拍數）');
+  await expect(offer).toContainText('你的拍格和建議的拍子最多差 0.15 秒');
+  await expect(offer).toContainText('478 個拍點有 403 個對得上，另有 67 個剛好在兩拍正中間');
+  await expect(offer).toContainText('0:00–0:02、0:06–0:08 的拍點對不上，請特別聽這幾段');
+  const theirs=offer.getByRole('button',{name:'試聽建議',exact:true}),mine=offer.getByRole('button',{name:'試聽我的拍格',exact:true});
+  await theirs.click();
+  await expect(tempo).toHaveValue('120.01');await expect(theirs).toHaveAttribute('aria-pressed','true');await expect(mine).toHaveAttribute('aria-pressed','false');
+  await expect(theirs).toHaveCSS('outline-style','solid');await expect(mine).toHaveCSS('outline-style','none');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__osc)).toBeGreaterThan(2);
+  await mine.click();
+  await expect(tempo).toHaveValue('120');await expect(mine).toHaveAttribute('aria-pressed','true');await expect(theirs).toHaveAttribute('aria-pressed','false');
+  await expect(metronome(page).getByRole('button',{name:'停止',exact:true})).toBeVisible();
+  await page.waitForTimeout(1500);expect(saved).toBeUndefined();
+  for(const width of [390,1440]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+  await offer.getByRole('button',{name:'套用建議',exact:true}).click();
+  await expect(offer).toHaveCount(0);
+  await expect.poll(()=>saved?.score?.provenance?.parameters?.manual_grid_anchor).toBe(.65);
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  await expect(summary).not.toContainText('建議');
+  await page.getByText('練習與編輯',{exact:true}).click();
+  await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(summary).toContainText('♩=120・每拍 0.50 秒・4/4・第 1 小節從 0.00 秒開始。另有建議拍格');
+});
+test('after a hand-set grid is replaced, the first-beat hint and the alignment use the analysed chord times',async({page})=>{
+  const chord=(id:string,symbol:string,start:number,end:number)=>({...score.chords[0],id,symbol,start,end});
+  // The working chords were aligned to the early grid; the analysis heard every change on beat 1 of the suggestion.
+  const work=[chord('a','C',0,1),chord('b','G',1,3),chord('c','Am',3,5),chord('d','F',5,7),chord('e','C',7,8)];
+  const chord_times={a:[0,1.66],b:[1.66,3.64],c:[3.64,5.66],d:[5.66,7.65],e:[7.65,8]};
+  await offerGrid(page,{...fourBeats,bpm:120,anchor:1.65},{chord_times});await setup(page,{...handSet,chords:work});
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'gridded'}});});
+  await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();
+  const offer=gridPage(page).getByRole('group',{name:'建議拍格',exact:true});
+  await expect(offer).toContainText('再到和弦譜按「預覽：和弦對齊小節」，讓和弦跟上新的拍子');
+  await offer.getByRole('button',{name:'套用建議',exact:true}).click();
+  await expect(gridPage(page).getByRole('note',{name:'小節對齊建議'})).toContainText('目前排法和換和弦位置一致：換和弦最常落在第 1 拍（4/4 次）');
+  await gridPage(page).getByRole('button',{name:'回到和弦譜',exact:true}).click();
+  const group=page.getByRole('group',{name:'和弦對齊小節',exact:true});
+  await group.getByRole('button',{name:'預覽：和弦對齊小節',exact:true}).click();
+  await expect(group.getByRole('status')).toContainText('和弦時間從原始分析重新算起');
+  await group.getByRole('button',{name:'採用對齊',exact:true}).click();
+  await expect.poll(()=>saved?.score?.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['a',0,1.65],['b',1.65,3.65],['c',3.65,5.65],['d',5.65,7.65],['e',7.65,8]]);
+});
+test('a hand-set grid already on the beats is left alone, whatever beat it calls the first or however fast it counts',async({page})=>{
+  await offerGrid(page,fourBeats);await setup(page,handSet);
+  const summary=page.getByRole('group',{name:'拍格',exact:true});
+  await expect(summary).toContainText('另有建議拍格');
+  for(const same of [{anchor:.03},{anchor:1.5},{bpm:60,anchor:.5},{bpm:240,anchor:.25}]){
+    await offerGrid(page,{...fourBeats,bpm:120,...same});const asked=page.waitForResponse('**/grid-suggestion');await page.reload();await asked;
+    await expect(summary).toContainText('♩=120');await expect(summary).not.toContainText('建議');
+  }
+  for(const other of [{bpm:122,anchor:0},{bpm:80,anchor:0}]){
+    await offerGrid(page,{...fourBeats,...other});await page.reload();
+    await expect(summary).toContainText('另有建議拍格');
+  }
+});
 test('the beat-grid page nudges tempo and first beat live, refuses bad input, and loops chosen seconds',async({page})=>{
   await setup(page);
   const summary=page.getByRole('group',{name:'拍格',exact:true});
@@ -1688,6 +1753,24 @@ test('bar alignment snaps chord boundaries to bar, half bar or beat and folds ch
   const again=planBarAlignment(plan.score);
   if('error' in again)throw new Error(again.error);
   expect(again.moved).toEqual([]);expect(again.folded).toEqual([]);
+});
+// PBI-15e: chords aligned to a wrong grid keep its error; the analysed times are the way back.
+import {analysedTimes} from '../src/barAlignment';
+test('alignment starts again from the analysed times, and leaves chords set by hand alone',()=>{
+  const chord=(id:string,start:number,end:number,extra={})=>({...score.chords[0],id,symbol:id,start,end,...extra});
+  // Aligned to a grid 0.3 s early: every boundary is off, and re-aligning those times lands a beat too soon.
+  const chords=[chord('a',0,1.7),chord('b',1.7,3.7),chord('c',3.7,5.7),chord('m',5.7,6.6,{origin:'user'}),chord('d',6.6,8)];
+  const times:any={a:[0,2.05],b:[2.1,3.98],c:[3.98,5.4],d:[6.9,8],folded:[2.05,2.1]};
+  const moved={...score,chords} as any,frozen=JSON.stringify(moved);
+  expect(analysedTimes(moved,times).chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['a',0,2.1],['b',2.1,3.98],['c',3.98,5.7],['m',5.7,6.6],['d',6.6,8]]);
+  const plan=planBarAlignment(moved,times);if('error' in plan)throw new Error(plan.error);
+  expect(plan.score.chords.map((c:any)=>[c.id,c.start,c.end])).toEqual([['a',0,2],['b',2,4],['c',4,5.7],['m',5.7,6.6],['d',6.6,8]]);
+  expect(plan.fromAnalysis).toBe(true);expect(plan.moved.map(m=>m.before)).toEqual([[0,1.7],[1.7,3.7],[3.7,5.7]]);
+  expect(JSON.stringify(moved)).toBe(frozen);
+  const again=planBarAlignment(plan.score,times);if('error' in again)throw new Error(again.error);
+  expect(again.moved).toEqual([]);
+  // Unknown ids, no times, or times that would cross each other: the working times stay.
+  for(const other of [undefined,{},{b:[2.1,3.98]},{a:[0,5],b:[5,3],c:[3,4]}] as any[])expect(analysedTimes(moved,other)).toBe(moved);
 });
 test('bar alignment needs a beat grid first',()=>{
   expect(planBarAlignment(plainTimeline as any)).toEqual({error:'請先設定拍格，再對齊和弦。'});
