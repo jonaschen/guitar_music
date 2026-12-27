@@ -53,7 +53,10 @@ export async function walkSound(page:Page,song:{url:string;duration:number},only
   await step('at 75% speed',async(say,wrong)=>{
     await page.getByLabel('播放速度',{exact:true}).selectOption('0.75');
     try{
-      const h=await record(begin,pause),{sound}=fromFirstSound(h),length=sound[0].length/h.rate,early=Math.max(0,Math.floor(from)-2),source=await ear.original(early,from+SECONDS+5);
+      let h=await record(begin,pause);
+      // On a busy computer the app starts further on in the song, to stay on time. That has a test of its own; here the usual start is wanted.
+      for(let turn=0;turn<5&&(await ear.lead()??1)<.006;turn++){notes.push('recorded again: the page was too busy to start at once');h=await record(begin,pause);}
+      const {sound}=fromFirstSound(h),length=sound[0].length/h.rate,early=Math.max(0,Math.floor(from)-2),source=await ear.original(early,from+SECONDS+5);
       // The app starts on a whole sample, up to one later than asked. Which pieces it joins depends on that, so the closest start is used.
       const tries=[0,.15,.3,.45,.6,.74].map(late=>{const next=createStretcher(source,h.rate,.75,from-early+late/h.rate,from-early+SECONDS*.75+2),slow=next(Math.round((SECONDS+2)*h.rate))!;return takeOutOriginal(sound,[slow[0],slow[1]??slow[0]],h.rate);});
       const rest=(o:typeof tries[number])=>loudness(o.rest[0])+loudness(o.rest[1]),original=tries.reduce((a,b)=>rest(b)<rest(a)?b:a),at=from+original.at*.75;expect(original.gain,'volume of the original').toBeGreaterThan(.4);

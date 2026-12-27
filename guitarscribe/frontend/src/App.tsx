@@ -1621,9 +1621,13 @@ export function App() {
             gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(1, at + fade);
             gain.gain.setValueAtTime(1, until - fade); gain.gain.linearRampToValueAtTime(0, until);
             gain.connect(sourceMaster);
+            // Whole samples to leave out when sound due at `due` was made too late for it: what follows then keeps its time.
+            const missed = (due: number) => due > context.currentTime ? 0
+              : Math.ceil((context.currentTime + .005 - due) * recording.sampleRate) / recording.sampleRate;
             if (rate === 1) {
               const source = context.createBufferSource(); source.buffer = recording;
-              source.connect(gain); source.start(at, offset, duration); source.stop(until); trackSynthSource(source);
+              const late = missed(at);
+              source.connect(gain); if (late < duration) { source.start(at + late, offset + late, duration - late); source.stop(until); trackSynthSource(source); }
             } else {
               // Slower at the same pitch: chunks are stretched just ahead of the playhead and joined end to end.
               const next = createStretcher(Array.from({length: recording.numberOfChannels}, (_, c) => recording.getChannelData(c)), recording.sampleRate, rate, offset, offset + duration);
@@ -1635,7 +1639,8 @@ export function App() {
                   const piece = context.createBuffer(chunk.length, chunk[0].length, recording.sampleRate);
                   chunk.forEach((data, c) => piece.getChannelData(c).set(data));
                   const source = context.createBufferSource(); source.buffer = piece;
-                  source.connect(gain); source.start(at + frames / recording.sampleRate); trackSynthSource(source);
+                  const due = at + frames / recording.sampleRate, late = missed(due);
+                  source.connect(gain); if (late < piece.duration) { source.start(due + late, late); trackSynthSource(source); }
                   frames += chunk[0].length;
                 }
               };
