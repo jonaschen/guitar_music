@@ -1,5 +1,6 @@
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
+import {request} from 'node:http';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {serve} from './serve.ts';
 
@@ -8,8 +9,9 @@ import {serve} from './serve.ts';
 const APPIUM='http://127.0.0.1:4723',PORT=5290,SHOTS=new URL('../../output/iphone/',import.meta.url),ELEMENT='element-6066-11e4-a52e-4f735466cecf';
 let session='',site:Awaited<ReturnType<typeof serve>>;
 async function call(method:string,path:string,body?:unknown){
-  const r=await fetch(APPIUM+(session?`/session/${session}`:'')+path,{method,headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),got=await r.json() as any;
-  if(!r.ok)throw Error(`${method} ${path}: ${got.value?.message??r.status}`);return got.value;
+  // Not fetch: that gives up after five minutes, and the first start of a phone can take longer.
+  const [status,text]=await new Promise<[number,string]>((done,fail)=>{const q=request(APPIUM+(session?`/session/${session}`:'')+path,{method,headers:{'content-type':'application/json'}},r=>{let t='';r.setEncoding('utf8');r.on('data',c=>t+=c);r.on('end',()=>done([r.statusCode!,t]));});q.on('error',fail);q.end(body===undefined?undefined:JSON.stringify(body));});
+  const got=JSON.parse(text);if(status>=400)throw Error(`${method} ${path}: ${got.value?.message??status}`);return got.value;
 }
 const run=<T>(script:string,...args:unknown[]):Promise<T>=>call('POST','/execute/sync',{script,args});
 const phone=(command:string,args:object={})=>call('POST','/execute/sync',{script:`mobile: ${command}`,args:[args]});
@@ -41,7 +43,7 @@ const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:
 
 before(async()=>{
   mkdirSync(SHOTS,{recursive:true});site=await serve(PORT);
-  const got=await call('POST','/session',{capabilities:{alwaysMatch:{platformName:'iOS',browserName:'Safari','appium:automationName':'XCUITest','appium:deviceName':process.env.IPHONE??'iPhone 17','appium:platformVersion':process.env.IOS??'26.5',
+  const got=await call('POST','/session',{capabilities:{alwaysMatch:{platformName:'iOS',browserName:'Safari','appium:automationName':'XCUITest',...process.env.IPHONE_UDID?{'appium:udid':process.env.IPHONE_UDID}:{'appium:deviceName':'iPhone 17'},...process.env.WDA?{'appium:usePreinstalledWDA':true,'appium:prebuiltWDAPath':process.env.WDA}:{},
     'appium:nativeWebTap':true,'appium:connectHardwareKeyboard':false,'appium:forceSimulatorSoftwareKeyboardPresence':true,'appium:wdaLaunchTimeout':600000,'appium:simulatorStartupTimeout':300000,'appium:newCommandTimeout':300}}});
   session=got.sessionId;
 },{timeout:900000});

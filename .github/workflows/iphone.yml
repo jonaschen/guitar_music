@@ -56,13 +56,30 @@ jobs:
         with:
           node-version: 24
       - name: Install Appium
-        run: npm install -g appium@4.1.0 && appium driver install xcuitest@13.15.0
+        # The part that runs on the phone comes ready-made: building it here takes longer than the whole check.
+        run: |
+          npm install -g appium@4.1.0
+          appium driver install xcuitest@13.15.0
+          appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$RUNNER_TEMP/wda"
+          app=$(find "$RUNNER_TEMP/wda" -maxdepth 3 -name '*.app' | head -1)
+          test -n "$app"
+          echo "WDA=$app" >> "$GITHUB_ENV"
+      - name: Start the simulated iPhone
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          id=$(xcrun simctl list devices available 'iOS 26.5' | sed -nE 's/^ *iPhone 17 \(([-0-9A-F]+)\).*/\1/p' | head -1)
+          test -n "$id"
+          echo "IPHONE_UDID=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
       - name: Use the app on a simulated iPhone
         run: |
           mkdir -p ../output/iphone
           appium --log ../output/iphone/appium.log --log-level error:debug > /dev/null 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
           node --test iphone/iphone.test.ts
+      - name: Show what went wrong on the phone
+        if: failure()
+        run: grep -E 'rror|Failed|Unable|timed out' ../output/iphone/appium.log | cut -c1-300 | tail -60 || true
       - name: Keep the pictures and the log
         if: always()
         uses: actions/upload-artifact@v4
