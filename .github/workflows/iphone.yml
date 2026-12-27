@@ -43,7 +43,7 @@ jobs:
     needs: build
     # The Arm machines are often all taken (2 of 4 runs were given up after 15 minutes); the same phones are on these.
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: guitarscribe/frontend
@@ -72,6 +72,8 @@ jobs:
           test -n "$id"
           echo "IPHONE_UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
+          # The very first start of Safari is the slowest; have it behind us.
+          xcrun simctl openurl "$id" about:blank && sleep 30
       - name: Use the app on a simulated iPhone
         run: |
           mkdir -p ../output/iphone
@@ -80,7 +82,9 @@ jobs:
           node --test iphone/iphone.test.ts
       - name: Show what went wrong on the phone
         if: failure()
-        run: grep -E 'rror|Failed|Unable|timed out' ../output/iphone/appium.log | cut -c1-300 | tail -60 || true
+        run: |
+          grep -E 'rror|Failed|Unable|timed out' ../output/iphone/appium.log | cut -c1-300 | tail -40 || true
+          echo ---; tail -80 ../output/iphone/appium.log | cut -c1-300
       - name: Keep the pictures and the log
         if: always()
         uses: actions/upload-artifact@v4

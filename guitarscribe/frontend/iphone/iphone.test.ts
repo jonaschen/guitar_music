@@ -15,7 +15,7 @@ async function call(method:string,path:string,body?:unknown){
 }
 const run=<T>(script:string,...args:unknown[]):Promise<T>=>call('POST','/execute/sync',{script,args});
 const phone=(command:string,args:object={})=>call('POST','/execute/sync',{script:`mobile: ${command}`,args:[args]});
-async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=20000):Promise<T>{
+async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=60000):Promise<T>{
   const end=Date.now()+ms;let last:unknown;for(;;){try{const got=await look();if(got)return got;}catch(e){last=e;}if(Date.now()>end)throw Error(`waited ${ms/1000} s for ${what}${last?`; ${last}`:''}`);await new Promise(r=>setTimeout(r,250));}
 }
 /** A button or field by the name it is known by: its label, or else the words on it. */
@@ -36,7 +36,7 @@ async function fieldInSight(name:string){
   assert.equal(await phone('isKeyboardShown'),true,'the keyboard is on the screen');console.log(`${name}: ${JSON.stringify(f)}`);
 }
 /** Failed or not, a picture of every step is kept. */
-const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:180000},async()=>{
+const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:420000},async()=>{
   await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);
   try{await body();}finally{await shot(file).catch(()=>undefined);}
 });
@@ -44,9 +44,9 @@ const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:
 before(async()=>{
   mkdirSync(SHOTS,{recursive:true});site=await serve(PORT);
   const got=await call('POST','/session',{capabilities:{alwaysMatch:{platformName:'iOS',browserName:'Safari','appium:automationName':'XCUITest',...process.env.IPHONE_UDID?{'appium:udid':process.env.IPHONE_UDID}:{'appium:deviceName':'iPhone 17'},...process.env.WDA?{'appium:usePreinstalledWDA':true,'appium:prebuiltWDAPath':process.env.WDA}:{},
-    'appium:nativeWebTap':true,'appium:connectHardwareKeyboard':false,'appium:forceSimulatorSoftwareKeyboardPresence':true,'appium:wdaLaunchTimeout':600000,'appium:simulatorStartupTimeout':300000,'appium:newCommandTimeout':300}}});
+    'appium:nativeWebTap':true,'appium:webviewConnectTimeout':120000,'appium:connectHardwareKeyboard':false,'appium:forceSimulatorSoftwareKeyboardPresence':true,'appium:wdaLaunchTimeout':600000,'appium:simulatorStartupTimeout':300000,'appium:newCommandTimeout':300}}});
   session=got.sessionId;
-},{timeout:900000});
+},{timeout:1200000});
 after(async()=>{if(session)await call('DELETE','').catch(()=>undefined);site?.close();});
 
 step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
