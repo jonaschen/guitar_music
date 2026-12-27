@@ -407,6 +407,7 @@ class Gateway:
         self.failures = RateLimiter(10, 60)
         self.all_failures = RateLimiter(60, 60)
         self.wakes = RateLimiter(6, 60)
+        self.resting = None
         self.controls = RateLimiter(90, 60)
         self.requests = RateLimiter(600, 60)
         self.streams = asyncio.Semaphore(settings.max_streams)
@@ -481,10 +482,11 @@ button:disabled{opacity:.5;cursor:wait}a{color:#244c43}p{overflow-wrap:anywhere}
 <p>每次最多使用兩小時，閒置時會提早休息；練習結束也可按「備份並休息」立即關機省下時數。</p>
 <p><a href="/cloud">重新整理狀態</a></p></main><script nonce="NONCE">
 const csrf=TOKEN, button=document.querySelector('#wake'), stopBtn=document.querySelector('#stop'), label=document.querySelector('#state');
-let polling=false,remainingPolls=24;
+let polling=false,remainingPolls=24,resting=false;
 async function refresh(){if(polling)return;polling=true;try{
  const r=await fetch('/cloud/status',{cache:'no-store'}),s=await r.json();
  if(!r.ok)throw Error(s.detail||'暫時無法確認狀態，請稍後再試。');
+ if(resting)return;
  const names={stopped:'工作室正在休息。',starting:'工作室啟動中，請稍候。',preparing:'正在準備原本介面，請稍候。',running:'工作室已就緒。',
  stopping:'工作室正在保存並停止。',checking:'啟動結果仍在確認中，請稍後查看；不會重複啟動。',
  unmanaged:'主機狀態需要確認，暫不啟動。'};
@@ -499,14 +501,48 @@ button.addEventListener('click',async()=>{button.disabled=true;remainingPolls=24
  if(!r.ok)throw Error(s.detail||'啟動未確認，請查看狀態。');await refresh();
  }catch(e){label.textContent=e.message;setTimeout(refresh,5000);}});
 stopBtn.addEventListener('click',async()=>{if(!confirm('請確認所有開啟分頁皆已顯示「已保存」。確定立即備份並關閉雲端主機嗎？'))return;
- stopBtn.disabled=true;remainingPolls=24;label.textContent='正在執行停機前完整備份並關閉主機…';try{
+ resting=true;stopBtn.disabled=true;remainingPolls=24;label.textContent='正在備份，完成後主機會自動休息，通常約 2 分鐘。';try{
  const r=await fetch('/cloud/stop',{method:'POST',headers:{'X-CSRF-Token':csrf}}),s=await r.json();
- if(!r.ok)throw Error(s.detail||'暫時無法休息，主機保持開啟。');await refresh();
- }catch(e){label.textContent=e.message;stopBtn.disabled=false;setTimeout(refresh,5000);}});refresh();
+ resting=false;if(!r.ok)throw Error(s.detail||'暫時無法休息，主機保持開啟。');await refresh();
+ }catch(e){resting=false;label.textContent=e.message;stopBtn.disabled=false;setTimeout(refresh,5000);}});refresh();
 </script></html>'''.replace('NONCE', nonce).replace('TOKEN', token).replace('MESSAGE', html.escape(message or '正在確認工作室狀態…'))
         return HTMLResponse(body, status_code=status, headers={
             'Content-Security-Policy': f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         })
+
+    async def _rest(self):
+        """Back up, then stop the machine; never stop without a completed backup."""
+        current = await self._status(fresh=True)
+        if current['state'] in ('stopped', 'stopping'):
+            return current, 200
+        if current['state'] != 'running':
+            raise ControlError('主機正在切換狀態，請稍後查看。', 409)
+        assert self.client is not None, 'Gateway lifespan has not started'
+        try:
+            prep = await self.client.post(
+                self.settings.backend_url.rstrip('/') + '/backend/cloud/prepare-stop',
+                headers={
+                    'Authorization': self.backend_auth.decode(),
+                    'X-GuitarScribe-Control': 'prepare-stop',
+                },
+                follow_redirects=False,
+                timeout=httpx.Timeout(180, connect=5),
+            )
+        except httpx.HTTPError:
+            raise ControlError('停機前備份尚未完成，主機保持開啟以保護您的練習稿。', 503) from None
+        if prep.status_code != 200:
+            detail = '停機前備份尚未完成，主機保持開啟以保護您的練習稿。'
+            try:
+                parsed = prep.json()
+                if isinstance(parsed, dict) and isinstance(parsed.get('detail'), str) and parsed['detail'].strip():
+                    detail = parsed['detail']
+            except ValueError:
+                pass
+            raise ControlError(detail, prep.status_code if prep.status_code in (409, 503) else 503)
+        self.status_cache = None
+        view = await asyncio.to_thread(self.controller.stop)
+        self.status_cache = None
+        return view, 202
 
     def _unavailable(self, scope, message):
         headers = dict(scope['headers'])
@@ -597,39 +633,15 @@ stopBtn.addEventListener('click',async()=>{if(!confirm('請確認所有開啟分
             if path == '/cloud/stop' and method == 'POST':
                 if not self.valid_csrf(headers.get(b'x-csrf-token', b'').decode('latin1')):
                     raise ControlError('操作憑證已過期，請重新整理後再試。', 403)
-                if not self.wakes.allow('owner'):
-                    raise ControlError('請稍候再試。', 429)
-                current = await self._status(fresh=True)
-                if current['state'] in ('stopped', 'stopping'):
-                    return await JSONResponse(current, 200)(scope, receive, safe_send)
-                if current['state'] != 'running':
-                    raise ControlError('主機正在切換狀態，請稍後查看。', 409)
-                assert self.client is not None, 'Gateway lifespan has not started'
-                try:
-                    prep = await self.client.post(
-                        self.settings.backend_url.rstrip('/') + '/backend/cloud/prepare-stop',
-                        headers={
-                            'Authorization': self.backend_auth.decode(),
-                            'X-GuitarScribe-Control': 'prepare-stop',
-                        },
-                        follow_redirects=False,
-                        timeout=httpx.Timeout(180, connect=5),
-                    )
-                except httpx.HTTPError:
-                    raise ControlError('停機前備份尚未完成，主機保持開啟以保護您的練習稿。', 503) from None
-                if prep.status_code != 200:
-                    detail = '停機前備份尚未完成，主機保持開啟以保護您的練習稿。'
-                    try:
-                        parsed = prep.json()
-                        if isinstance(parsed, dict) and isinstance(parsed.get('detail'), str) and parsed['detail'].strip():
-                            detail = parsed['detail']
-                    except ValueError:
-                        pass
-                    raise ControlError(detail, prep.status_code if prep.status_code in (409, 503) else 503)
-                self.status_cache = None
-                view = await asyncio.to_thread(self.controller.stop)
-                self.status_cache = None
-                return await JSONResponse(view, 202)(scope, receive, safe_send)
+                # The backup takes minutes. Asked for again meanwhile, from any page, it is the same rest;
+                # and it is finished even if the page that asked is closed.
+                if self.resting is None or self.resting.done():
+                    if not self.wakes.allow('owner'):
+                        raise ControlError('請稍候再試。', 429)
+                    self.resting = asyncio.create_task(self._rest())
+                    self.resting.add_done_callback(lambda task: task.cancelled() or task.exception())
+                view, code = await asyncio.shield(self.resting)
+                return await JSONResponse(view, code)(scope, receive, safe_send)
             if path == '/cloud' or path.startswith('/cloud/'):
                 return await PlainTextResponse('Not found', 404)(scope, receive, safe_send)
             state = await self._status()

@@ -140,6 +140,8 @@ def _default_backup_runner(work: Path) -> bool:
                 temp_root,
                 '--status-file',
                 status_file,
+                '--attempts',
+                '1',
             ],
             capture_output=True,
             text=True,

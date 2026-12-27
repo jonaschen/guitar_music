@@ -1,5 +1,6 @@
 import base64
 from copy import deepcopy
+import fcntl
 import importlib.util
 import io
 import json
@@ -139,6 +140,64 @@ def test_edit_during_cross_database_snapshot_publishes_nothing(workspace, monkey
     assert not store.creates and not list(scratch.glob('snapshot-*'))
     with sqlite3.connect(work/'root-practice.sqlite3') as db:
         assert db.execute('SELECT decision FROM edits').fetchone()[0] == '使用者最新修改'
+
+
+def edits(work, monkeypatch, times):
+    """The owner saves something in the middle of each of the first `times` backups."""
+    original, count = prepare_release.shutil.copytree, [0]
+    def copy(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if Path(args[0]) != work.resolve(): return result  # copytree calls itself for every folder
+        count[0] += 1
+        if count[0] <= times:
+            with sqlite3.connect(work/'root-practice.sqlite3') as db:
+                db.execute('UPDATE edits SET decision=?', (f'修改 {count[0]}',))
+        return result
+    monkeypatch.setattr(prepare_release.shutil, 'copytree', copy)
+    return count
+
+
+def command(work, store, scratch, status, monkeypatch, *more, waits=None):
+    monkeypatch.setattr(backup, 'GCSObjects', lambda bucket: store)
+    monkeypatch.setattr(backup.time, 'sleep', waits)
+    return backup.main(['backup', '--work', str(work), '--bucket', 'b', '--temp-root', str(scratch), '--status-file', str(status), *more])
+
+
+def test_backup_interrupted_by_an_edit_is_tried_again_minutes_later_without_holding_the_lock(workspace, tmp_path, monkeypatch):
+    """OPS-BK2: it used to wait for the next half-hour round, and the machine was at rest before that."""
+    work, store, scratch = workspace
+    status, waits = tmp_path/'state/backup.json', []
+    count = edits(work, monkeypatch, 1)
+    def wait(seconds):
+        waits.append(seconds)
+        assert json.loads(status.read_text())['state'] == 'deferred'
+        # "Back up and rest", pressed right now, must not be turned away.
+        with backup.backup_lock(scratch, work.resolve()): pass
+        with status.with_suffix('.lock').open('a') as lock: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    assert command(work, store, scratch, status, monkeypatch, waits=wait) == 0
+    assert count[0] == 2 and len(waits) == 1 and 60 <= waits[0] <= 300
+    assert json.loads(status.read_text())['state'] == 'complete'
+    assert len([n for n in store.creates if '/manifests/' in n]) == 1
+
+
+def test_backup_gives_up_after_a_few_edits_and_before_the_rest_tries_once(workspace, tmp_path, monkeypatch, capsys):
+    work, store, scratch = workspace
+    status, waits = tmp_path/'state/backup.json', []
+    count = edits(work, monkeypatch, 99)
+    assert command(work, store, scratch, status, monkeypatch, waits=waits.append) == 1
+    assert count[0] == 3 and len(waits) == 2 and not store.creates
+    # Before the rest the owner is waiting: one try, and the answer.
+    assert command(work, store, scratch, status, monkeypatch, '--attempts', '1', waits=waits.append) == 1
+    assert count[0] == 4 and len(waits) == 2
+    assert '修改' not in capsys.readouterr().err
+
+
+def test_other_failures_are_reported_at_once_and_not_repeated(workspace, tmp_path, monkeypatch):
+    work, store, scratch = workspace
+    status, waits = tmp_path/'state/backup.json', []
+    store.fail_on = lambda name: True
+    assert command(work, store, scratch, status, monkeypatch, waits=waits.append) == 1
+    assert not waits and json.loads(status.read_text())['state'] == 'failed'
 
 
 def test_source_audio_change_during_copy_is_rejected(workspace):

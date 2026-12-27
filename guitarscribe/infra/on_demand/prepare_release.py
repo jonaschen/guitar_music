@@ -29,6 +29,10 @@ def digest_database(path):
         return hashlib.sha256('\n'.join(db.iterdump()).encode()).hexdigest()
 
 
+class WorkspaceChanged(RuntimeError):
+    """Something was saved while the copy was made; the next try may well succeed."""
+
+
 def private_work_copy(source, target):
     """Snapshot SQLite through its API, validate no concurrent edits; never copy WAL."""
     source, target = Path(source), Path(target)
@@ -54,12 +58,12 @@ def private_work_copy(source, target):
                 if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                     raise RuntimeError('Database backup failed integrity check')
         if digest_database(copied) != before[str(path.relative_to(source))]:
-            raise RuntimeError('Progress changed during backup; retry without replacing live files')
+            raise WorkspaceChanged('Progress changed during backup; retry without replacing live files')
     after = {str(p.relative_to(source)): digest_database(p) for p in source.rglob('*.sqlite3')}
     if before != after or active_analysis(source):
-        raise RuntimeError('Workspace changed during backup; retry')
+        raise WorkspaceChanged('Workspace changed during backup; retry')
     if files_before != file_hashes(target) or files_before != file_hashes(source):
-        raise RuntimeError('Audio or result files changed during backup; retry')
+        raise WorkspaceChanged('Audio or result files changed during backup; retry')
     return {'sqlite_logical_sha256': before, 'files_sha256': files_before}
 
 

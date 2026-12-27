@@ -166,5 +166,8 @@ def test_default_backup_runner_treats_a_skipped_backup_as_not_backed_up(tmp_path
         'failed': SimpleNamespace(returncode=1, stdout='', stderr='{"status": "failed"}\n'),
     }
     for name, expected in (('skipped', False), ('complete', True), ('failed', False)):
-        monkeypatch.setattr(subprocess, 'run', lambda *a, _o=outputs[name], **k: _o)
+        commands = []
+        monkeypatch.setattr(subprocess, 'run', lambda *a, _o=outputs[name], **k: commands.append(a[0]) or _o)
         assert host._default_backup_runner(tmp_path) is expected, name
+        # The owner is waiting for the answer: no minutes-long pause for another try.
+        assert commands[0][-2:] == ['--attempts', '1']
