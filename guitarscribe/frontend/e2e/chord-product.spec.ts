@@ -2677,15 +2677,17 @@ async function tuneSetup(page:any,working:any=score){
       node.frequency.setValueAtTime=((v:number,t:number)=>{hz=hz||v;return set(v,t);}) as any;
       node.start=((when=0)=>{log.push({type:node.type,when,midi:Math.round(69+12*Math.log2(hz/440))});start(when);}) as any;return node;};});
   await probeSources(page);
-  let sheet=emptySheet();const saves:any[]=[];let audio=0;
+  // Only what the app fetches to play counts: the page's own hidden player may read ahead at any time, and WebKit does not call that "media".
+  await page.addInitScript(()=>{const w=window as any,make=window.fetch;w.__audioFetches=0;window.fetch=function(input:any,init?:any){if(String(input?.url??input).endsWith('/jobs/product-job/audio'))w.__audioFetches++;return make.call(window,input,init);} as any;});
+  let sheet=emptySheet();const saves:any[]=[];
   await page.route('**/lyric-worksheet',(r:any)=>r.fulfill({json:sheet}));await setup(page,working);
   await page.route('**/revisions',(r:any)=>{saves.push(r.request().postDataJSON());return r.fulfill({json:{revision_id:`rev-${saves.length}`}});});
-  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>{/* The page's own hidden player may read ahead at any time; only playback fetches count. */if(r.request().resourceType()!=='media')audio++;return r.fulfill({body:sourceWav(),contentType:'audio/wav'});});
+  await page.route('**/api/v1/jobs/product-job/audio',(r:any)=>r.fulfill({body:sourceWav(),contentType:'audio/wav'}));
   await page.route('**/scores/playback/manifest',(r:any)=>r.fulfill({json:{revision:'test',duration_seconds:8,bpm:120,time_signature:'4/4',events:[]}}));
   // Melody tones are triangles; each as [midi, seconds after the first].
   const tones=async()=>{const all=(await page.evaluate(()=>(window as any).__tones)).filter((t:any)=>t.type==='triangle');return all.map((t:any)=>[t.midi,+(t.when-all[0].when).toFixed(2)]);};
   const clear=()=>page.evaluate(()=>{(window as any).__tones.length=0;(window as any).__starts.length=0;});
-  return {saves,tones,clear,loads:()=>audio,starts:()=>page.evaluate(()=>(window as any).__starts.filter((s:any)=>s.duration>.3).length)};
+  return {saves,tones,clear,loads:()=>page.evaluate(()=>(window as any).__audioFetches),starts:()=>page.evaluate(()=>(window as any).__starts.filter((s:any)=>s.duration>.3).length)};
 }
 const paused=(page:any)=>expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:9000});
 test('PBI-13c an unsaved bar can be heard: only the written notes, slower if chosen, with the original only when ticked',async({page})=>{
@@ -2695,11 +2697,11 @@ test('PBI-13c an unsaved bar can be heard: only the written notes, slower if cho
   await expect(listen).toBeDisabled();await input.fill("5 6_ 7_ 1' -");
   await listen.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);await paused(page);
   expect(await tones()).toEqual([[67,0],[69,.5],[71,.75],[72,1]]);
-  expect(loads()).toBe(0);expect(await starts()).toBe(0);
+  expect(await loads()).toBe(0);expect(await starts()).toBe(0);
   await clear();await bar2.getByLabel('重聽與拍節奏的速度',{exact:true}).selectOption('0.5');
   await bar2.getByRole('checkbox',{name:'試聽時同時放原曲',exact:true}).check();
   await listen.click();await expect(page.locator('.playback-status')).toContainText(/播放中 · [23]\./);await paused(page);
-  expect(await tones()).toEqual([[67,0],[69,1],[71,1.5],[72,2]]);expect(await starts()).toBeGreaterThan(0);
+  expect(await tones()).toEqual([[67,0],[69,1],[71,1.5],[72,2]]);expect(await starts()).toBeGreaterThan(0);expect(await loads()).toBeGreaterThan(0);
   await expect(input).toHaveValue("5 6_ 7_ 1' -");expect(saves).toHaveLength(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const {violations}=await new AxeBuilder({page}).include('.bar-melody-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
@@ -2915,7 +2917,7 @@ test('PBI-13e four bars are written, checked and kept together as one change; un
   await expect(page.locator('.bar-melody-editor [role=alert]')).toHaveCount(0);
   await page.getByRole('button',{name:'試聽 Bar 1–4 簡譜',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');
   await expect(page.locator('.playback-status')).toContainText('已暫停',{timeout:14000});
-  expect(await tones()).toEqual([[67,0],[60,2],[62,2.5],[64,3],[67,4.5],[69,5.5],[60,7]]);expect(loads(),'recording loads').toBe(0);
+  expect(await tones()).toEqual([[67,0],[60,2],[62,2.5],[64,3],[67,4.5],[69,5.5],[60,7]]);expect(await loads(),'recording loads').toBe(0);
   const wide=await page.evaluate(()=>[...document.querySelectorAll('.song-sheet *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>`${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`));
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),`too wide: ${wide}`).toBeLessThanOrEqual(0);
   const {violations}=await new AxeBuilder({page}).include('.bar-melody-editor').withTags(['wcag2a','wcag2aa','wcag22aa']).analyze();
