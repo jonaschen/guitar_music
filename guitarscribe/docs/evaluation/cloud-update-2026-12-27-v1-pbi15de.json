@@ -1,0 +1,73 @@
+{
+  "release": "releases/2026-12-27-v1",
+  "app_commit": "087209ee054fa9623eb717f2928d5f2f7e667374",
+  "app_sha256": "2f009ede46c2dc0ca2019e00a4dcf6a2e1d228635c027dc9f4d28912f549f47c",
+  "app_bytes": 2099067,
+  "previous_release": "releases/2026-12-26-v5 (229934e)",
+  "authorized_by": "PO 2026-12-27: ok, after PBI-15d was recommended as the next step; PO 2026-12-22: finished work may be deployed directly",
+  "scope": [
+    "PBI-15d suggested beat grid for steady songs whose detections fall between beats, also compared with a grid set by hand",
+    "PBI-15e chords are aligned to bars from their analysed times, not from an earlier alignment"
+  ],
+  "remote_ci": [
+    {
+      "run": 52030712567,
+      "commit": "087209e",
+      "result": "success",
+      "frontend_e2e": "491 passed, 7 skipped",
+      "webkit": "56 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "6 passed",
+      "backend": "1701 passed, 3 skipped",
+      "cloud": "124 passed"
+    }
+  ],
+  "local_tests": {
+    "backend_related": "58 passed",
+    "focused_browser": "18 passed",
+    "real_song_copy": "two songs with a hand-set grid copied to a scratch folder: suggestion heard and applied, chords aligned, both kept after reload; melody, lyrics, sections and Capo unchanged"
+  },
+  "suggestion_reach": {
+    "cloud_songs_without_an_analysed_grid": 18,
+    "suggested_before": 9,
+    "suggested_now": 13,
+    "note": "thresholds were set on these same songs; no separate set has checked them"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261227T004648Z-a6ad7876714648b4a6e7973150c228bf.json",
+    "sha256": "f32fb47873323a272ad431e6b3b9ab0b84f79cd2b6111b7379146b8c77e3d434",
+    "generation": "1798332629643308"
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-27-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "asset": "/assets/index-2ZxoVo78.js (same name as in the package; contains the new grid text)",
+    "songs": 28,
+    "audio_range": 206,
+    "keep_songs": true,
+    "backup_timer": "active",
+    "grid_suggestion": "read-only on all 28 songs: 13 suggested, 5 without a steady grid, 10 already have one; same as computed from the backup before release"
+  },
+  "not_checked": [
+    "pressing 套用建議 or 和弦對齊 in a browser on the live site",
+    "the suggested grids by ear",
+    "physical phone"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261227T005200Z-d5943fa575dc4d738a4c0f147078dd3c.json",
+    "sha256": "f17efbfeaa50625387f96fd6cae7ade6ddda82f49fdf48b6f6ef49c8d049d58f",
+    "generation": "1798332853860730"
+  },
+  "vm_after": {
+    "state": "stopped",
+    "note": "woken for this release at 2026-12-27T00:45Z and stopped afterwards; backup before stopping 20261227T005440Z",
+    "remaining_seconds": 70383
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-27-v1/previous. No schema change; songs saved with a suggested grid stay readable in v5."
+}
