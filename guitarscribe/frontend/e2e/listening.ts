@@ -132,7 +132,8 @@ export function clicksIn(rest:Stereo,rate:number){
  */
 export async function recordSound(page:Page){
   await page.addInitScript(()=>{
-    const w=window as any,sound=w.__sound={on:false,until:new Map<AudioContext,number>(),since:new Map<AudioContext,number>(),contexts:[] as AudioContext[],blocks:[] as any[],shown:[] as any[],original:null as AudioBuffer|null,context:null as AudioContext|null};
+    const w=window as any,sound=w.__sound={on:false,until:new Map<AudioContext,number>(),since:new Map<AudioContext,number>(),contexts:[] as AudioContext[],blocks:[] as any[],shown:[] as any[],original:null as AudioBuffer|null,context:null as AudioContext|null,lead:null as number|null};
+    const begin=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(when=0,...rest:any[]){if(sound.on&&sound.lead===null&&(this.buffer?.duration??0)>.4)sound.lead=when-this.context.currentTime;return (begin as any).call(this,when,...rest);};
     const Native=window.AudioContext,connect=AudioNode.prototype.connect as any,decode=BaseAudioContext.prototype.decodeAudioData as any,taps=new WeakMap<BaseAudioContext,AudioNode>();
     const LOOP=2**20,SIZE=16384,LATER=[0,.5,1,1.5];
     w.AudioContext=class extends Native{constructor(...args:any[]){super(...args);
@@ -153,7 +154,7 @@ export async function recordSound(page:Page){
   });
   const text=(value:string)=>{const bytes=Buffer.from(value,'base64');return new Float32Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));};
   return {
-    start:()=>page.evaluate(()=>{const s=(window as any).__sound;s.blocks=[];s.shown=[];s.until.clear();for(const c of s.contexts)s.since.set(c,Math.ceil(c.currentTime*c.sampleRate));s.on=true;}),
+    start:()=>page.evaluate(()=>{const s=(window as any).__sound;s.blocks=[];s.shown=[];s.lead=null;s.until.clear();for(const c of s.contexts)s.since.set(c,Math.ceil(c.currentTime*c.sampleRate));s.on=true;}),
     /** The longest unbroken stretch, and what the page showed meanwhile. */
     stop:async():Promise<Heard&{shown:Shown[]}>=>{
       // The last reader still has to hear the end.
@@ -166,6 +167,8 @@ export async function recordSound(page:Page){
         const answer={rate:s.context?.sampleRate??0,frame:best[0]?.frame??0,left:pack('l'),right:pack('r'),lost,shown:s.shown};s.blocks=[];return answer;});
       return {...got,left:text(got.left),right:text(got.right),shown:got.shown.map(([clock,chord,start,status,position]:any)=>({clock,chord,start,status,position}))};
     },
+    /** How long before its moment the first piece of sound was ready, in seconds. */
+    lead:()=>page.evaluate(()=>(window as any).__sound.lead as number|null),
     /** The recording as the app decoded it, for these seconds of the song. */
     original:async(from:number,to:number):Promise<Stereo>=>{
       const got=await page.evaluate(([from,to])=>{const b=(window as any).__sound.original as AudioBuffer;return [0,1].map(c=>{const all=b.getChannelData(Math.min(c,b.numberOfChannels-1)).slice(Math.max(0,Math.round(from*b.sampleRate)),Math.round(to*b.sampleRate)),bytes=new Uint8Array(all.buffer);let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(out);});},[from,to]);
