@@ -64,11 +64,15 @@ export class RootPracticeAudio{
       if(options.mode!=='root'&&this.buffer!.duration+.08<options.end)throw Error('音訊長度與練習不符，請重新載入歌曲。');
       if(ticket!==this.generation)return;
       this.sourceGain=context.createGain();this.rootGain=context.createGain();this.sourceGain.connect(speakers(context));this.rootGain.connect(speakers(context));this.volume(this.sourceLevel,this.rootLevel);
+      // The recording is made ready first. A page held up after the clock is set would start it late, behind the roots and clicks.
+      const node=options.mode==='root'?null:context.createBufferSource();
+      if(node){
+        node.buffer=this.buffer;node.connect(this.sourceGain);node.loop=options.loop;node.loopStart=options.start;node.loopEnd=options.end;
+        this.nodes.add(node);node.onended=()=>{this.nodes.delete(node);node.disconnect();};
+      }
       const clock=context.currentTime+.04,from=this.position;
       this.active={options,clock,from};
-      if(options.mode!=='root'){
-        const node=context.createBufferSource();node.buffer=this.buffer;node.connect(this.sourceGain);node.loop=options.loop;node.loopStart=options.start;node.loopEnd=options.end;
-        this.nodes.add(node);node.onended=()=>{this.nodes.delete(node);node.disconnect();};
+      if(node){
         if(options.loop)node.start(clock,from);else node.start(clock,from,options.end-from);
       }
       const notes=options.mode==='source'?[]:options.notes.map(n=>({time:Math.max(n.start,options.start),end:Math.min(n.end,options.end),root:n.root,midi:n.midi})).filter(n=>n.end>n.time);
