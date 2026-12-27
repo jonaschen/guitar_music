@@ -3,6 +3,7 @@ import {useSongNotes} from './SongNotes';
 import {barNoteFor, setBarNote} from './barNotes';
 import {barBeatCount} from './barLyrics';
 import {parseJianpuBar} from './jianpu';
+import {shiftHeld} from './heldShift';
 import {confirmLyric, lyricChecks, moveSyllable} from './lyricFill';
 import type {NotePosition} from './songNoteTimeline';
 
@@ -42,7 +43,7 @@ function LyricEditor({label,saved,check,flow,onSave,onMove}:{label:string;saved:
     onKeyDown={e=>{if(e.key==='Escape'&&!isComposing(e)){e.preventDefault();leave(close,false);}}}>
     <input className="bar-lyric-input" aria-label={`${label} 歌詞`} autoFocus value={draft} maxLength={2000} placeholder="一字一音；拖長音打 -" enterKeyHint={next===null?'done':'next'}
       onChange={e=>setDraft(e.target.value)}
-      onKeyDown={e=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(e.shiftKey)flow.replay?.();else goOn();}}/>
+      onKeyDown={e=>{if(e.key!=='Enter'||isComposing(e))return;e.preventDefault();if(shiftHeld(e))flow.replay?.();else goOn();}}/>
     <div className="bar-lyric-actions">
       <button type="button" aria-label={`重聽 ${label}`} title="重聽這小節的原曲（Shift＋Enter）" disabled={!flow.replay} onMouseDown={hold} onClick={()=>flow.replay?.()}>▶ 重聽</button>
       <AroundButton label={label} play={flow.around} onUse={()=>setHint(true)}/>

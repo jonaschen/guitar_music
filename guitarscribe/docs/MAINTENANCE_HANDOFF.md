@@ -5,7 +5,7 @@
 ## 現在狀態（2026-12-27）
 
 - **分工**：新功能與修正由雲端 session（Antigravity 或 Claude Code）開 PR；本機只做真歌試走、部署和備份。雲端接手先讀 [開發交接給雲端](Cloud_Handover_2026-12-27.md)。
-- **線上**：`releases/2026-12-27-v7`（App `45e3635`），VM 休息中。之後合併到 `main`、等待部署的 App 修改：`BUG-LOUD-01` 音量拉滿不破音（[PR 10](https://github.com/jonaschen/guitar_music/pull/10)）、選段練和弦的起點秒數輸入（[PR 7](https://github.com/jonaschen/guitar_music/pull/7)）、頁面忙時開始播放原曲不再比和弦晚（`BUG-SLOWSTART-01`，[PR 14](https://github.com/jonaschen/guitar_music/pull/14)）、備份與休息（`OPS-BK2`、`OPS-BK3`，[PR 13](https://github.com/jonaschen/guitar_music/pull/13)；其中 `gateway.py` 的部分要另外更新 Cloud Run gateway，不更新也不影響其他部分）。部署前要在本機跑真歌試走；其中的聲音檢查已改用共用步驟（`PBI-16e`），還沒有用真歌副本跑過。
+- **線上**：`releases/2026-12-27-v7`（App `45e3635`），VM 休息中。之後合併到 `main`、等待部署的 App 修改：`BUG-LOUD-01` 音量拉滿不破音（[PR 10](https://github.com/jonaschen/guitar_music/pull/10)）、選段練和弦的起點秒數輸入（[PR 7](https://github.com/jonaschen/guitar_music/pull/7)）、頁面忙時開始播放原曲不再比和弦晚（`BUG-SLOWSTART-01`，[PR 14](https://github.com/jonaschen/guitar_music/pull/14)）、iPhone 英文鍵盤的「下一個」會到下一小節（`BUG-NEXTKEY-01`）、備份與休息（`OPS-BK2`、`OPS-BK3`，[PR 13](https://github.com/jonaschen/guitar_music/pull/13)；其中 `gateway.py` 的部分要另外更新 Cloud Run gateway，不更新也不影響其他部分）。部署前要在本機跑真歌試走；其中的聲音檢查已改用共用步驟（`PBI-16e`），還沒有用真歌副本跑過。
 - **剛完成**：`PBI-16c` 自動檢查聲音。6 首真歌副本的和弦、拍點聲、放慢與簡譜試聽都對齊，預設音量沒有破音。只有本機能跑真歌版，做法見 [發布手冊](APP_RELEASE_RUNBOOK.md) 第 3 步。
 - **還沒驗證**：真正的 iPhone；v7 沒有在正式站用瀏覽器看過；建議拍格（`PBI-15`）沒有用耳朵確認；聲音檢查不含 WebKit、低頻回聽、根音與選段和弦頁；Antigravity 環境的自動安裝、gateway 與完整瀏覽器測試。
 - **下一項**：本機部署上面等待中的修改，請 PO 試聽；`PBI-16d` iPhone 模擬器的狀態見 [待辦看板](scrum/PRODUCT_AND_SPRINT_BACKLOG.md) 的 `PBI-16`。

@@ -21,7 +21,7 @@ async function until<T>(what:string,look:()=>Promise<T|false|null|undefined>,ms=
 /** A button or field by the name it is known by: its label, or else the words on it. */
 const find=async(name:string)=>(await call('POST','/element',{using:'xpath',value:`(//button|//input)[@aria-label="${name}" or (not(@aria-label) and normalize-space()="${name}")][not(@disabled)]`}))[ELEMENT] as string;
 /** What reached the page (the driver renames a button while it touches it, so tap() marks the button first): a slow simulator loses a touch or a key now and then. Lost ones are given again; one that arrived and did nothing is the app's fault. */
-const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.dataset.wanted||b.textContent.trim():e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true);window.__keys=[];for(const t of ["keydown","keyup","compositionstart","compositionupdate","compositionend","beforeinput","input","change","blur"])addEventListener(t,e=>__keys.push([Math.round(performance.now()%1e5),t,e.key,e.keyCode,e.isComposing,e.inputType,e.data,e.target.value,(e.target.getAttribute?.("aria-label")||"").slice(0,6)].map(v=>v===undefined?"":String(v)).join("/")),true)');
+const listen=()=>run('window.__got=[];addEventListener("click",e=>{const b=e.target.closest("button,input");__got.push(b?b.dataset.wanted||b.textContent.trim():e.target.tagName);},true);addEventListener("keydown",e=>__got.push("key "+e.key),true);window.__keys=[];for(const t of ["keydown","keyup","compositionstart","compositionend","input"])addEventListener(t,e=>__keys.push([t,e.key,e.keyCode,e.shiftKey&&"shift",e.isComposing&&"composing",e.target.value,(e.target.getAttribute?.("aria-label")||"").slice(0,6)].map(v=>v||"").join("/")),true)');
 const keys=()=>run<string[]>('return __keys.splice(0)');
 async function arrives(what:string,give:()=>Promise<unknown>){
   for(let turn=1;;turn++){
@@ -58,7 +58,7 @@ async function press(which:RegExp){
 }
 const next=()=>press(/^(next|return|go|done|下一|換行|前往|完成)/i);
 /** Failed or not, a picture of every step is kept. */
-const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:1200000},async()=>{
+const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:900000},async()=>{
   await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();
   try{await body();}finally{await shot(file).catch(()=>undefined);}
 });
@@ -80,7 +80,7 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  await keys();await arrives('key Enter',next);await fieldInSight('Bar 13 歌詞').catch(async e=>{throw Error(`${e.message}; the page got ${(await keys()).join(' ')}`);});
+  await keys();await arrives('key Enter',next);const pressed=await keys();console.log(`the page got ${pressed.join(' ')}`);await fieldInSight('Bar 13 歌詞').catch(async e=>{throw Error(`${e.message}; the page got ${pressed.join(' ')}`);});
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
   // The check itself: a field moved behind the keyboard, or above the page, must be noticed.
   for(const way of [-450,1100]){await run('scrollBy({top:arguments[0],behavior:"instant"})',way);await until(`the field to be out of sight (${way})`,async()=>!inSight(await field()),15000);console.log(`moved ${way}: ${JSON.stringify(await field())}`);}
@@ -95,17 +95,4 @@ step('PBI-16d after the lock screen the song goes on from the right place, or sa
   if(/播放中/.test(now))assert.ok(later-at>1,`says it plays but went from ${at} to ${later} s`);else{assert.match(now,/已暫停/);assert.equal(later,at);await tap('播放');}
   const from=await seconds();await until('the song to play on',async()=>/播放中/.test(await status())&&await seconds()>from+1);
   await tap('暫停');await until('the pause',async()=>/已暫停/.test(await status()));
-});
-// To find out: twice in four the first next key on a fresh page reached the page but did not go on to the next bar.
-const open=async()=>{await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);await listen();};
-step('probe: the first next key on a fresh page','probe',async()=>{
-  const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));let stuck=0;
-  for(let round=1;round<=10;round++){
-    if(round>1)await open();
-    await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');if(round%2)await shot('unused');
-    const typed=await keys();await next();await sleep(4000);const now=(await field()).name;if(now!=='Bar 13 歌詞')stuck++;
-    console.log(`probe ${round}: first next -> ${now}\n   typed ${typed.slice(-6).join(' ')}\n   then ${(await keys()).join(' ')}`);
-    if(now==='Bar 12 歌詞'){await next();await sleep(4000);console.log(`probe ${round}: second next -> ${(await field()).name}\n   then ${(await keys()).join(' ')}`);}
-  }
-  console.log(`probe: stuck ${stuck} of 10`);
 });

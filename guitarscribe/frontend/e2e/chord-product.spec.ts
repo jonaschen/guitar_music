@@ -2382,6 +2382,18 @@ test('PBI-12a Enter that confirms Chinese input does not save or move on',async(
   await lyric(2).dispatchEvent('keydown',{key:'Enter',keyCode:229,bubbles:true,cancelable:true});
   await expect(lyric(2)).toHaveValue('小手');await expect(lyric(3)).toHaveCount(0);
 });
+test('BUG-NEXTKEY-01 the next key goes on when the phone turned Shift on by itself for a capital letter',async({page})=>{
+  const {saves,lyric}=await lyricFlowSetup(page);
+  // Safari on an iPhone: at the start of a sentence every key says Shift, though nobody pressed it.
+  const phoneNext={key:'Enter',keyCode:13,shiftKey:true,bubbles:true,cancelable:true};
+  await page.getByRole('button',{name:'填寫 Bar 2 歌詞',exact:true}).click();
+  await lyric(2).fill('la la');await lyric(2).dispatchEvent('keydown',phoneNext);
+  await expect(lyric(3)).toBeFocused();await expect(page.locator('.playback-status')).not.toContainText('播放中');
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes?.map((n:any)=>[n.bar,n.lyric])).toEqual([[2,'la la']]);
+  await lyric(3).press('Escape');await page.getByRole('button',{name:'填寫 Bar 2 簡譜',exact:true}).click();
+  const tune=page.getByRole('textbox',{name:'Bar 2 簡譜',exact:true});await tune.fill('5 5 5 5');await tune.dispatchEvent('keydown',phoneNext);
+  await expect(page.getByRole('textbox',{name:'Bar 3 簡譜',exact:true})).toBeFocused();await expect(page.locator('.playback-status')).not.toContainText('播放中');
+});
 test('PBI-12a the bar can be replayed while typing: original only, this bar only, text and focus stay',async({page})=>{
   const {lyric}=await lyricFlowSetup(page);
   await page.setViewportSize({width:390,height:844});
