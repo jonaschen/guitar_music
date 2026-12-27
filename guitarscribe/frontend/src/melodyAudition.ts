@@ -1,3 +1,4 @@
+import { speakers } from "./speakers";
 import { melodyPhrases, playMelodyPhrase, type MelodyTone } from "./connectedMelody";
 
 export type MelodyAudition = { position: () => number; finished: () => boolean; stop: () => void };
@@ -44,7 +45,7 @@ export function startMelodyAudition(context: BaseAudioContext, notes: readonly M
       gain.gain.linearRampToValueAtTime(peak, start + edge);
       gain.gain.setValueAtTime(peak, end - edge);
       gain.gain.linearRampToValueAtTime(0, end);
-      source.connect(gain).connect(context.destination);
+      source.connect(gain).connect(speakers(context));
       track(source); source.start(start); source.stop(end);
     }
   }

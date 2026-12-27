@@ -36,6 +36,7 @@ import { guitarEnvelope } from "./guitarEnvelope";
 import { melodyEnvelope } from "./melodyEnvelope";
 import { PlaybackReference } from "./PlaybackReference";
 import { preparePluckedBuffers, createPluckedVoice } from "./pluckedTone";
+import { openSpeakers, speakers } from "./speakers";
 import { createMetronomeVoice } from "./metronomeVoice";
 import { mergeChordSpans, type ChordSpan } from "./chordSpans";
 import { measureLayout } from "./measureLayout";
@@ -1436,7 +1437,7 @@ export function App() {
     if (notes.length > 256) { setError("此片段音符過密，請縮短試聽範圍；音符未變更。"); return; }
     const generation = synthGenerationRef.current;
     try {
-      const context = synthContextRef.current ?? new AudioContext();
+      const context = synthContextRef.current ?? openSpeakers(new AudioContext());
       synthContextRef.current = context;
       await context.resume();
       if (generation !== synthGenerationRef.current) return;
@@ -1516,7 +1517,7 @@ export function App() {
     gain.gain.setValueAtTime(Math.min(0.04, peak * 0.26), startAt);
     gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.018);
     pick.buffer = buffer;
-    pick.connect(highPass).connect(gain).connect(guitarMasterRef.current ?? context.destination);
+    pick.connect(highPass).connect(gain).connect(guitarMasterRef.current ?? speakers(context));
     pick.start(startAt);
     pick.stop(startAt + 0.02);
     trackSynthSource(pick);
@@ -1541,7 +1542,7 @@ export function App() {
     setIsSynthPreparing(true);
     try {
       audioRef.current?.pause();
-      const context = synthContextRef.current ?? new AudioContext();
+      const context = synthContextRef.current ?? openSpeakers(new AudioContext());
       synthContextRef.current = context;
       await context.resume();
       if (generation !== synthGenerationRef.current) return;
@@ -1571,7 +1572,7 @@ export function App() {
       setIsSynthPreparing(false);
       const sourceMaster=context.createGain(),guitarMaster=context.createGain();
       sourceMaster.gain.value=sourceVolumeRef.current;guitarMaster.gain.value=guitarVolumeRef.current;
-      sourceMaster.connect(context.destination);guitarMaster.connect(context.destination);
+      sourceMaster.connect(speakers(context));guitarMaster.connect(speakers(context));
       sourceMasterRef.current=sourceMaster;guitarMasterRef.current=guitarMaster;
       setActiveReview(reviewMode ?? null);
       setSynthSnapshot({ manifest, chords: score.chords });
@@ -1749,7 +1750,7 @@ export function App() {
               oscillator.connect(gain).connect(filter).connect(guitarMaster);
               if (pitchIndex === 0) scheduleGuitarPick(context, startAt, peak);
             } else {
-              oscillator.connect(gain).connect(context.destination);
+              oscillator.connect(gain).connect(speakers(context));
             }
             oscillator.start(startAt);
             oscillator.stop(releaseEnd + 0.01);

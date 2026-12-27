@@ -1,3 +1,4 @@
+import {openSpeakers,speakers} from './speakers';
 import {createRootTone} from './rootPracticeTone';
 import {rootGridBeats,type RootGrid} from './rootPracticeGrid';
 export type RootAudioMode='source'|'mix'|'root';
@@ -32,7 +33,7 @@ export class RootPracticeAudio{
     const node=context.createOscillator(),gain=context.createGain();
     node.frequency.setValueAtTime(strong?1400:900,at);
     gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(strong?.22:.14,Math.min(at+.002,end));gain.gain.exponentialRampToValueAtTime(.0001,end);
-    node.connect(gain);gain.connect(context.destination);this.clicks.add(node);
+    node.connect(gain);gain.connect(speakers(context));this.clicks.add(node);
     node.onended=()=>{this.clicks.delete(node);node.disconnect();gain.disconnect();};node.start(at);node.stop(end);
   }
   constructor(private update:(position:number,state:'idle'|'preparing'|'playing',error?:string)=>void){}
@@ -52,7 +53,7 @@ export class RootPracticeAudio{
     this.position=Math.max(options.start,Math.min(options.from??options.start,options.end-.001));
     this.update(this.position,'preparing');
     try{
-      const context=this.context??new AudioContext();this.context=context;await context.resume();
+      const context=this.context??openSpeakers(new AudioContext());this.context=context;await context.resume();
       if(ticket!==this.generation)return;
       if(options.mode!=='root'&&(!this.buffer||this.bufferUrl!==options.url)){
         this.abort=new AbortController();const response=await fetch(options.url,{signal:this.abort.signal});
@@ -62,7 +63,7 @@ export class RootPracticeAudio{
       }
       if(options.mode!=='root'&&this.buffer!.duration+.08<options.end)throw Error('音訊長度與練習不符，請重新載入歌曲。');
       if(ticket!==this.generation)return;
-      this.sourceGain=context.createGain();this.rootGain=context.createGain();this.sourceGain.connect(context.destination);this.rootGain.connect(context.destination);this.volume(this.sourceLevel,this.rootLevel);
+      this.sourceGain=context.createGain();this.rootGain=context.createGain();this.sourceGain.connect(speakers(context));this.rootGain.connect(speakers(context));this.volume(this.sourceLevel,this.rootLevel);
       const clock=context.currentTime+.04,from=this.position;
       this.active={options,clock,from};
       if(options.mode!=='root'){

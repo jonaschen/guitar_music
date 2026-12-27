@@ -125,35 +125,41 @@ export function clicksIn(rest:Stereo,rate:number){
 /**
  * Must be called before the page opens. Everything a page connects to the speakers is recorded as well, together with a
  * track that carries the audio clock, so sound the recorder missed on a busy computer is not taken for a fault of the app.
+ * A reader only works while the page has a moment to spare. So there are four, each hearing the same sound half a second
+ * later than the one before: what one misses, another still gets, and the clock tells where each piece belongs.
  */
 export async function recordSound(page:Page){
   await page.addInitScript(()=>{
-    const w=window as any,sound=w.__sound={on:false,since:new Map<AudioContext,number>(),contexts:[] as AudioContext[],blocks:[] as any[],shown:[] as any[],original:null as AudioBuffer|null,context:null as AudioContext|null};
+    const w=window as any,sound=w.__sound={on:false,until:new Map<AudioContext,number>(),since:new Map<AudioContext,number>(),contexts:[] as AudioContext[],blocks:[] as any[],shown:[] as any[],original:null as AudioBuffer|null,context:null as AudioContext|null};
     const Native=window.AudioContext,connect=AudioNode.prototype.connect as any,decode=BaseAudioContext.prototype.decodeAudioData as any,taps=new WeakMap<BaseAudioContext,AudioNode>();
-    const LOOP=2**20,SIZE=16384;
+    const LOOP=2**20,SIZE=16384,LATER=[0,.5,1,1.5];
     w.AudioContext=class extends Native{constructor(...args:any[]){super(...args);
       const bus=new GainNode(this,{channelCount:2,channelCountMode:'explicit'}),split=new ChannelSplitterNode(this,{numberOfOutputs:2}),all=new ChannelMergerNode(this,{numberOfInputs:3});
       const clock=new AudioBufferSourceNode(this,{loop:true}),ticks=this.createBuffer(1,LOOP,this.sampleRate),data=ticks.getChannelData(0);for(let i=0;i<LOOP;i++)data[i]=i+1;clock.buffer=ticks;
-      const begin=(Math.ceil(this.currentTime*this.sampleRate/128)+8)*128,reader=this.createScriptProcessor(SIZE,3,1);
-      connect.call(bus,split);connect.call(split,all,0,0);connect.call(split,all,1,1);connect.call(clock,all,0,2);connect.call(all,reader);connect.call(reader,this.destination);clock.start(begin/this.sampleRate);
-      reader.onaudioprocess=e=>{if(!sound.on)return;const [l,r,c]=[0,1,2].map(k=>e.inputBuffer.getChannelData(k));if(l.some(v=>v!==0))sound.context=this;
+      const begin=(Math.ceil(this.currentTime*this.sampleRate/128)+8)*128,readers=LATER.map(()=>this.createScriptProcessor(SIZE,3,1));
+      connect.call(bus,split);connect.call(split,all,0,0);connect.call(split,all,1,1);connect.call(clock,all,0,2);clock.start(begin/this.sampleRate);
+      readers.forEach((reader,k)=>{const late=new DelayNode(this,{maxDelayTime:2,delayTime:LATER[k]});connect.call(all,late);connect.call(late,reader);connect.call(reader,this.destination);reader.onaudioprocess=e=>{if(!sound.on)return;const [l,r,c]=[0,1,2].map(k=>e.inputBuffer.getChannelData(k));if(l.some(v=>v!==0))sound.context=this;
         // The recorder can miss 128 samples in the middle of a block when the computer is busy: cut there, so it shows.
         for(let from=0,i=1;i<=c.length;i++){if(i<c.length&&c[i]===c[i-1]%LOOP+1)continue;
-          if(c[from]){const frame=begin+c[from]-1,turns=Math.round((e.playbackTime*this.sampleRate-frame)/LOOP);const at=frame+turns*LOOP,skip=Math.max(0,(sound.since.get(this)??0)-at);
+          if(c[from]){const frame=begin+c[from]-1,turns=Math.round(((e.playbackTime-LATER[k])*this.sampleRate-frame)/LOOP);const at=frame+turns*LOOP,skip=Math.max(0,(sound.since.get(this)??0)-at);
             // What was still on its way from before the start does not belong to this recording.
-            if(skip<i-from)sound.blocks.push({context:this,frame:at+skip,l:l.slice(from+skip,i),r:r.slice(from+skip,i)});}from=i;}};sound.contexts.push(this);
-      taps.set(this,bus);(this as any).__keep=[reader,clock];}};
+            if(skip<i-from)sound.blocks.push({context:this,frame:at+skip,l:l.slice(from+skip,i),r:r.slice(from+skip,i)});}from=i;}};});sound.contexts.push(this);
+      taps.set(this,bus);(this as any).__keep=[readers,clock];}};
     AudioNode.prototype.connect=function(this:AudioNode,to:any,...rest:any[]){const bus=to instanceof AudioDestinationNode?taps.get(this.context):undefined;if(bus)connect.call(this,bus);return connect.call(this,to,...rest);} as any;
     BaseAudioContext.prototype.decodeAudioData=async function(this:BaseAudioContext,...args:any[]){const buffer=await decode.apply(this,args);/* The low-frequency picture decodes its own copy, at another rate, in an offline context. */if(!(this instanceof OfflineAudioContext)&&buffer.duration>5)sound.original=buffer;return buffer;} as any;
-    const watch=()=>{if(sound.on&&sound.context){const now=document.querySelector<HTMLElement>('.notation-sheet .current-chord[data-chord-id]');sound.shown.push([sound.context.currentTime,now?.dataset.chordId??'',Number(now?.dataset.start??NaN),document.querySelector('.playback-status')?.textContent??'']);}requestAnimationFrame(watch);};requestAnimationFrame(watch);
+    const watch=()=>{if(sound.on&&!sound.until.size&&sound.context){const now=document.querySelector<HTMLElement>('.notation-sheet .current-chord[data-chord-id]');sound.shown.push([sound.context.currentTime,now?.dataset.chordId??'',Number(now?.dataset.start??NaN),document.querySelector('.playback-status')?.textContent??'']);}requestAnimationFrame(watch);};requestAnimationFrame(watch);
   });
   const text=(value:string)=>{const bytes=Buffer.from(value,'base64');return new Float32Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));};
   return {
-    start:()=>page.evaluate(()=>{const s=(window as any).__sound;s.blocks=[];s.shown=[];for(const c of s.contexts)s.since.set(c,Math.ceil(c.currentTime*c.sampleRate));s.on=true;}),
+    start:()=>page.evaluate(()=>{const s=(window as any).__sound;s.blocks=[];s.shown=[];s.until.clear();for(const c of s.contexts)s.since.set(c,Math.ceil(c.currentTime*c.sampleRate));s.on=true;}),
     /** The longest unbroken stretch, and what the page showed meanwhile. */
     stop:async():Promise<Heard&{shown:Shown[]}>=>{
-      const got=await page.evaluate(()=>{const s=(window as any).__sound;s.on=false;let run:any[]=[],best:any[]=[],lost=0;
-        for(const b of s.blocks.filter((b:any)=>b.context===s.context)){const last=run.at(-1);if(last&&b.frame!==last.frame+last.l.length){lost+=b.frame-last.frame-last.l.length;run=[];}run.push(b);if(run.length>best.length)best=run;}
+      // The last reader still has to hear the end.
+      await page.evaluate(()=>{const s=(window as any).__sound;for(const c of s.contexts)s.until.set(c,Math.floor(c.currentTime*c.sampleRate));});await page.waitForTimeout(2300);
+      const got=await page.evaluate(()=>{const s=(window as any).__sound;s.on=false;let run:any[]=[],best:any[]=[],lost=0;const long=(r:any[])=>r.length?r.at(-1).frame+r.at(-1).l.length-r[0].frame:0,until=s.until.get(s.context)??Infinity;
+        for(const b of s.blocks.filter((b:any)=>b.context===s.context).sort((a:any,b:any)=>a.frame-b.frame)){
+          const last=run.at(-1),next=last?last.frame+last.l.length:b.frame,to=Math.min(b.l.length,until-b.frame);if(b.frame+to<=next&&(last||to<=0))continue;
+          if(b.frame>next){lost+=b.frame-next;run=[];}const from=run.length?next-b.frame:0;run.push({frame:b.frame+from,l:b.l.subarray(from,to),r:b.r.subarray(from,to)});if(long(run)>long(best))best=run;}
         const pack=(k:'l'|'r')=>{const all=new Float32Array(best.reduce((n,b)=>n+b.l.length,0));let at=0;for(const b of best){all.set(b[k],at);at+=b[k].length;}const bytes=new Uint8Array(all.buffer);let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(out);};
         const answer={rate:s.context?.sampleRate??0,frame:best[0]?.frame??0,left:pack('l'),right:pack('r'),lost,shown:s.shown};s.blocks=[];return answer;});
       return {...got,left:text(got.left),right:text(got.right),shown:got.shown.map(([clock,chord,start,status]:any)=>({clock,chord,start,status}))};
