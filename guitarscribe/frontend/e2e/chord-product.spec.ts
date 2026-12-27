@@ -405,7 +405,11 @@ for(const [size,width,height] of [['phone',390,844],['desktop',1280,900]] as con
   await expect(buttons.nth(7)).toHaveAccessibleName('播放 Bar 3 的 Ebmaj7');
   // A name moved within a single row lines up with the bar beside it.
   const middle=(bar:string)=>page.getByLabel(bar,{exact:true}).getByText(/^(C|Bb)$/).last().evaluate(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2-e.closest('.measure-chords')!.getBoundingClientRect().top;});
-  expect(Math.abs(await middle('Bar 2')-await middle('Bar 3'))).toBeLessThanOrEqual(1);
+  // Also where the letters are of another height than here: remote CI, or an iPhone.
+  for(const font of ['','Liberation Sans','DejaVu Sans','Noto Sans CJK TC']){
+    if(font)await page.addStyleTag({content:`.song-sheet *{font-family:"${font}" !important}`});
+    expect(Math.abs(await middle('Bar 2')-await middle('Bar 3')),font||'default font').toBeLessThanOrEqual(1);
+  }
   // A bar with room looks as before.
   await expect(page.getByLabel('Bar 2',{exact:true}).locator('.measure-chords')).not.toHaveClass(/stagger/);
   await page.locator('details.song-options > summary').click();await page.getByRole('button',{name:'編輯和弦',exact:true}).click();

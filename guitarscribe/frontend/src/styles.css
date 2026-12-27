@@ -1145,13 +1145,13 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 
 /* PBI-07b: in a bar, a chord's width is its beats; ticks mark each beat (bar start stronger). */
 .song-sheet .measure-chords { flex-wrap: nowrap; gap: 0; position: relative; padding-bottom: 12px; }
-.song-sheet .measure-chords > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; padding: 2px 4px; border-left: 2px solid rgba(137,194,167,.55); }
+.song-sheet .measure-chords > button { min-width: 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; padding: 2px 4px; border-left: 2px solid rgba(137,194,167,.55); }
 .song-sheet .measure-chords > button > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .song-sheet .measure-chords .tie-mark { color: var(--text-muted); }
 /* BUG-CHORDCUT-01: names wider than their beats take turns on rows; every chord keeps its start, marked again beside the beat ticks. */
 .song-sheet .measure-chords.stagger > button { align-self: stretch; position: relative; overflow: visible; border-left: 0; }
 .measure-chords.stagger > button::after { content: ''; position: absolute; left: 0; bottom: -12px; width: 2px; height: 10px; background: var(--accent-2); }
-.song-sheet .measure-chords.stagger > button > .chord-place { position: absolute; z-index: 1; max-width: none; overflow: visible; display: grid; justify-items: start; align-content: start; box-sizing: border-box; padding: 4px 0 0 4px; border-left: 2px solid rgba(137,194,167,.55); line-height: 1.25; }
+.song-sheet .measure-chords.stagger > button > .chord-place { position: absolute; z-index: 1; max-width: none; overflow: visible; display: grid; justify-items: start; align-content: start; box-sizing: border-box; padding: 2px 0 0 4px; border-left: 2px solid rgba(137,194,167,.55); }
 .song-sheet .measure-chords.stagger > button > .chord-place-moved { border-left-color: transparent; }
 .notation-sheet .stagger > button.current-chord > .chord-place { color: var(--accent); }
 .measure-gap { display: block; min-height: 1px; }
