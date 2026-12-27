@@ -1,5 +1,5 @@
 import {OddReport,useReportContext} from './OddReport';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {RootSpectrogram} from './RootSpectrogram';
 import {parseRootDocument,rootStamp,type RootDocument} from './rootPracticeDocument';
 import {applyChordRange,chordPracticeUrl,type TimeRange} from './chordPracticeDocument';
@@ -31,7 +31,8 @@ export function SectionChordPractice({api,job,title}:{api:string;job:string;titl
  useEffect(()=>{if(!doc)return;const controller=new AbortController();setRoots(null);setRootError('');
   void(async()=>{try{const reply=await fetch(endpoint+'/root-practice',{signal:controller.signal});if(!reply.ok)throw Error();const result=await reply.json(),{audio_sha256:_,...source}=doc.source;if(result.job_id!==job)throw Error();const parsed=parseRootDocument(JSON.stringify(result.document),source);if(!controller.signal.aborted)setRoots(parsed);}catch{if(!controller.signal.aborted)setRootError('根音圖暫時無法載入；和弦稿仍可編輯。重新載入頁面可重試。');}})();return()=>controller.abort();
  },[endpoint,doc?.source.fingerprint,contextReview]);
- useEffect(()=>{if(locked){stop();setRange({start:locked.start,end:locked.end});setPosition(locked.start);setDraft('');setNotice('');setChoice(locked.section_id);}else if(sheet.structure){setChoice(old=>sheet.structure!.sections.some(s=>s.id===old)?old:(sheet.structure!.sections.find(s=>['verse','chorus'].includes(s.label))??sheet.structure!.sections[0]).id);}},[locked?.section_id,locked?.start,locked?.end,sheet.structure]);
+ // Before paint: the A–B fields must never appear with a value that is about to be replaced under someone typing.
+ useLayoutEffect(()=>{if(locked){stop();setRange({start:locked.start,end:locked.end});setPosition(locked.start);setDraft('');setNotice('');setChoice(locked.section_id);}else if(sheet.structure){setChoice(old=>sheet.structure!.sections.some(s=>s.id===old)?old:(sheet.structure!.sections.find(s=>['verse','chorus'].includes(s.label))??sheet.structure!.sections[0]).id);}},[locked?.section_id,locked?.start,locked?.end,sheet.structure]);
  useEffect(()=>{if(sheet.blocked)stop();},[sheet.blocked]);
  useEffect(()=>{const pause=()=>stop(),hidden=()=>{if(document.hidden)stop();};window.addEventListener('pagehide',pause);document.addEventListener('visibilitychange',hidden);return()=>{window.removeEventListener('pagehide',pause);document.removeEventListener('visibilitychange',hidden);audio.current?.pause();};},[]);
  useEffect(()=>{if(!playing)return;const timer=setInterval(()=>{const a=audio.current,b=playBounds.current;if(!a||!b)return;setPosition(a.currentTime);if(a.currentTime>=b.end){if(loop&&!comparing.current&&!document.hidden)a.currentTime=b.start;else stop();}},40);return()=>clearInterval(timer);},[playing,loop]);
