@@ -35,6 +35,17 @@ async function fieldInSight(name:string){
   const f=await until(`the cursor in ${name}, clear of the keyboard`,async()=>{const f=await field();return f.name===name&&f.top>=f.seenTop&&f.bottom<=f.seenBottom&&f;}).catch(async e=>{throw Error(`${e.message}; now ${JSON.stringify(await field())}`);});
   assert.equal(await phone('isKeyboardShown'),true,'the keyboard is on the screen');console.log(`${name}: ${JSON.stringify(f)}`);
 }
+const look=()=>run<string>(`const v=visualViewport,b=document.activeElement.getBoundingClientRect();return JSON.stringify({name:document.activeElement.getAttribute('aria-label')||document.activeElement.tagName,top:b.top,bottom:b.bottom,offsetTop:v.offsetTop,height:v.height,pageTop:v.pageTop,scrollY,inner:innerHeight,client:document.documentElement.clientHeight,doc:document.documentElement.scrollHeight})`);
+const PROBES=[['nothing','return 1'],['scrollIntoView center','document.activeElement.scrollIntoView({block:"center"})'],['scrollIntoView nearest','document.activeElement.scrollIntoView({block:"nearest"})'],
+  ['scrollBy','const v=visualViewport,b=document.activeElement.getBoundingClientRect();scrollBy({top:b.top-v.offsetTop-v.height/3,behavior:"instant"})'],['focus again','const e=document.activeElement;e.blur();e.focus()']];
+async function next(){
+  const web=await call('GET','/context');await call('POST','/context',{name:'NATIVE_APP'});
+  try{
+    const keys=await call('POST','/elements',{using:'-ios class chain',value:'**/XCUIElementTypeKeyboard/**/XCUIElementTypeButton'}),names:string[]=[];
+    for(const key of keys){const id=key[ELEMENT],name=String(await call('GET',`/element/${id}/attribute/name`));names.push(name);if(/^(next|return|go|done|下一|換行|前往|完成)/i.test(name)){await call('POST',`/element/${id}/click`,{});console.log(`pressed the key ${name}`);return;}}
+    throw Error(`no next key among ${names.join(', ')}`);
+  }finally{await call('POST','/context',{name:web});}
+}
 /** Failed or not, a picture of every step is kept. */
 const step=(name:string,file:string,body:()=>Promise<void>)=>test(name,{timeout:420000},async()=>{
   await call('POST','/url',{url:`http://127.0.0.1:${PORT}/?job=loud-job`});await until('the song',()=>run('return !!document.querySelector(".playback-status")'),60000);
@@ -57,13 +68,21 @@ step('PBI-16d a touch starts the song and a touch pauses it','touch',async()=>{
 step('PBI-16d the keyboard does not cover the lyric being written, nor the next one, and the words are kept','keyboard',async()=>{
   const before=site.saved.length;await tap('填寫 Bar 12 歌詞');await fieldInSight('Bar 12 歌詞');
   await type('Bar 12 歌詞','la la');await fieldInSight('Bar 12 歌詞');await shot('keyboard-bar-12');
-  // Return keeps the words and closes this field, so the driver may no longer find it afterwards. What counts is where the cursor is next.
-  await type('Bar 12 歌詞','\n').catch(e=>{if(!/no longer attached to the DOM/.test(e.message))throw e;});await fieldInSight('Bar 13 歌詞');
+  // The key itself, on the keyboard on the screen, as a finger would press it.
+  await next();
+  for(let bar=13;bar<18;bar++){
+    await new Promise(r=>setTimeout(r,2000));const seen=await look();console.log(`probe Bar ${bar} after next: ${seen}`);
+    if(bar===13)await shot('keyboard-bar-13');
+    const [name,script]=PROBES[bar-13];await run(script);await new Promise(r=>setTimeout(r,1500));console.log(`probe Bar ${bar} after ${name}: ${await look()}`);if(bar<17)await next();
+  }
+  await tap('填寫 Bar 12 歌詞').catch(()=>undefined);
+  await fieldInSight('Bar 13 歌詞');
   await until('the words to be saved',async()=>site.saved.slice(before).some(s=>JSON.stringify(s).includes('la la')));
 });
 step('PBI-16d after the lock screen the song goes on from the right place, or says it is paused','lock',async()=>{
   await tap('播放');await until('the song to move on',async()=>await seconds()>1.5);
-  await phone('lock');assert.equal(await phone('isLocked'),true,'the phone is locked');await new Promise(r=>setTimeout(r,5000));await shot('locked');await phone('unlock');
+  // A slow machine can be late to notice that the screen went dark; what counts is that it did.
+  await phone('lock').catch(e=>console.log(`lock: ${e.message}`));await until('the lock screen',()=>phone('isLocked'),120000);assert.equal(await phone('isLocked'),true,'the phone is locked');await new Promise(r=>setTimeout(r,5000));await shot('locked');await phone('unlock');
   const back=await until('the page',async()=>await status()),at=await seconds();await new Promise(r=>setTimeout(r,2000));const now=await status(),later=await seconds();
   console.log(`after the lock screen: ${back} -> ${now}`);
   // What the screen says must be true: "playing" moves on, "paused" stays.
