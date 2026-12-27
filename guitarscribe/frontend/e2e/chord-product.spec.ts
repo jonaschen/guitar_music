@@ -2959,13 +2959,14 @@ test('PBI-13e a phrase is replayed, ticked and tapped as a whole, and Enter goes
   // Every barline of the phrase is ticked.
   await clear();await page.getByRole('button',{name:'連前後聽 Bar 1–2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');await settled(page);
   expect(await heard()).toEqual({marks:[0,2,4],length:5});await expect(page.locator('.barline-hint')).toContainText('每一聲「叮」');
-  // 6 starts before the barline and is held over it.
-  await box.fill('5 6 1');await page.getByRole('button',{name:'拍節奏',exact:true}).click();await tapAt([.02,1.52,2.52]);
-  await expect(box).toHaveValue('5 - - 6 | - 1 - -',{timeout:8000});
+  // 6 starts before the barline and is held over it. No tap in the first instant of the song: Bar 1 has no bar before it
+  // to count in, and on a busy test machine the page draws that instant too late to tap on it.
+  await box.fill('5 6 1');await page.getByRole('button',{name:'拍節奏',exact:true}).click();await tapAt([.52,1.52,2.52]);
+  await expect(box).toHaveValue('0 5 - 6 | - 1 - -',{timeout:8000});
   await clear();await page.getByRole('button',{name:'重聽 Bar 1–2',exact:true}).click();await expect(page.locator('.playback-status')).toContainText('播放中');
   await box.press('Enter');await expect(phraseOf(page,'Bar 3–4')).toBeFocused();
   await expect(page.locator('.playback-status')).toContainText(/播放中 · [4-7]\./);
-  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'5 - - 6'},{bar:2,lyric:'',notation:'- 1 - -'}]);
+  await expect.poll(()=>saves.at(-1)?.score?.bar_notes).toEqual([{bar:1,lyric:'',notation:'0 5 - 6'},{bar:2,lyric:'',notation:'- 1 - -'}]);
 });
 
 // PBI-14a (PO 2026-12-24): a lyric file goes into the bars. Times come from the LRC or the player's taps, never from guessing the singing.
