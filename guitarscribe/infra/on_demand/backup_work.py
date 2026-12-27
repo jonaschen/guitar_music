@@ -38,9 +38,13 @@ from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
+from prepare_release import WorkspaceChanged
+
 CHUNK_SIZE = 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_FILES = 50_000
+# Three tries and two waits have to fit into the service's 15 minutes.
+ATTEMPTS, RETRY_SECONDS = 3, 120
 MAX_RESTORE_BYTES = 30 * 1024 ** 3
 DIGEST = re.compile(r'^[a-f0-9]{64}$')
 
@@ -373,6 +377,17 @@ def backup_workspace(work, store, *, prefix='backups', temp_root, now=None,
                         new_blobs=new_blobs, new_bytes=new_bytes)
 
 
+def patient_backup(attempts, backup):
+    """Try again a little later when something was saved meanwhile. No lock is held while waiting."""
+    for left in reversed(range(attempts)):
+        try:
+            return backup()
+        except WorkspaceChanged:
+            if not left:
+                raise
+        time.sleep(RETRY_SECONDS)
+
+
 def observed_backup(work, store, *, status_file=None, clock=time.time, runner=None, **kwargs):
     """Persist only verified completion; status lives outside the backed-up tree."""
     runner = runner or backup_workspace
@@ -417,7 +432,7 @@ def observed_backup(work, store, *, status_file=None, clock=time.time, runner=No
                 manifest_sha256=result['manifest_sha256'], files=result['files']))
             write()
             return result
-        except BackupSkipped:
+        except (BackupSkipped, WorkspaceChanged):
             record.update(state='deferred', finished_at=clock())
             write(); raise
         except Exception as error:
@@ -551,6 +566,7 @@ def main(argv=None):
     backup.add_argument('--prefix', default='backups')
     backup.add_argument('--temp-root', type=Path, required=True)
     backup.add_argument('--status-file', type=Path)
+    backup.add_argument('--attempts', type=int, choices=range(1, ATTEMPTS + 1), default=ATTEMPTS)
     restore = commands.add_parser('restore')
     source = restore.add_mutually_exclusive_group(required=True)
     source.add_argument('--bucket')
@@ -563,7 +579,8 @@ def main(argv=None):
     os.umask(0o077)
     try:
         if args.command == 'backup':
-            result = observed_backup(args.work, GCSObjects(args.bucket), prefix=args.prefix, temp_root=args.temp_root, status_file=args.status_file)
+            result = patient_backup(args.attempts, lambda: observed_backup(
+                args.work, GCSObjects(args.bucket), prefix=args.prefix, temp_root=args.temp_root, status_file=args.status_file))
         else:
             store = GCSObjects(args.bucket) if args.bucket else DirectoryObjects(args.objects_dir)
             result = restore_workspace(store, args.manifest, args.target, max_bytes=args.max_bytes,

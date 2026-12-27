@@ -781,6 +781,60 @@ async def test_cloud_stop_enforces_csrf_verifies_upstream_backup_and_aborts_on_b
         assert web.controller.stops == 1
 
 
+@pytest.mark.asyncio
+async def test_asking_for_the_rest_again_joins_the_backup_that_is_already_running(web):
+    """OPS-BK3: from another tab, or the start page, a second press must not end in "backup failed"."""
+    web.controller.state = 'running'
+    calls, finish, answers = [], asyncio.Event(), [503, 200]
+
+    async def handler(request):
+        if request.url.path == '/backend/cloud/prepare-stop':
+            calls.append(request)
+            if len(calls) > len(answers):
+                return httpx.Response(503, json={'detail': 'the backup lock is taken'})
+            status = answers[len(calls) - 1]
+            await finish.wait()
+            return httpx.Response(status, json={'ok': True} if status == 200 else {'detail': '停機前備份尚未完成，主機保持開啟以保護您的練習稿。'})
+        return httpx.Response(200, json={'status': 'ok'})
+
+    web.app.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with client(web) as c:
+        headers = {'Origin': 'https://music.test', 'X-CSRF-Token': (await c.get('/cloud/csrf')).json()['csrf_token']}
+        # Both hear the same result, a failure too, and after a failure it can be tried again.
+        for expected in (503, 202):
+            finish.clear()
+            presses = [asyncio.create_task(c.post('/cloud/stop', headers=headers)) for _ in range(2)]
+            await asyncio.sleep(.05)
+            assert not any(p.done() for p in presses)
+            assert (await c.post('/cloud/stop', headers={'Origin': 'https://music.test'})).status_code == 403
+            finish.set()
+            assert [r.status_code for r in await asyncio.gather(*presses)] == [expected, expected]
+    assert len(calls) == 2 and web.controller.stops == 1
+
+
+@pytest.mark.asyncio
+async def test_leaving_the_page_does_not_leave_the_rest_half_done(web):
+    web.controller.state = 'running'
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def handler(request):
+        if request.url.path == '/backend/cloud/prepare-stop':
+            started.set(); await finish.wait()
+        return httpx.Response(200, json={'ok': True})
+
+    web.app.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with client(web) as c:
+        headers = {'Origin': 'https://music.test', 'X-CSRF-Token': (await c.get('/cloud/csrf')).json()['csrf_token']}
+        press = asyncio.create_task(c.post('/cloud/stop', headers=headers))
+        await started.wait(); press.cancel()
+        with pytest.raises(asyncio.CancelledError): await press
+        finish.set()
+        for _ in range(50):
+            if web.controller.stops: break
+            await asyncio.sleep(.01)
+    assert web.controller.stops == 1
+
+
 def test_cloud_toolbar_gates_activity_on_interaction_and_exposes_backup_and_rest():
     toolbar = Path(__file__).with_name('cloud_toolbar.js').read_text(encoding='utf-8')
     assert '/cloud/stop' in toolbar

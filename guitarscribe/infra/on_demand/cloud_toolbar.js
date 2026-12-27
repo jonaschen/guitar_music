@@ -69,10 +69,19 @@
     }
   }
 
+  let resting = 0, restedAt = 0;
   restButton.addEventListener('click', async () => {
     if (!window.confirm('請先確認所有開啟分頁皆已顯示「已保存」。確定現在備份並讓雲端主機休息關機嗎？')) return;
+    // The backup takes minutes. Until it is answered, the state asked for every minute must not offer the button again.
+    resting = Date.now();
     restButton.disabled = true;
-    clock.textContent = '正在執行停機前備份並關閉雲端主機…';
+    clock.textContent = '正在備份，完成後主機會自動休息，通常約 2 分鐘。';
+    const showTime = () => {
+      const seconds = Math.floor((Date.now() - resting) / 1000);
+      restButton.textContent = `正在備份… ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    };
+    showTime();
+    const ticking = setInterval(showTime, 1000);
     try {
       const csrfRes = await fetch('/cloud/csrf', {cache:'no-store'});
       if (!csrfRes.ok) throw Error('無法取得安全憑證，請重新整理後再試。');
@@ -85,11 +94,16 @@
       const payload = await stopRes.json().catch(() => ({}));
       if (!stopRes.ok) throw Error(payload.detail || '停機前備份尚未完成，主機保持開啟。');
       restButton.hidden = true;
+      restedAt = Date.now();
       backupState.textContent = '已完成停機前備份';
       clock.textContent = '雲端主機正在休息關機，未使用時數將自動退還';
     } catch (err) {
       clock.textContent = err instanceof Error ? err.message : '暫時無法關閉主機，請稍後再試。';
       restButton.disabled = false;
+    } finally {
+      clearInterval(ticking);
+      resting = 0;
+      restButton.textContent = '備份並休息';
     }
   });
 
@@ -101,6 +115,10 @@
       const r = await fetch('/cloud/status', {cache:'no-store'}); if (!r.ok) return;
       const state = await r.json();
       const isRunning = state.state === 'running';
+      if (resting) { await updateBackup(); return; }
+      // The machine is on its way to rest, even if its state lags a little.
+      if (isRunning && Date.now() - restedAt < 120000) return;
+      restedAt = 0;
       restButton.hidden = !isRunning;
       if (isRunning) restButton.disabled = false;
       if (state.stop_at && isRunning) {
