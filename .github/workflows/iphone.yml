@@ -1,12 +1,8 @@
 name: iPhone simulator
 
-# Slower than the other checks and on a scarcer machine, so it only runs when the web page itself changes.
+# Started by hand (Actions, iPhone simulator, Run workflow). GitHub's Macs are scarce and slow, so it does not hold up a pull request.
 on:
-  push:
-    branches: [main]
-    paths: ['guitarscribe/frontend/**', '.github/workflows/iphone.yml']
-  pull_request:
-    paths: ['guitarscribe/frontend/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

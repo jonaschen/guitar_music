@@ -466,8 +466,8 @@ PO 選擇（2026-12-19）：
      - 畫面上的和弦比聲音晚亮：中間值 24–34 毫秒，最多 42 毫秒（3 首有量到）。
    - 找到一個問題：兩個音量都拉到 100% 會破音，列為 `BUG-LOUD-01`。
    - 界線：檢查的是 App 送往喇叭的聲音；和弦有沒有抓對、好不好聽、手機喇叭與藍牙耳機的延遲都不在內。沒有檢查 WebKit／iPhone、低頻回聽、根音與選段和弦頁的聲音，也沒有檢查長時間播放。
-4. `PBI-16d` 遠端 CI 的 iPhone 模擬器測試：觸控、鍵盤遮擋、鎖屏後恢復。— `review`（雲端 PR；只有測試，不需部署。模擬器仍不是實機）
-   - 做法：`.github/workflows/iphone.yml` 在 GitHub 的 macOS 主機開 iPhone 模擬器，用 Appium 操作 Safari；步驟在 `frontend/iphone/iphone.test.ts`，只用合成的歌。畫面截圖留在該次 CI 的附件 `iphone`（7 天）。
+4. `PBI-16d` 遠端 CI 的 iPhone 模擬器測試：觸控、鍵盤遮擋、鎖屏後恢復。— `in progress`（還沒有在模擬器上完整跑過一次；只有測試，不需部署。模擬器仍不是實機）
+   - 做法：`.github/workflows/iphone.yml` 在 GitHub 的 macOS 主機開 iPhone 模擬器，用 Appium 操作 Safari；步驟在 `frontend/iphone/iphone.test.ts`，只用合成的歌。手動執行，不擋合併（PO 2026-12-27）：GitHub 的 Mac 主機常排不到，也很慢。畫面截圖留在該次 CI 的附件 `iphone`（7 天）。
    - 檢查：（1）手指點播放和暫停有反應；（2）寫歌詞時輸入框不被螢幕鍵盤蓋住，跳到下一節也是，寫的字有存；（3）播放中鎖屏再解鎖，畫面說「播放中」就真的在往前走，說「已暫停」就停在原處，而且都能再播。
    - 界線：速度、喇叭、耳機、來電與真正的 iPhone 都不在內。
 5. `PBI-16e` CI 也打開 App 聽聲音：用合成音檔走一次播放、放慢、拍點聲與試聽簡譜，讓每個 PR 都檢查得到。— `done`（[PR 11](https://github.com/jonaschen/guitar_music/pull/11)；只有測試，不需部署）
