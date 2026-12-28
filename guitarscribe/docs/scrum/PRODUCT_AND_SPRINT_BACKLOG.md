@@ -476,33 +476,40 @@ PO 選擇（2026-12-19）：
    - 注意：新檔名要放進 `playwright.ci.config.ts` 的 `modern` 清單，才會開目前的介面。
    - 做法：聽的步驟和標準移到 `e2e/soundWalk.ts`，真歌版（`real-walk/sound.spec.ts`）與 CI 版（`e2e/sound-walk.spec.ts`）共用；合成的歌在 `e2e/madeUpSong.ts`。兩個音量都 100% 改為實際拉滿再錄，不再用預設音量推算。
    - 錄音工具改為四點錄音再拼接：遠端主機忙碌時，單點錄音會漏掉聲音而無法判斷（`BUG-LOUD-01` 的 PR 第一次 CI 就是這樣失敗）。
-   - 界線：合成的歌不能代表真歌；真歌版改用共用步驟後，還沒有在本機用真歌副本重跑。
+   - 界線：合成的歌不能代表真歌；真歌版改用共用步驟後，2026-12-28 已在本機用 6 首真歌副本重跑（1 首因 `PBI-16g` 要改填 2 拍簡譜才走得完）。
 6. `PBI-16f` CI 也聽根音頁和選段和弦頁（補 `PBI-16c` 沒檢查的部分）。— `done`（[PR 14](https://github.com/jonaschen/guitar_music/pull/14)；只有測試，不需部署）
    - 檢查：（1）「只聽原曲」裡只有原曲，沒有混進根音、和弦或其他聲音；（2）根音頁的循環回到同一個位置，低頻圖游標跟得上聲音；（3）已採用的根音音高正確、換音準時，待聽的地方只有原曲；（4）節拍聲落在拍子上，重拍正確；（5）選段和弦頁不超出 A–B，暫停後靜音。
    - 證明抓得到：故意把原曲晚放 60 毫秒，換音檢查會抓到；把根音混進去，「只有原曲」的檢查會抓到。
    - 結果：合成的歌沒有找到 App 的問題。根音換音差 0.0 毫秒（量測刻度 1 毫秒），游標比聲音慢約 14 毫秒。測試在 `e2e/practice-sound.spec.ts`。
    - 界線：選段和弦頁用的是瀏覽器自己的播放器，測試把它接到錄音工具才聽得到，所以喇叭延遲不在內。還沒有檢查真歌、WebKit／iPhone、長時間播放與選段頁的樂理參考音。
+7. `PBI-16g` 試走與聲音檢查依小節拍數填簡譜。— `ready`（2026-12-28 部署前試走發現，交給雲端）
+   - 現況：`real-walk/real-walk.spec.ts` 與 `e2e/soundWalk.ts` 固定填 4 拍（`1 2_ 3_ (4_ 5_ 6_) 1`）。手設 2/4 的歌，App 正確顯示「這小節是 2 拍，目前填了 4 拍」並停用試聽，試走因此有 3 項不過。
+   - 已試過：改填剛好 2 拍的 `1_ 2__ 3__ (4__ 5__ 6__) 1_`，手機、電腦與聲音 3 項都通過。
+   - 驗收：2、3、4、6 拍的小節都填得滿也聽得到；步驟中途失敗時也復原，不讓後面的 `check` 多報一次 CHANGED。
 
 試走已找到的 App 問題：
-- `BUG-LOUD-01` 原曲與和弦音量都拉到 100% 時會破音：6 首最大到上限的 1.01–1.72 倍，超過上限的取樣佔 0.001–0.72%。兩個聲音在 `App.tsx` 直接接到輸出，中間沒有限幅。預設音量（45%、24%）不會。— `review`（[PR 10](https://github.com/jonaschen/guitar_music/pull/10) 已合併，尚未部署）
+- `BUG-LOUD-01` 原曲與和弦音量都拉到 100% 時會破音：6 首最大到上限的 1.01–1.72 倍，超過上限的取樣佔 0.001–0.72%。兩個聲音在 `App.tsx` 直接接到輸出，中間沒有限幅。預設音量（45%、24%）不會。— `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 10](https://github.com/jonaschen/guitar_music/pull/10)；等 PO 試聽）
   - 驗收：（1）兩個音量都在 100% 時不超過上限；（2）預設音量時的聲音不變；（3）和弦與原曲的時間差不變，放慢時也是；（4）拍點聲、簡譜試聽與低頻回聽也不破音。
   - 做法：同一頁的聲音都先經過 `speakers.ts` 的共用限幅器再到喇叭，太大聲的瞬間自動壓低；全部一起晚約 6 毫秒，彼此的時間差不變。根音練習頁原本也會破音（合成音檔 1.22 倍），一併改用。
-  - 測試：`e2e/loudness.spec.ts` 用合成音檔打開 App 錄音檢查，未修正的程式會失敗；共用限幅器另在 WebKit 檢查。真歌與實際聽感尚未驗證。
-- `BUG-NEXTKEY-01` iPhone 英文鍵盤按「下一個」，有時沒有到下一小節（`PBI-16d` 的模擬器測試發現）。— `review`（[PR 15](https://github.com/jonaschen/guitar_music/pull/15) 已合併，尚未部署）
+  - 測試：`e2e/loudness.spec.ts` 用合成音檔打開 App 錄音檢查，未修正的程式會失敗；共用限幅器另在 WebKit 檢查。6 首真歌副本兩個音量都拉到 100% 時，最大到上限的 0.76–0.87，沒有破音（2026-12-28）；實際聽感尚未驗證。
+- `BUG-NEXTKEY-01` iPhone 英文鍵盤按「下一個」，有時沒有到下一小節（`PBI-16d` 的模擬器測試發現）。— `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 15](https://github.com/jonaschen/guitar_music/pull/15)；等 PO 用 iPhone 試）
   - 原因：iPhone 在句首會自動打開 Shift，這時的 Enter 帶著 Shift，App 就當成電腦的 Shift＋Enter（重聽這小節）。再按一次才會換。
   - 重現：模擬器上重新開頁後第一次按，10 次有 10 次沒換；截圖裡 Shift 都亮著。修正後的模擬器記錄直接看到 Enter 帶著 Shift，而且換到了下一小節。
   - 做法：真的按住 Shift 鍵才算重聽（`frontend/src/heldShift.ts`），歌詞與簡譜都改。電腦的 Shift＋Enter 與中文選字的 Enter 不變。
   - 測試：`e2e/chord-product.spec.ts` 的 `BUG-NEXTKEY-01`，未修正的程式會失敗。真正的 iPhone 尚未驗證。
-- `BUG-SLOWSTART-02` 根音頁也一樣：頁面忙的時候開始播放，原曲會比根音和節拍聲晚。— `review`（雲端 PR，尚未部署）
+- `BUG-SLOWSTART-02` 根音頁也一樣：頁面忙的時候開始播放，原曲會比根音和節拍聲晚。— `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 16](https://github.com/jonaschen/guitar_music/pull/16)；等 PO 試用）
   - 原因：先定好開始時間，再準備原曲；準備時頁面卡住超過約 40 毫秒，原曲就晚播。
   - 重現：準備原曲時讓頁面卡 130 毫秒，根音比原曲早 80 毫秒以上（80 是測試量得到的上限）。修正後差 0.0 毫秒。
   - 做法：先準備好原曲，再定開始時間（`frontend/src/rootPracticeAudio.ts`）。選段和弦頁用瀏覽器內建的播放器，沒有這個問題。
   - 測試：`e2e/practice-sound.spec.ts` 的 `BUG-SLOWSTART-02`，未修正的程式會失敗。真歌與手機尚未驗證。
-- `BUG-SLOWSTART-01` 頁面忙的時候開始播放，原曲會比和弦晚（做 `PBI-16f` 重複跑聲音測試時發現）。— `review`（[PR 14](https://github.com/jonaschen/guitar_music/pull/14) 已合併，尚未部署）
+- `BUG-SLOWSTART-01` 頁面忙的時候開始播放，原曲會比和弦晚（做 `PBI-16f` 重複跑聲音測試時發現）。— `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 14](https://github.com/jonaschen/guitar_music/pull/14)；等 PO 試用）
   - 原因：原曲交給瀏覽器時已經過了該播的時間，瀏覽器就從原本的位置晚播。原速時整次播放都偏；放慢時偏第一個半秒，並和下一塊重疊。
   - 重現：交出聲音前讓頁面卡 130 毫秒，原速的和弦與原曲差 70.6 毫秒；75% 速度開頭半秒比後面慢約 44 毫秒（歌曲時間）。正常時有約 50 毫秒的餘裕，所以不常發生；PO 的裝置上有沒有發生過不知道。
   - 做法：太晚時跳過已經錯過的部分，從現在該播的位置開始，最前面少掉幾十毫秒的原曲。修正後和弦與原曲差 0.0 毫秒。
   - 測試：`e2e/sound-walk.spec.ts`，未修正的程式會失敗。真歌與手機尚未驗證；根音頁見 `BUG-SLOWSTART-02`。
+- `OBS-AUDITION-01` 試聽簡譜停在開頭約 0.45 秒，15 秒內沒有結束。— `watching`（2026-12-28 部署前試走，電腦尺寸出現 1 次）
+  - 同一輪的前後步驟也異常慢（平常約 5 秒的花了 31 秒）。之後新版重跑 10 次、線上版 v7 重跑 5 次都正常，約 2.9 秒結束。推測是電腦太忙讓播放時間停住，沒有證實。
+  - 再出現時：記下當時的電腦負載，並查 `AudioContext` 的時間有沒有前進。
 - `BUG-SECTION-01` 還沒保存歌曲結構的歌，「選段練和弦」說成「錄音來源已變動」。改為請使用者先到歌曲結構頁保存。— `deployed releases/2026-12-27-v2`（commit `0dcb83a`）
 - `BUG-CHORDCUT-01` 佔一拍或更短的和弦，名稱會被切成「G…」或只剩一條線，看不出和弦；手機與電腦都有。3 首有小節的歌，名稱被切掉的個數：手機寬度（390 px）42／212、149／346、0／159；電腦寬度（1280 px）24／212、137／346、0／159。最嚴重那首有些格子只有 10 px 寬，因為和弦還沒對齊拍格。（PO 2026-12-27：「ok」）— `deployed releases/2026-12-27-v7`（commit `45e3635`；等 PO 實機看過）
    - 做法：名稱比拍長寬時，上下兩排錯開寫完整；和弦的起點、寬度與時間不動，拍點旁再標一次起點。名稱都放得下的小節維持原樣。
@@ -563,8 +570,8 @@ PO 選擇「照建議」：不改入口（免 Cloud Run 部署），事件放 qu
 | `EXT-Q2` | 實體 iPhone Safari 與真實行動網路驗收 | `awaiting_physical_device` | Linux WebKit 觸控與 2 小時隔離長測已通過；待 PO 實際用手機自然練習或示範時驗證。 |
 | `EXT-BILL` | GCP Cloud Billing 實際月帳單明細核對 | `awaiting_external_report` | `cloud_status.py` 僅為 VM 運行秒數帳本；實際台幣費用須從 Cloud Billing 區分同專案其他服務後核對。 |
 | `OPS-BK1` | 2026-12-19 練習後沒有新備份 | `fixed, deployed 2026-12-19-v2` | 2026-12-19 唯讀查核（`cloud_status.py`）：VM 本次 12:29Z 開機、13:07Z 停機（`TERMINATED`、`can_wake=true`），但 backups/manifests 最新仍是 `20261218T233923Z`（12-19 v1 部署停機前）。定時備份（開機 15 分鐘後、每 30 分鐘）與停機前備份都沒有留下新 manifest；備份程式自 12-12 後沒有改。原因要看 VM 上的 `/srv/guitarscribe/maintenance/backup-status.json` 與 journal，需開機才能查，未為此喚醒 VM。下次開機時先查；若當次練習有改動，先手動備份。**同日 Cloud Run 請求日誌推論（未在 VM 證實）**：`POST /cloud/stop` 兩次重疊（13:06:51 起 35 秒回 200、13:06:57 起 1.5 秒回 202）。疑似第二次的停機前備份撞到第一次的備份鎖 → `backup_work.py` 丟 `BackupSkipped` 卻以 exit 0 結束 → `host_activity._default_backup_runner` 視為成功 → `prepare_stop` 放行、VM 關機並中斷第一次備份，沒有 manifest。缺陷候選：停機前備份把「跳過」當「成功」。開機 15 分鐘的定時備份（約 12:44Z）也沒有 manifest，原因未明。**修正（2026-12-19，PO 核准「照建議推進並部署」）**：`host_activity._default_backup_runner` 把 stdout 含 `"skipped"` 視為未備份 → 停機前備份回 503、主機保持開啟（重疊的那次請求由第一次完成備份後關機）。TDD：`test_default_backup_runner_treats_a_skipped_backup_as_not_backed_up` 先紅後綠。定時備份未產生 manifest 的原因，部署時在 VM 查 `backup-status.json`／journal。 |
-| `OPS-BK2` | 編輯中定時備份失敗後要等 30 分鐘才重試 | `review`（[PR 13](https://github.com/jonaschen/guitar_music/pull/13) 已合併，尚未部署） | 2026-12-19 VM 證實：12:44Z 定時備份因 PO 正在保存（12:45:17Z）而 `RuntimeError: Progress changed during backup`（保護性），下次 13:14Z，PO 13:07Z 已關機。建議失敗後數分鐘內重試；不阻塞。 **修正**：備份途中有新的保存時，2 分鐘後再試，最多 3 次；等待時不占住備份鎖，所以「備份並休息」不會被擋。這種情況顯示「備份延後」而不是「備份失敗」。其他錯誤照舊立即回報、不重試；停機前備份只試一次。 |
-| `OPS-BK3` | 「備份並休息」等待中再按一次會顯示失敗 | `review`（[PR 13](https://github.com/jonaschen/guitar_music/pull/13) 已合併，尚未部署） | 2026-12-22 12:49:30Z 按下後備份約 2 分鐘，12:51:29Z 又送出一次 → 503；主機仍於 12:52Z 正常關機，`20261222T124931Z` 備份存在。建議等待時停用按鈕並顯示進度；不影響資料。 **修正**：原因是工具列每分鐘更新狀態時把按鈕重新打開。現在備份期間按鈕停用並顯示經過時間；從另一個分頁或啟動頁再按，會接續同一次備份並得到同一個結果。工具列隨 App 發布；「接續同一次」與啟動頁在 `gateway.py`，要另外更新 Cloud Run gateway。 |
+| `OPS-BK2` | 編輯中定時備份失敗後要等 30 分鐘才重試 | `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 13](https://github.com/jonaschen/guitar_music/pull/13)；尚未遇到實際情況） | 2026-12-19 VM 證實：12:44Z 定時備份因 PO 正在保存（12:45:17Z）而 `RuntimeError: Progress changed during backup`（保護性），下次 13:14Z，PO 13:07Z 已關機。建議失敗後數分鐘內重試；不阻塞。 **修正**：備份途中有新的保存時，2 分鐘後再試，最多 3 次；等待時不占住備份鎖，所以「備份並休息」不會被擋。這種情況顯示「備份延後」而不是「備份失敗」。其他錯誤照舊立即回報、不重試；停機前備份只試一次。 |
+| `OPS-BK3` | 「備份並休息」等待中再按一次會顯示失敗 | `deployed releases/2026-12-28-v1`（commit `d77ecd6`，[PR 13](https://github.com/jonaschen/guitar_music/pull/13)）只有工具列部分；`gateway.py` 部分尚未部署 | 2026-12-22 12:49:30Z 按下後備份約 2 分鐘，12:51:29Z 又送出一次 → 503；主機仍於 12:52Z 正常關機，`20261222T124931Z` 備份存在。建議等待時停用按鈕並顯示進度；不影響資料。 **修正**：原因是工具列每分鐘更新狀態時把按鈕重新打開。現在備份期間按鈕停用並顯示經過時間；從另一個分頁或啟動頁再按，會接續同一次備份並得到同一個結果。工具列隨 App 發布；「接續同一次」與啟動頁在 `gateway.py`，要另外更新 Cloud Run gateway。 |
 | `PO-UX` | 歷史候選（`A14`/`A15`/`A24`）與新上線級數／Capo 主觀順手度 | `awaiting_po_review` | 工程與資料保護均已通過；PO 日常練習有空時自然回饋即可，無須專程跑測試清單。 |
 
 ---

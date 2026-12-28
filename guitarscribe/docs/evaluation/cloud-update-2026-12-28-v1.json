@@ -1,0 +1,114 @@
+{
+  "release": "releases/2026-12-28-v1",
+  "app_commit": "d77ecd61a771d29db05722392558b69fb75c5bca",
+  "app_sha256": "91e186f58e6c1dffe1c3e9b614cf447678aad4e1612e583d29448e8e92483d7c",
+  "app_bytes": 2103571,
+  "previous_release": "releases/2026-12-27-v7 (45e3635)",
+  "authorized_by": "PO 2026-12-28: asked for this release, to stop if any step failed; after the report on the 4 failed walk checks: 好 照你建議",
+  "scope": [
+    "BUG-LOUD-01 recording, chords and clicks at 100% no longer add up to more than the speakers can play",
+    "BUG-SLOWSTART-01, BUG-SLOWSTART-02 a busy page no longer starts the recording behind the chords, roots or clicks",
+    "BUG-NEXTKEY-01 the iPhone's next key goes on to the next bar",
+    "Section chords: a start time typed as the page opens is no longer replaced",
+    "OPS-BK2 a backup interrupted by an edit is tried again",
+    "OPS-BK3 toolbar part: the rest button waits and shows the time"
+  ],
+  "not_in_this_release": [
+    "Cloud Run gateway (gateway.py part of OPS-BK3), left out as the PO asked"
+  ],
+  "schema_change": false,
+  "backend_app_changes": false,
+  "remote_ci": [
+    {
+      "run": 52171051549,
+      "commit": "d77ecd6",
+      "result": "success",
+      "frontend_e2e": "529 passed, 7 skipped",
+      "webkit": "61 passed",
+      "learning_webkit": "5 passed",
+      "recovery": "6 passed",
+      "backend": "1701 passed, 3 skipped",
+      "cloud": "145 passed"
+    }
+  ],
+  "real_song_walk": {
+    "backup": "20261227T133009Z",
+    "songs": 6,
+    "sizes": [
+      "390 px phone size in Chrome",
+      "1280 px"
+    ],
+    "pages_same_as_package": true,
+    "first_run": {
+      "passed": 14,
+      "failed": 4,
+      "skipped": 6,
+      "skipped_why": "sound is checked at one size only"
+    },
+    "failed": [
+      {
+        "checks": 3,
+        "song": "grid set by hand to 2/4",
+        "what": "the walk types a melody of 4 beats; the app rightly says it is 2 beats too long and does not play it",
+        "cause": "the walk tool (PBI-16g)",
+        "checked_again": "3 of 3 passed with a melody of 2 beats, using a changed copy of the walk outside the repository"
+      },
+      {
+        "checks": 1,
+        "song": "most filled in, desktop size",
+        "what": "listening to a written melody stayed about 0.45 s after its start and had not ended after 15 s",
+        "cause": "not proven; steps around it were slow as well (31 s instead of about 5 s), so probably a busy computer (OBS-AUDITION-01)",
+        "checked_again": "10 of 10 passed with this release, 5 of 5 with v7 pages; the melody ended after 2.6 to 2.9 s in the 10 timed runs"
+      }
+    ],
+    "sound": {
+      "chords": "0.0 ms off at most in all 6 songs",
+      "clicks": "0.2 ms from the beat at most",
+      "both_volumes_at_100_percent": "loudest 0.76 to 0.87 of 1, nothing cut off"
+    },
+    "songs_after_walk": "first run left test text in the 2 songs whose step had stopped half way; with fresh copies the songs walked again were the same as the backup",
+    "screenshots": "main pages of 5 songs looked at, nothing wrong found"
+  },
+  "pre_release_backup": {
+    "manifest": "backups/manifests/20261228T135836Z-249edc3151fc4940982704dcb7b93ff8.json",
+    "sha256": "90e2c2eef99de56e35de18e604a9066235d881981e04a920f3f7e98a22df6c72",
+    "generation": "1798466580169047",
+    "files": 194
+  },
+  "apply_result": {
+    "databases": 6,
+    "files": 188,
+    "allowed_additions": [],
+    "saved_progress_unchanged": true,
+    "previous_code": "/srv/guitarscribe/releases/2026-12-28-v1/previous"
+  },
+  "live_checks": {
+    "anonymous": 401,
+    "installed_files": "287 of 287 as in the package",
+    "asset": "/assets/index-DV63awVm.js, index-Cbn9QvIw.css and cloud-toolbar.js, as in the package",
+    "songs": 28,
+    "audio_range": 206,
+    "working_scores": "3 of 3 saved ones the same as before the release",
+    "keep_songs": true,
+    "backup_timer": "active",
+    "browser": "start page, chord page and root page opened at 1280 and 390 px with every write stopped; no errors"
+  },
+  "not_checked": [
+    "playing sound on the live site",
+    "physical iPhone or Safari with real songs",
+    "how the loud setting sounds to the ear",
+    "WebKit walk on this computer (libnice10 missing)"
+  ],
+  "post_release_backup": {
+    "manifest": "backups/manifests/20261228T140613Z-2521970fd92c4b8bbc7cc4ee5f32190a.json",
+    "sha256": "9a04181b1c19fb8beb375c75d87ea667bbce45b7801be295ec7bdca4503c077b",
+    "generation": "1798466912576309",
+    "new_blobs": 0
+  },
+  "vm_after": {
+    "state": "stopped",
+    "note": "woken for this release at 2026-12-28T13:57Z and stopped afterwards; backup before stopping 20261228T140849Z",
+    "remaining_seconds": 66768
+  },
+  "rollback": "APP_RELEASE_RUNBOOK manual rollback using /srv/guitarscribe/releases/2026-12-28-v1/previous (45e3635). No schema change."
+}
