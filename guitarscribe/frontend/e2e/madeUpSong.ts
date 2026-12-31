@@ -36,6 +36,7 @@ export function answer(path:string):{json:unknown}|{wav:true}|undefined{
   if(p.endsWith('/scores/playback/manifest')||p.endsWith('/scores/audition-playback'))return {json:{revision:'loud',duration_seconds:SECONDS,bpm:120,time_signature:'4/4',events}};
 }
 /** Answers the page as if the song had been analysed. */
-export async function serveSong(page:Page){
-  await page.route('**/backend/**',r=>{const a=answer(r.request().url());return !a?r.fallback():'wav' in a?r.fulfill({body:wav(),contentType:'audio/wav'}):r.fulfill({json:a.json});});
+export async function serveSong(page:Page,beatsPerBar=4){
+  const own=beatsPerBar===4?score:{...score,analysis:{...score.analysis,time_signature:`${beatsPerBar}/4`},beats:score.beats.map((b,i)=>({...b,beat:i%beatsPerBar+1,measure:Math.floor(i/beatsPerBar)+1}))};
+  await page.route('**/backend/**',r=>{const a=answer(r.request().url());if(a&&'json' in a&&/\/jobs\/loud-job$/.test(new URL(r.request().url()).pathname))return r.fulfill({json:{...a.json as object,score:own}});return !a?r.fallback():'wav' in a?r.fulfill({body:wav(),contentType:'audio/wav'}):r.fulfill({json:a.json});});
 }

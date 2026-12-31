@@ -3,6 +3,7 @@ import {parseJianpuBar} from '../src/jianpu';
 import {buildGridBeats} from '../src/constantBeatGrid';
 import {createStretcher} from '../src/timeStretch';
 import type {SongScore} from '../src/types';
+import {beatsOf,tuneFor} from './walkSteps';
 import {clicksIn,clipped,differences,fromFirstSound,loudest,loudness,pitchIn,placesInSong,recordSound,takeOutChords,takeOutOriginal,tonesIn,type Heard,type Shown,type Stereo} from './listening';
 
 // PBI-16c/16e: what a song really sounds like in the app: is the recording whole, does every chord sound on time, do the
@@ -72,10 +73,13 @@ export async function walkSound(page:Page,song:{url:string;duration:number},only
     finally{for(const [i,s] of sliders.entries())await s.fill(usual[i]);}
   });
   if(await page.locator('.notation-sheet .notation-measure').count())await step('jianpu',async(say,wrong)=>{
-    const empty=page.getByRole('button',{name:/^填寫 Bar \d+ 簡譜$/}),name=(await empty.nth(Math.floor(await empty.count()/2)).getAttribute('aria-label'))!.match(/Bar \d+/)![0],text='1 2_ 3_ (4_ 5_ 6_) 1';
+    const empty=page.getByRole('button',{name:/^填寫 Bar \d+ 簡譜$/}),name=(await empty.nth(Math.floor(await empty.count()/2)).getAttribute('aria-label'))!.match(/Bar \d+/)![0],text=tuneFor(await beatsOf(page,name));
     await page.getByRole('button',{name:`填寫 ${name} 簡譜`,exact:true}).click();const box=page.getByRole('textbox',{name:`${name} 簡譜`,exact:true});await box.fill(text);
     try{
-      const h=await record(async()=>{await page.getByRole('button',{name:`試聽 ${name} 簡譜`,exact:true}).click();await expect(playing).toContainText('播放中',{timeout:30000});},async()=>{await expect(playing).toContainText('已暫停',{timeout:15000});},5);
+      const listen=()=>record(async()=>{await page.getByRole('button',{name:`試聽 ${name} 簡譜`,exact:true}).click({timeout:10000});await expect(playing).toContainText('播放中',{timeout:30000});},async()=>{await expect(playing).toContainText('已暫停',{timeout:15000});},5);
+      let h=await listen();
+      // The recorder wakes with the first sound of a page and can miss its first moments: then the recording begins at full volume.
+      if(Math.abs(h.left[0])>1e-3||loudness(h.left,0,Math.round(.005*h.rate))>.02){notes.push('recorded again: the recorder woke after the first note had begun');h=await listen();}
       const {sound}=fromFirstSound(h,0),starts=tonesIn(sound,h.rate),number=Number(name.slice(4)),clock=played.score!.beats.filter(b=>b.measure===number).map(b=>b.time),after=played.score!.beats.find(b=>b.time>clock.at(-1)!)?.time??2*clock.at(-1)!-clock.at(-2)!;
       // Each beat as long as it is in this bar.
       const edges=[...clock,after],place=(beat:number)=>edges[Math.floor(beat)]+(beat%1)*(edges[Math.floor(beat)+1]-edges[Math.floor(beat)]),due=parseJianpuBar(text,clock.length).notes.map(n=>place(n.start));
