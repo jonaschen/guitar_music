@@ -204,6 +204,7 @@ export function pitchIn(sound:Stereo,rate:number,from:number,to:number){
 /** Where separate tones begin, in seconds: the sound rises out of a dip. */
 export function tonesIn(sound:Stereo,rate:number,floor=.3){
   const x=mono(sound),hop=Math.round(.002*rate),level:number[]=[];for(let i=0;i+hop*4<=x.length;i+=hop)level.push(loudness(x,i,i+hop*4));
-  const top=[...level].sort((a,b)=>a-b)[Math.floor(level.length*.8)]??0,out:number[]=[];let quiet=true;
+  // Against the moments that sound at all: a short tune in a long recording is mostly silence.
+  const most=level.reduce((a,b)=>Math.max(a,b),0),heard=level.filter(v=>v>most*.05).sort((a,b)=>a-b),top=heard[Math.floor(heard.length*.8)]??0,out:number[]=[];let quiet=true;
   level.forEach((v,i)=>{if(v<top*floor*.6)quiet=true;else if(quiet&&v>top*floor){out.push(i*hop/rate);quiet=false;}});return out;
 }

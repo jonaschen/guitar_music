@@ -2,6 +2,8 @@ import {expect,test,type Page} from '@playwright/test';
 import {fromFirstSound,placesInSong,recordSound,type Stereo} from './listening';
 import {SECONDS,serveSong} from './madeUpSong';
 import {walkSound} from './soundWalk';
+import {parseJianpuBar} from '../src/jianpu';
+import {beatsOf,changesOn,tuneFor} from './walkSteps';
 
 // PBI-16e: CI opens the app and listens too, with the steps and limits used for real songs. Two tests, so that one slow step does not hold up the rest.
 const song={url:'/?job=loud-job',duration:SECONDS};
@@ -48,4 +50,22 @@ test('BUG-LATECHORD-01 sound taken up part-way at a late start is scheduled far 
   await page.locator('.song-sheet button[data-chord-id]').nth(12).click();await expect(page.locator('.playback-status')).toContainText('播放中',{timeout:20000});
   const ahead:number[]=await page.evaluate(()=>(window as any).__ahead);
   expect(ahead.length,'the strings of the chord that is already due').toBeGreaterThan(0);expect(Math.min(...ahead),'milliseconds ahead').toBeGreaterThan(10);
+});
+// PBI-16g: the written tune fits the bar, whatever its beats; a visit that fails half-way leaves the song as it was.
+test('PBI-16g the tune fills bars of two to seven beats',()=>{
+  for(const beats of [2,3,4,5,6,7]){const bar=parseJianpuBar(tuneFor(beats),beats);expect(bar.error,`${beats} beats`).toBe('');expect(bar.total).toBeCloseTo(beats,6);expect(bar.notes.map(n=>n.degree)).toEqual([1,2,3,4,5,6,1]);}
+});
+for(const beats of [2,3,6])test(`PBI-16g a written tune is heard in bars of ${beats} beats`,async({page})=>{
+  test.setTimeout(90000);await serveSong(page,beats);const {notes,problems}=await walkSound(page,song,/jianpu/);console.log(notes.join('\n'));
+  expect(await beatsOf(page,'Bar 2')).toBe(beats);expect(problems,problems.join('\n')).toEqual([]);expect(notes.length).toBeGreaterThan(0);
+});
+test('PBI-16g a step that fails half-way is taken back',async({page})=>{
+  await serveSong(page);const sent:any[]=[];page.on('request',r=>{if(r.method()==='POST'&&/\/revisions$/.test(r.url()))sent.push(r.postDataJSON().score);});
+  await page.goto(song.url);const {change,restore,left}=changesOn(page),write=(what:string)=>page.getByRole('button',{name:`填寫 Bar 3 ${what}`,exact:true});
+  await write('歌詞').click();await page.getByRole('textbox',{name:'Bar 3 歌詞',exact:true}).fill('試走');await change(()=>page.getByLabel('播放聲音',{exact:true}).focus());
+  expect(sent.at(-1).bar_notes).toMatchObject([{bar:3,lyric:'試走'}]);
+  // Here the visit stops, with the next field open and filled in.
+  await write('簡譜').click();await page.getByRole('textbox',{name:'Bar 3 簡譜',exact:true}).fill('1 2');
+  await restore();expect(left()).toBe(0);
+  await expect(write('歌詞')).toBeVisible();await expect(write('簡譜')).toBeVisible();expect(sent.at(-1).bar_notes??[]).toEqual([]);
 });
