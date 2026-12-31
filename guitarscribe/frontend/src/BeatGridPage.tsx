@@ -11,6 +11,7 @@ const BEAT_CHOICES=[2,3,4,6],LOOP_CHOICES=[4,8,15,30];
 const stamp=(t:number)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const sameGrid=(a:ConstantGrid,b:ConstantGrid)=>a.bpm===b.bpm&&a.beatsPerBar===b.beatsPerBar&&a.anchor===b.anchor;
 const fmt=(v:number,d:number)=>String(+v.toFixed(d));
+import {shortBars} from './barShift';
 type Range={start:number;end:number;from:number};
 type Props={score:SongScore;suggestion:GridSuggestion|null;chordTimes?:ChordTimes;playhead:number;playing:boolean;
   onPlay:(range:Range,beats:SongScore['beats'])=>void;onStop:()=>void;
@@ -47,6 +48,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
     const next={...grid,bpm:Number(nextText.bpm),anchor:Number(nextText.anchor)};
     if(nextText.bpm.trim()&&nextText.anchor.trim()&&!validateGrid(next,duration)){setGrid(next);onChange(next);}
   };
+  const short=!!saved&&shortBars(score).length>0;
   const off=suggestion?.offRanges??[];
   const nudge=(delta:{bpm?:number;anchor?:number})=>set(nudgeGrid(heard,delta,duration));
   // PBI-10d: which beat is beat 1 is decided by ear; the chord changes only hint at it, and moves are whole beats.
@@ -92,6 +94,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
       ?`目前排法和換和弦位置一致：換和弦最常落在第 1 拍（${phase.counts[0]}/${phase.total} 次）。`
       :<>換和弦最常落在目前的第 {phase.best+1} 拍（{phase.counts[phase.best]}/{phase.total} 次，第 1 拍 {phase.counts[0]} 次）{phase.clear?'':'，差距不大'}。和弦時間也是估計，請到鼓聲清楚的段落聽重音再決定。
         <button type="button" onClick={()=>set(shiftBeats(heard,phase.best,duration))}>{`試聽：把第 ${phase.best+1} 拍當第 1 拍`}</button></>}</p>:null}
+    {short?<p className="beat-grid-note" role="note" aria-label="拍數較少的小節">這首歌有拍數較少的小節（從某一小節移拍留下的）。在這頁調整會重排整首，那些小節會變回完整拍數，之後要再移一次。</p>:null}
     <p className="beat-grid-note">每次調整都會立刻存入樂譜，其他畫面同步生效；整段調整可用「復原」一次還原。</p>
     <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n===6?`6（${meterName(6)}）`:n}</option>)}</select></label>
     {error?<p role="alert">{error}</p>:null}

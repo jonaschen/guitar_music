@@ -387,7 +387,7 @@ def project_studio_score(
         old_beats_by_measure.setdefault(beat.measure, []).append(beat)
 
     projected_beats: list[BeatInfo] = []
-    for bar in bars:
+    for index, bar in enumerate(bars):
         num = int(bar['number'])
         start = float(bar['start'])
         end = float(bar['end'])
@@ -396,7 +396,9 @@ def project_studio_score(
         old_pulses = sorted(old_beats_by_measure.get(num, []), key=lambda b: b.beat)
         if (
             old_bar
-            and len(old_pulses) == beats_per_bar
+            # A bar inside the song may have fewer beats (PBI-18b); the last one may only be cut off.
+            and (len(old_pulses) == beats_per_bar or 0 < len(old_pulses) < beats_per_bar and index + 1 < len(bars)
+                 and old_bar['end'] - old_pulses[-1].time < 1.5 * base_score.analysis.beat_seconds)
             and all(p.beat == idx + 1 for idx, p in enumerate(old_pulses))
             and old_bar['end'] - old_bar['start'] > MIN_BAR_SECONDS - EPS
             and abs(old_pulses[0].time - old_bar['start']) <= 1e-4

@@ -3,6 +3,10 @@ import type {SongScore} from './types';
 /** One whole-song tempo: beat length, beats per bar and the phase of a downbeat (seconds). */
 export type ConstantGrid={bpm:number;beatsPerBar:number;anchor:number};
 export const MANUAL_GRID_VERSION='manual-constant-grid-v1';
+/** The same even beats, with one or more shorter bars where the bar lines were moved from a bar on (PBI-18b). */
+export const MOVED_BARS_VERSION='manual-moved-bars-v1';
+/** Tempo and first bar line were set by the user and are saved exactly. */
+export const isHandGrid=(version?:string)=>version===MANUAL_GRID_VERSION||version===MOVED_BARS_VERSION;
 const EPS=1e-6;
 
 export const beatSeconds=(grid:ConstantGrid)=>60/grid.bpm;
@@ -36,7 +40,7 @@ export function gridFromScore(score:SongScore):ConstantGrid|null{
   if(score.analysis.timing_status==='unmetered'||beats.length<2)return null;
   // A grid the user set is read back exactly, not re-estimated from rounded beat times.
   const p=score.provenance.parameters??{};
-  if(score.provenance.tempo_map_version===MANUAL_GRID_VERSION&&[p.manual_grid_bpm,p.manual_grid_beats_per_bar,p.manual_grid_anchor].every(v=>typeof v==='number'))
+  if(isHandGrid(score.provenance.tempo_map_version)&&[p.manual_grid_bpm,p.manual_grid_beats_per_bar,p.manual_grid_anchor].every(v=>typeof v==='number'))
     return {bpm:p.manual_grid_bpm as number,beatsPerBar:p.manual_grid_beats_per_bar as number,anchor:p.manual_grid_anchor as number};
   const intervals=beats.slice(1).map((b,i)=>b.time-beats[i].time).filter(x=>x>0).sort((a,b)=>a-b);
   if(!intervals.length)return null;

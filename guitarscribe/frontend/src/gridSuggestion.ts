@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import type {SongScore} from './types';
 import {sourceJobId} from './scoreVersion';
 import type {ChordTimes} from './barAlignment';
-import {MANUAL_GRID_VERSION, beatGap, beatSeconds, gridFromScore, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {beatGap, beatSeconds, gridFromScore, isHandGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 
 /** The steady grid closest to the analysed beats, with what supports it. Nothing is saved until the player applies it. */
 export type GridSuggestion={grid:ConstantGrid;firstBeatSure:boolean;beatsOnGrid:number;beatsBetween:number;beatsTotal:number;
@@ -35,7 +35,7 @@ function alreadyOnBeats(score:SongScore,grid:ConstantGrid){
 
 /** Asks for songs without a grid or with one set by hand; older jobs work too, because their beats were kept. */
 export function useGridSuggestion(score:SongScore|null,api:string):Loaded{
-  const asks=score?.analysis.timing_status==='unmetered'||score?.provenance.tempo_map_version===MANUAL_GRID_VERSION;
+  const asks=score?.analysis.timing_status==='unmetered'||isHandGrid(score?.provenance.tempo_map_version);
   const job=score&&asks?sourceJobId(score):undefined;
   const duration=score?.song.duration_seconds??0,offset=score?.song.source_start_seconds??0,key=`${job}:${duration}:${offset}`;
   const [loaded,setLoaded]=useState<{key:string;data:Loaded}|null>(null);
