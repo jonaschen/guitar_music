@@ -14,7 +14,7 @@
 3. 本文件 `SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md` 與 [PRODUCT_AND_SPRINT_BACKLOG.md](PRODUCT_AND_SPRINT_BACKLOG.md)：掌握最新 Scrum 進度與待辦優先序。
 4. 專案技能 [skills/guitarscribe-scrum-team/SKILL.md](../../../skills/guitarscribe-scrum-team/SKILL.md)（開發／重構／測試必讀）與 [skills/guitarscribe-autopilot/SKILL.md](../../../skills/guitarscribe-autopilot/SKILL.md)（雲端巡檢／備份／發布必讀）。
 
-### 2. 必跑唯讀預檢指令（在 Git 根目錄 `/home/jonas/gemini-home/music_analysis`）
+### 2. 必跑唯讀預檢指令（在 Git 根目錄 `<repo>`）
 ```bash
 # 1. 檢查 Git 工作樹、未追蹤私人檔案與最近提交
 git status --short
@@ -57,7 +57,7 @@ python3 skills/guitarscribe-scrum-team/scripts/perf_cost_monitor.py --repo "$PWD
 
 ### 3. 嚴格 TDD 與五大安全紅線（不可違反）
 1. **先紅後綠（Red → Green → Refactor）**：任何新功能或 Bug 修復必須先寫失敗測試並**親眼執行確認因預期規格缺口失敗（Red）**，再寫最小實作轉綠（Green）並重構（Refactor）。絕不放寬測試斷言來掩蓋競態或失敗。
-2. **8 GiB 本機記憶體保護**：本機 Python 為 `/home/jonas/.cache/guitarscribe-runtime/bin/python`；**嚴禁同時並行**執行完整後端 `pytest`、`npm run build` 與多套 Playwright 瀏覽器測試，必須單序列執行以免 OOM 或假性逾時。
+2. **8 GiB 本機記憶體保護**：本機 Python 為 `~/.cache/guitarscribe-runtime/bin/python`；**嚴禁同時並行**執行完整後端 `pytest`、`npm run build` 與多套 Playwright 瀏覽器測試，必須單序列執行以免 OOM 或假性逾時。
 3. **正式人工稿唯一權威保護**：雲端 VM `/srv/guitarscribe/work`（現有 26 首歌、6 份 SQLite DB、163 個原檔）是唯一正式資料。本機 `guitarscribe/output/` 是舊獨立副本；發布只能用 `prepare_release.py --app-only`，**嚴禁**回灌本機 `work` 或初始 `personal-work.tar.gz`。
 4. **產品主線邊界**：核心主線為「歌曲結構 → 鎖定段落 → 原曲／低頻回聽（**預設零合成音**） → 人工根音／和弦與小節邊界同步 → 調性級數／重複段比較沿用 → Capo 按法」。自動主旋律已停止並隱藏；個人雲端不擴張為公開多人平台。
 5. **Git 工作樹與機密安全**：工作樹長期存有 PO 私人音檔（`.mp3`/`.wav`）、截圖、顧問筆記與 `.tsbuildinfo` 修改。**嚴禁** `git add .`、`git clean` 或 `git reset --hard`；只 `git add <明確負責檔案>`，且每次 `commit` 前必跑：
@@ -105,7 +105,7 @@ python3 skills/guitarscribe-scrum-team/scripts/perf_cost_monitor.py --repo "$PWD
 
 | 項目 | 當前線上基準值 | 核對位置／備註 |
 | :--- | :--- | :--- |
-| **公開入口** | `https://guitarscribe-324350766154.asia-east1.run.app` | 匿名 `401`；Basic Auth + 同源 CSRF 保護 |
+| **公開入口** | `<個人工作室網址>` | 匿名 `401`；Basic Auth + 同源 CSRF 保護 |
 | **線上 App 版本** | **`releases/2026-12-12-v2`** | App commit `4191a0c4b6022203aeb6176f17aa94cf800041fe`<br>SHA256 `4203bb1f6ce0832a64d44614812d00f8187fd99e9c7f515526cf191deba003ec`<br>前端資源 `index-DMdVb-OO.js` / `index-e2fhbcCH.css` |
 | **App 可回退位置** | `/srv/guitarscribe/releases/2026-12-12-v2/previous` | 內含前版 `releases/2026-12-10-v1`（commit `cb5a5a8`）完整 `app` 與 `site` |
 | **Cloud Run Gateway** | **`guitarscribe-00007-lkf`**（`1Gi` RAM、`h2c`） | Image `asia-east1-docker.pkg.dev/hanana-491223/guitarscribe/gateway@sha256:e06df1e9e427e2673847dcae4e6554fc4333c6d7ab47ad31720b3225b7874aab`（前版 `sha256:fed46c46...`） |

@@ -4,8 +4,8 @@
 
 ## 目前入口
 
-- HTTPS：<https://undergraduate-touched-participating-jane.trycloudflare.com>
-- 膽小鬼手機示範：<https://undergraduate-touched-participating-jane.trycloudflare.com/?practice=demo&job=83a3643ab3814172a046cebf709f3413>
+- HTTPS：<https://<tunnel-host>>
+- 膽小鬼手機示範：<https://<tunnel-host>/?practice=demo&job=83a3643ab3814172a046cebf709f3413>
 - 執行期紀錄：`output/web-preview/mobile-deployment.json`，包含 `url`、`demo_url`、版本、雜湊、驗證結果及時間。重新啟動後以此檔的新網址為準。
 
 入口與音訊已完成外網驗證；手機三步導覽也已同步部署到首頁與視覺入口，正式 HTTPS 瀏覽器回聽及頻譜流程通過，見 [交付紀錄](Mobile_Demo_Stories_2026-11-17.md)。本文件不把入口驗證等同於 iPhone Safari 實機驗證。
@@ -29,7 +29,7 @@ Quick Tunnel 不需 Cloudflare 帳號或自有網域，網址在該隧道程序�
 
 ## 啟動與停止
 
-在 `/home/jonas/gemini-home/music_analysis` 執行：
+在 `<repo>` 執行：
 
 ```bash
 python3 guitarscribe/backend/scripts/start_mobile_demo_tunnel.py start

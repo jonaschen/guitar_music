@@ -38,7 +38,7 @@ try{
    const expected=row.events.flatMap(e=>e.pitches.flatMap((_,i)=>{const t=e.start+(e.pitch_offsets[i]??i*.012);return t<Math.min(row.duration,e.sustain_end??e.end)?[t]:[]}));
    assert.deepEqual(rendered.onsets,expected);
    const voicePath=path.join(input,row.video,'guitar.f32');await writeFile(voicePath,Buffer.from(rendered.base64,'base64'));
-   const mixed=spawnSync('/home/jonas/.cache/guitarscribe-runtime/bin/python',[
+   const mixed=spawnSync(`${process.env.HOME}/.cache/guitarscribe-runtime/bin/python`,[
     path.join(root,'../backend/scripts/mix_catalog_audio.py'),row.input,voicePath,directory,String(row.duration)],{encoding:'utf8',maxBuffer:1024*1024});
    assert.equal(mixed.status,0,mixed.stderr);
    const audio=JSON.parse(await readFile(path.join(directory,'audio-checks.json'),'utf8'));

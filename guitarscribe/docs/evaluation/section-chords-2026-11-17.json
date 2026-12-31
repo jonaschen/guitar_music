@@ -50,7 +50,7 @@
     "errors": []
   },
   "external": {
-    "base": "https://undergraduate-touched-participating-jane.trycloudflare.com",
+    "base": "https://<tunnel-host>",
     "results": [
       {
         "job": "84defcef7fd44bbc8a1024b24d65c78e",

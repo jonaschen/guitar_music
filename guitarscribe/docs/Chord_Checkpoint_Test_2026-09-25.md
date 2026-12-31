@@ -38,7 +38,7 @@
 若尚未更新執行中的服務，在沒有分析進行時執行：
 
 ```bash
-cd /home/jonas/gemini-home/music_analysis/guitarscribe
+cd <repo>/guitarscribe
 docker compose up -d --build
 ```
 

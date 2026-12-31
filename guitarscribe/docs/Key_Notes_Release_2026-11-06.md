@@ -1,6 +1,6 @@
 # 移調播放與文字旋律筆記：同網址候選更新
 
-2026-11-06。功能版本 `755b9d2`，含先前播放修正 `6fe644a`；兩段皆完成顧問獨立審查後發布。仍使用[原受邀候選網址](https://occupier-disgrace-stammer.ngrok-free.dev/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto)，重新整理即可載入新bundle；正式首頁預設與舊首頁資產保持不變。由顧問統一交使用者，不增加同題工程測試。
+2026-11-06。功能版本 `755b9d2`，含先前播放修正 `6fe644a`；兩段皆完成顧問獨立審查後發布。仍使用[原受邀候選網址](https://<tunnel-host>/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto)，重新整理即可載入新bundle；正式首頁預設與舊首頁資產保持不變。由顧問統一交使用者，不增加同題工程測試。
 
 ## 使用者可驗收的變化
 

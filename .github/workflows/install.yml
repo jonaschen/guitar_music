@@ -1,0 +1,51 @@
+name: Fresh install check
+
+# Does what README tells a new user to do, then analyses one synthetic song.
+on:
+  pull_request:
+    paths:
+      - 'guitarscribe/compose.trial.yml'
+      - 'guitarscribe/backend/**'
+      - 'guitarscribe/frontend/**'
+      - '.github/workflows/install.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    name: Docker trial install and first analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: guitarscribe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start, as in README
+        run: docker compose -f compose.trial.yml up -d --build
+      - name: Page and API answer
+        run: |
+          curl -fsS --retry 30 --retry-delay 5 --retry-all-errors http://localhost:5173/ | grep -q 'id="root"'
+          curl -fsS http://localhost:5173/backend/health
+          curl -fsS http://localhost:5173/backend/examples/little-hands > /dev/null
+      - name: Analyse the synthetic test song
+        run: |
+          job=$(curl -fsS -F audio_file=@fixtures/audio/test_progression.wav -F rights_confirmed=true -F melody_mode=off http://localhost:5173/backend/api/v1/jobs | jq -r .id)
+          for i in $(seq 90); do
+            curl -fsS "http://localhost:5173/backend/api/v1/jobs/$job" > job.json
+            status=$(jq -r .status job.json)
+            echo "$status $(jq -r .progress job.json)%"
+            case "$status" in completed|failed|cancelled) break ;; esac
+            sleep 5
+          done
+          jq '{status, message, error, chords: [.score.chords[]?.symbol]}' job.json
+          jq -e '.status == "completed" and (.score.chords | length) > 0' job.json
+      - name: Logs when something failed
+        if: failure()
+        run: docker compose -f compose.trial.yml logs --tail 200

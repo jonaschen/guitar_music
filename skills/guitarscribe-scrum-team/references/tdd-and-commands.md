@@ -24,7 +24,7 @@
 ## 2. 本機標準測試環境與指令
 
 > **注意**：
-> - 本機已安裝完整後端依賴的 Python 為 `/home/jonas/.cache/guitarscribe-runtime/bin/python`（不要誤用可能缺 FastAPI 的 `.venv`）。
+> - 本機已安裝完整後端依賴的 Python 為 `~/.cache/guitarscribe-runtime/bin/python`（不要誤用可能缺 FastAPI 的 `.venv`）。
 > - 本機為 8 GiB RAM 主機：**禁止**同時並行跑完整後端測試、前端 production build 與多瀏覽器 Playwright，避免記憶體競爭造成假性逾時。
 > - 完整 CI 定義以 `.github/workflows/ci.yml` 為準。
 
@@ -41,11 +41,11 @@ python3 skills/guitarscribe-scrum-team/scripts/perf_cost_monitor.py --repo "$PWD
 ```bash
 # 針對單一模組快速 Red/Green 循環（範例）
 cd guitarscribe/backend
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest tests/test_jobs.py -q
+~/.cache/guitarscribe-runtime/bin/python -m pytest tests/test_jobs.py -q
 
 # 跑完整後端回歸套件
 cd guitarscribe/backend
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest tests -q
+~/.cache/guitarscribe-runtime/bin/python -m pytest tests -q
 ```
 
 ### C. 前端型別、建置與 Playwright E2E（`guitarscribe/frontend`）
@@ -55,26 +55,26 @@ npm run build
 
 # 依修改範圍選擇對應 Playwright 設定檔：
 # 1. 核心 CI E2E 套件
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python \
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python \
   npx playwright test --config playwright.ci.config.ts --reporter=line
 
 # 2. WebKit 觸控、窄螢幕與練習流程回歸
 npx playwright test --config playwright.webkit.config.ts --reporter=line
 
 # 3. 學習筆記、調性假設、級數與參考音互斥（WebKit 真 API）
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python \
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python \
   GUITARSCRIBE_TEST_BROWSER=webkit \
   npx playwright test --config playwright.learning.config.ts
 
 # 4. 上傳重試恢復與 Capo 方案採用（Chromium + WebKit 真 API）
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python \
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python \
   npx playwright test --config playwright.recovery.config.ts
 ```
 
 ### D. 個人雲端 Gateway、備份與發布工具測試（`guitarscribe/infra/on_demand`）
 ```bash
 cd guitarscribe/infra/on_demand
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest -q
+~/.cache/guitarscribe-runtime/bin/python -m pytest -q
 ```
 *(註：若本機 runtime 缺 `hypercorn` 或 `google-api-core` 而 skip 4 項，報告時必須誠實標明 skip 數與原因，並以遠端 GitHub Actions `cloud-gateway` job 確認完整通過，不可宣稱本機全數通過。)*
 

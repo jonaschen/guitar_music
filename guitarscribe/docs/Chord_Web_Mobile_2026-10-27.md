@@ -402,7 +402,7 @@ Codex 報告。本段將已獲基本可用回饋的和弦核對接回產品。�
 - 試聽音訊使用產品同一吉他音色與編譯事件，A/B共用原曲、音量設定與共同增益；10個檔案皆40秒、無截幅。公開頁播放器互斥、320/390/1440px無溢出、無頁面錯誤，未登入回傳401。
 - 本機證據：`output/evaluation/performance-review-2026-10-31/` 的 `published-revisions.json`、`public-browser.json`、`review-browser.json`、`accepted-baseline.json` 及截圖；試聽輸出在 `output/web-preview/review-2026-10-31/`，部署副本在 `site/review-2026-10-31/`。
 
-翌日入口：`https://occupier-disgrace-stammer.ngrok-free.dev/review-2026-10-31/`，沿用邀請帳密。兩組各40秒，A原稿／B演奏稿；只需回報：第1組完整發聲有沒有改善、第2組換和弦是否較自然、手機譜面是否仍難讀／錯位（有則位置）。頁面附修正版工作譜，不必重新分析。帳密不寫Git。
+翌日入口：`https://<tunnel-host>/review-2026-10-31/`，沿用邀請帳密。兩組各40秒，A原稿／B演奏稿；只需回報：第1組完整發聲有沒有改善、第2組換和弦是否較自然、手機譜面是否仍難讀／錯位（有則位置）。頁面附修正版工作譜，不必重新分析。帳密不寫Git。
 
 ### 下一段與限制
 

@@ -43,7 +43,7 @@
 完整本機產物：`guitarscribe/output/evaluation/chord-decoder-trace-2026-11-05/`。重新計算既有 trace、不做推論：
 
 ```bash
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/summarize_chord_decoder.py guitarscribe
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/summarize_chord_decoder.py guitarscribe
 ```
 
 觀測 runner 為 `backend/scripts/observe_chord_decoder.py`，只寫隔離目錄、拒絕既有 build／輸出並保留原截止時間，不能在到期後偷偷重跑。Git 只提交程式、計畫、數值與報告；音訊、trace 全量及編譯物留本機。換機須取得相同快取才能重評。

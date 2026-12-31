@@ -18,7 +18,7 @@
 - UI 保持簡單。已接受片段、原始分析與人工修訂不能覆寫；新音樂候選另存。
 - 使用者希望工程、自動測試與跨曲檢查自主完成，持續 commit／push；只有必要試聽／主觀 UI 驗收集中交給他。現在沒有新的人耳待測項目。
 - 家中電腦試用仍是目前選擇。GCP 已提出方案，**沒有授權建立付費資源**；24 小時／US$5 試部署只是提案。不要把「有 Google Cloud」視為部署批准。
-- 交接期間另一個 session 轉來使用者的帳務更正：Google 帳號採月結後付費、目前可用。另一專案一次 Gemini 402 不能推論整個 GCP 不可用，也不應要求使用者儲值。已讀本機參考 `/home/jonas/gemini-home/long-term-care-expert/reports/model_update_2026-11-05.md`；它的 Hana 專案／服務不是 GuitarScribe 目標，請勿操作。日後 gcloud 操作明確帶 `--project`／`--region`，不要改共用預設或輸出金鑰；該文件舊沙箱核准步驟不適用目前環境。本次沒有操作雲端。
+- 交接期間另一個 session 轉來使用者的帳務更正：Google 帳號採月結後付費、目前可用。另一專案一次 Gemini 402 不能推論整個 GCP 不可用，也不應要求使用者儲值。已讀本機參考 `~/gemini-home/long-term-care-expert/reports/model_update_2026-11-05.md`；它的 Hana 專案／服務不是 GuitarScribe 目標，請勿操作。日後 gcloud 操作明確帶 `--project`／`--region`，不要改共用預設或輸出金鑰；該文件舊沙箱核准步驟不適用目前環境。本次沒有操作雲端。
 
 ## 3. 已完成與未完成
 
@@ -78,9 +78,9 @@
 
 ## 7. 執行環境與資料保護
 
-- 專案：`/home/jonas/gemini-home/music_analysis`；remote：`https://github.com/jonaschen/guitar_music.git`，main。
-- Python：`/home/jonas/.cache/guitarscribe-runtime/bin/python`。DBN／Chordino 依賴與執行方式見 [OPERATIONS](OPERATIONS.md) 及既有腳本，不自行升模型套件。
-- 現行受邀站：`https://occupier-disgrace-stammer.ngrok-free.dev`；上次檢查使用者服務 `guitarscribe-friends-web`（5273）、`guitarscribe-friends-tunnel` active。接手請重新確認，勿將此記錄當即時健康結果。
+- 專案：`<repo>`；remote：`https://github.com/jonaschen/guitar_music.git`，main。
+- Python：`~/.cache/guitarscribe-runtime/bin/python`。DBN／Chordino 依賴與執行方式見 [OPERATIONS](OPERATIONS.md) 及既有腳本，不自行升模型套件。
+- 現行受邀站：`https://<tunnel-host>`；上次檢查使用者服務 `guitarscribe-friends-web`（5273）、`guitarscribe-friends-tunnel` active。接手請重新確認，勿將此記錄當即時健康結果。
 - 正式服務仍是本機 Python web，非此次容器。引擎 small0＋已接受受保護 DBN 恢復＋Chordino，旋律 off；final0 與已拒絕連續性機制沒有升預設。
 - live DB：`guitarscribe/output/web-preview/work/jobs/jobs.sqlite3`；dev DB：`guitarscribe/output/work/jobs/jobs.sqlite3`；各自 work 下另有 revisions。重啟前看進行中工作；備份採已驗證停止／一致性流程，不把運作中的 SQLite 直接複製稱為完整備份。
 - 網站登入資料位於 `guitarscribe/output/web-preview/access.json`，API key 位於使用者私有 config；不可輸出／提交秘密。不要把網站或歷史音訊批次外傳。

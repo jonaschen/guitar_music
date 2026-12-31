@@ -28,7 +28,7 @@ FORBIDDEN_STAGED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\.(mp3|wav|flac|m4a|ogg)$", re.IGNORECASE),
 )
 
-DEFAULT_RUNTIME_PYTHON = Path("/home/jonas/.cache/guitarscribe-runtime/bin/python")
+DEFAULT_RUNTIME_PYTHON = Path.home() / ".cache/guitarscribe-runtime/bin/python"
 SCRUM_BACKLOG_RELPATH = "guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md"
 HANDOFF_RELPATH = "guitarscribe/docs/MAINTENANCE_HANDOFF.md"
 DEPLOYMENT_RELPATH = "guitarscribe/infra/on_demand/deployment.json"

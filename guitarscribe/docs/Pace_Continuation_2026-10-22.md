@@ -21,7 +21,7 @@ partner-session用真實manifest確認：原測試終點64.423764172秒映射為
 重現（repo根目錄；輸出目錄必須不存在，保護既有產物）：
 
 ```sh
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/build_strum_checkpoint.py \
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/build_strum_checkpoint.py \
  --recipe guitarscribe/docs/accepted-pace-recipe-2026-10-22.json \
  --output guitarscribe/output/evaluation/accepted-pace-2026-10-22
 ```

@@ -81,7 +81,7 @@
 
 ### 明天的唯一試聽入口與決策
 
-[集中試聽](https://occupier-disgrace-stammer.ngrok-free.dev/review-2026-11-01/)，沿用邀請帳密。
+[集中試聽](https://<tunnel-host>/review-2026-11-01/)，沿用邀請帳密。
 
 只聽同一段的兩個播放器，各 40 秒：
 
@@ -98,6 +98,6 @@
 
 ### 隔離診斷環境重現提示
 
-正式 runtime 沒有安裝 madmom。診斷使用 `PYTHONPATH=/home/jonas/.cache/guitarscribe-beat-dbn/python`，從官方固定 source commit 編譯，Cython 0.29.37、`--no-deps --no-build-isolation --target`。僅補 `madmom_models` gitlink `7e3dc1b0cad499792767074d03c38b194b9b0a79` 的 `__init__.py` 供 package 初始化，不下載或使用其偵測權重。
+正式 runtime 沒有安裝 madmom。診斷使用 `PYTHONPATH=~/.cache/guitarscribe-beat-dbn/python`，從官方固定 source commit 編譯，Cython 0.29.37、`--no-deps --no-build-isolation --target`。僅補 `madmom_models` gitlink `7e3dc1b0cad499792767074d03c38b194b9b0a79` 的 `__init__.py` 供 package 初始化，不下載或使用其偵測權重。
 
 依序執行 `backend/scripts/compare_beat_decoders.py`、`prepare_downbeat_review.py`、`frontend/scripts/render-downbeat-review.mjs`；每支程式有參數說明，輸出目錄須為新目錄，避免覆寫歷史。渲染需要本機 5173 開發前端；正式產品及一般試用不需要這個診斷依賴。

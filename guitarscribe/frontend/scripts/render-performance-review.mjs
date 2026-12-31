@@ -39,7 +39,7 @@ try{
    assert.deepEqual(rendered.onsets,expected);
    await writeFile(path.join(directory,variant+'.f32'),Buffer.from(rendered.audio,'base64'));
   }
-  const result=spawnSync(process.env.GUITARSCRIBE_PYTHON||'/home/jonas/.cache/guitarscribe-runtime/bin/python',[
+  const result=spawnSync(process.env.GUITARSCRIBE_PYTHON||`${process.env.HOME}/.cache/guitarscribe-runtime/bin/python`,[
    path.join(root,'../backend/scripts/mix_performance_review.py'),directory,output,String(row.number)
   ],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
   console.log('Rendered group',row.number);

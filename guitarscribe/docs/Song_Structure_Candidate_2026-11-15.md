@@ -78,7 +78,7 @@ systemd-run --user --unit=structure-unique-run --pipe --wait \
   --property=TimeoutStopSec=10 --property=Nice=10 \
   --working-directory="$PWD" \
   env OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
-  /home/jonas/.cache/guitarscribe-structure-runtime/bin/python \
+  ~/.cache/guitarscribe-structure-runtime/bin/python \
   guitarscribe/backend/scripts/analyze_song_structure.py \
   --protocol guitarscribe/output/evaluation/song-structure-2026-11-15/protocol-v2.json \
   --job <job-id> --out <全新輸出目錄>

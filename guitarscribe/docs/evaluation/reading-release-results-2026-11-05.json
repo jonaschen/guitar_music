@@ -1,5 +1,5 @@
 {
-  "url": "https://occupier-disgrace-stammer.ngrok-free.dev/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto",
+  "url": "https://<tunnel-host>/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto",
   "deployment": {
     "source_revision": "eee41ac03c459141c4d7e16d22a9560ec72fb040",
     "prefix": "/reading-candidate-2026-11-05/",
@@ -101,7 +101,7 @@
     "rollback_command": "mv guitarscribe/output/web-preview/site/reading-candidate-2026-11-05 guitarscribe/output/web-preview/reading-candidate-2026-11-05-withdrawn"
   },
   "https_checks": {
-    "origin": "https://occupier-disgrace-stammer.ngrok-free.dev",
+    "origin": "https://<tunnel-host>",
     "requests": [
       {
         "path": "/reading-candidate-2026-11-05/",

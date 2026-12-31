@@ -12,7 +12,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      '/home/jonas/.cache/guitarscribe-runtime/bin/python ../backend/scripts/serve_studio_sync_fixture.py --frontend dist --port 5295',
+      `${process.env.HOME}/.cache/guitarscribe-runtime/bin/python ../backend/scripts/serve_studio_sync_fixture.py --frontend dist --port 5295`,
     url: 'http://127.0.0.1:5295',
     reuseExistingServer: false,
     timeout: 120000,

@@ -4,7 +4,7 @@
 
 ## 快速接手
 
-1. 找到 Git repo（目前 `/home/jonas/gemini-home/music_analysis`），讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`、`guitarscribe/infra/on_demand/deployment.json` 與 `git status --short`。交接入口連到最新故事及驗證；有其他 session 時協調檔案所有權，單一負責者部署。
+1. 找到 Git repo（目前 `<repo>`），讀 `guitarscribe/docs/MAINTENANCE_HANDOFF.md`、`guitarscribe/infra/on_demand/deployment.json` 與 `git status --short`。交接入口連到最新故事及驗證；有其他 session 時協調檔案所有權，單一負責者部署。
 2. 執行本 skill 的 `scripts/cloud_status.py --repo <repo>`。它只查指定 VM／Cloud Run／備份 manifest 清單與登入狀態，不開機、不讀歌曲、不改 gcloud 預設專案。可用 `--output <repo>/guitarscribe/output/cloud-control/status-YYYYMMDD.json` 保存證據。
 3. 確認憑證可用即可，不印 token／密碼。若 gcloud 未登入／權限不符或本機 access.json 缺失，回報無法查核的部分；不要為了巡檢重設密碼或替換服務帳戶。
 4. 判斷是正常休息、登入問題、入口故障、VM／應用故障，還是來源服務拒絕。沿下表縮小範圍，再做所需處置。單純狀態查詢不需要喚醒；功能測試／修復確實需要運行時才在現有授權內啟動。
@@ -12,7 +12,7 @@
 ## 固定識別與資料位置
 
 - 專案 `hanana-491223`，編號 **324350766154**；區域 asia-east1，zone asia-east1-b。此專案另有 capybara／hanana／kim 服務，勿改其配置或套共用停機／費用上限。
-- 使用者入口是 `https://guitarscribe-324350766154.asia-east1.run.app`。Cloud Run 也回傳另一個雜湊網址，但入口 Host 檢查只接受設定的 public origin；使用 deployment.json 的網址。
+- 使用者入口是 `<個人工作室網址>`。Cloud Run 也回傳另一個雜湊網址，但入口 Host 檢查只接受設定的 public origin；使用 deployment.json 的網址。
 - VM `guitarscribe-personal`，Cloud Run `guitarscribe`，網路 `guitarscribe-private`，內網預期 `10.88.0.2:5273`。需以實際設定核對，不自動改 IP／firewall。
 - 程式與環境 `/srv/guitarscribe/{app,site,runtime,protocol.json,environment}`；**雲端 `/srv/guitarscribe/work` 是最新資料**。本機 `guitarscribe/output/web-preview/work` 是獨立舊副本，不雙向同步。
 - 私人桶 `hanana-491223-guitarscribe-private`：`releases/` 是安裝程式／初始快照，`backups/` 是不可覆寫的已保存資料備份，`control/usage.json` 是啟動帳本。不要混淆初始快照與最新備份。

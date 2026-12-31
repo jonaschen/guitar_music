@@ -42,7 +42,7 @@ Use synthetic controls to detect offsets, lost rests, repeated-note merges and s
 
 ## Local save-path follow-up
 
-Main subsequently provided the local official checkout at `/home/jonas/.cache/guitarscribe-rosvot-evaluation/ROSVOT`, identified by main as revision prefix `3c8332bf`. Read-only inspection confirms the following parsing contract for the planned CPU batch-one, automatic-RWBD experiment:
+Main subsequently provided the local official checkout at `~/.cache/guitarscribe-rosvot-evaluation/ROSVOT`, identified by main as revision prefix `3c8332bf`. Read-only inspection confirms the following parsing contract for the planned CPU batch-one, automatic-RWBD experiment:
 
 - `apply_rwbd=True` bypasses both interval-to-supplied-word adjustment and `regulate_ill_slur`. Adjacent equal nonzero pitches must remain separate events. `note2words=None` is expected and does not mean RWBD was unused; RWBD already conditioned boundary decoding.
 - Read `pitches` and `note_durs` as parallel arrays. Start a crop-relative cursor at zero; for **every** segment compute end = cursor + duration, optionally emit a note for nonzero pitch, then advance the cursor even for pitch zero. Zero is silence/unvoiced classification, not MIDI pitch zero to play. Dropping zero segments before accumulating durations shifts every subsequent onset.

@@ -55,13 +55,13 @@ G和contour盤點也找到30.163–30.511秒的六個短交替事件及數個大
 重現推論命令（在獨立cache的官方checkout，以 `git apply --unidiff-zero` 套用記錄的CPU patch後）：
 
 ```bash
-PYTHONPATH=/home/jonas/.cache/guitarscribe-rosvot-evaluation/deps:. \
+PYTHONPATH=~/.cache/guitarscribe-rosvot-evaluation/deps:. \
 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
 MPLBACKEND=Agg CUDA_VISIBLE_DEVICES='' \
-/home/jonas/.cache/guitarscribe-runtime/bin/python inference/rosvot.py \
-  --metadata /home/jonas/gemini-home/music_analysis/guitarscribe/output/evaluation/rosvot-checkpoint-2026-10-25/inputs.json \
+~/.cache/guitarscribe-runtime/bin/python inference/rosvot.py \
+  --metadata <repo>/guitarscribe/output/evaluation/rosvot-checkpoint-2026-10-25/inputs.json \
   --bsz 1 --ds_workers 0 --sync_saving \
-  -o /home/jonas/gemini-home/music_analysis/guitarscribe/output/evaluation/rosvot-checkpoint-2026-10-25/raw
+  -o <repo>/guitarscribe/output/evaluation/rosvot-checkpoint-2026-10-25/raw
 ```
 
 原始weights不提交或重新散布。此流程為本機研究檢查點，未提供產品安裝／正式部署保證。

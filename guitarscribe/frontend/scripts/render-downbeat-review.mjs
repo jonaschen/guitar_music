@@ -33,7 +33,7 @@ try{
  await writeFile(path.join(input,'render-checks.json'),JSON.stringify({onsets:rendered.onsets,origin,exactManifestOnsets:true},null,2));
 }finally{await browser.close();}
 await mkdir(output,{recursive:false});
-const mix=spawnSync(process.env.GUITARSCRIBE_PYTHON||'/home/jonas/.cache/guitarscribe-runtime/bin/python',[
+const mix=spawnSync(process.env.GUITARSCRIBE_PYTHON||`${process.env.HOME}/.cache/guitarscribe-runtime/bin/python`,[
  path.join(root,'../backend/scripts/mix_downbeat_review.py'),input,output
 ],{encoding:'utf8'});assert.equal(mix.status,0,mix.stderr);
 await copyFile(path.join(root,'scripts/downbeat-review.html'),path.join(output,'index.html'));
