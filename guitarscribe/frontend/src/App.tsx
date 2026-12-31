@@ -12,6 +12,9 @@ import { BeatGridPage } from './BeatGridPage';
 import { useGridSuggestion } from './gridSuggestion';
 import { useReportContext } from './OddReport';
 import { BarAlignmentControl } from './BarAlignmentControl';
+import { BeatShift } from './BeatShift';
+import { ChartCompare } from './ChartCompare';
+import { shiftedChordName } from './chordNames';
 import { applyConstantGrid, gridClicks, gridFromScore, gridShort, scoreBeatSeconds } from './constantBeatGrid';
 import {DownbeatRhythmControl} from "./DownbeatRhythmControl";
 import {editChordSlice, removeChordSlice, type ChordEditScope} from "./chordSlice";
@@ -63,11 +66,6 @@ function analysisErrorMessage(message: string) {
   if (/Inconsistent meter|missing beats|unobserved downbeat|Downbeat must|beats requires/.test(message))
     return "這段音訊的拍點或小節位置尚無法可靠確認，因此沒有產生和弦譜。音訊已保留，目前工作版本不受影響。可以改選片段，或先繼續編輯已保存的歌曲。";
   return message;
-}
-function shiftedChordName(symbol: string, semitones: number): string {
-  if (semitones % 12 === 0) return symbol;
-  const names = symbol.includes("b") ? ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"] : ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-  return symbol.replace(/^[A-G][#b]?|(?<=\/)[A-G][#b]?$/g, note => names[((NOTE_TO_PITCH[note] ?? 0) + semitones % 12 + 12) % 12]);
 }
 const ReviewComponent = MELODY_ENABLED ? AccompanimentReview : ChordSongPage;
 const KEY_OPTIONS = [
@@ -2513,7 +2511,7 @@ export function App() {
                   playbackControls={!MELODY_ENABLED?<AuditionControls score={score} content={auditionContent} pulse={auditionPulse} onContent={v=>changeAudition(v,auditionPulse)} onPulse={v=>changeAudition(auditionContent,v)} sourceVolume={sourceVolume} guitarVolume={synthVolumes.guitar} onSourceVolume={updateSourceVolume} onGuitarVolume={updateGuitarVolume}/>:null}
                   keyControls={!MELODY_ENABLED ? <><small className="key-estimate">原曲推估：{score.key_context.source.key}{score.key_context.source.mode==="minor"?"小調":"大調"}（和弦估計，未確認）</small><label title="只移調伴奏，不更正原曲調性推估">伴奏移調（{score.key_context.target.mode==="minor"?"小調":"大調"}） <select aria-label="歌曲調性" value={score.key_context.target.key} disabled={isRetuningScore} onChange={e=>void retuneScore(e.target.value)}>{PITCH_TO_FLAT_KEY.map(key=><option key={key} value={key}>{key}</option>)}{!PITCH_TO_FLAT_KEY.includes(score.key_context.target.key)?<option value={score.key_context.target.key}>{score.key_context.target.key}</option>:null}</select></label><label>Capo <select aria-label="歌曲 Capo" value={capo} disabled={isRetuningScore} onChange={e=>void retuneScore(score.key_context.target.key,Number(e.target.value))}>{Array.from({length:9},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label></>:null}
                   holdScroll={gridListening}
-                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} suggestion={gridSuggestion} onOpen={() => { audioRef.current?.pause(); stopSynth(false); gridSessionRef.current = false; setGridPageOpen(true); }}/>{gridFromScore(score) ? <BarAlignmentControl score={score} chordTimes={chordTimes} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/> : null}</> : null}
+                  gridControl={!MELODY_ENABLED ? <><BeatGridControl score={score} suggestion={gridSuggestion} onOpen={() => { audioRef.current?.pause(); stopSynth(false); gridSessionRef.current = false; setGridPageOpen(true); }}/>{gridFromScore(score) ? <><BarAlignmentControl score={score} chordTimes={chordTimes} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><BeatShift score={score} chordTimes={chordTimes} at={isSynthPlaying || isSynthPreparing ? undefined : playbackTime} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/></> : null}<ChartCompare score={score} onListen={(start,end)=>void auditionSourceSegment(start,end)} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/></> : null}
                   secondaryActions={!MELODY_ENABLED ? <><PerformanceDraftControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><DownbeatRhythmControl score={score} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);setChordPerformance('original');return recordScoreChange(next);}}/><ChordSimplificationControl score={score} apiBase={API_BASE} onCommit={(base,next)=>{if(scoreRef.current!==base)return false;audioRef.current?.pause();stopSynth(false);return recordScoreChange(next);}}/><button type="button" disabled={!undoHistory.length} onClick={undoScoreChange}>復原</button><button type="button" disabled={!redoHistory.length} onClick={redoScoreChange}>重做</button></>:null}
                   onScoreChange={(base, next) => { if (scoreRef.current !== base) return false; return recordScoreChange(next); }}
                   onScoreMigrate={(base, next) => { if (scoreRef.current !== base) return false; return replaceScoreInSession(next); }}

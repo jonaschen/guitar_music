@@ -5,6 +5,7 @@
 可用的專案 skill 包含：
 - `skills/guitarscribe-scrum-team/SKILL.md`：以 Scrum、SOLID 與嚴格 TDD 開發維護本專案（AI 擔任含架構師之 Scrum 開發團隊，使用者擔任 Product Owner；Backlog 位於 `guitarscribe/docs/scrum/PRODUCT_AND_SPRINT_BACKLOG.md`，最新工作紀錄與接手手冊位於 `guitarscribe/docs/scrum/SESSION_WORKLOG_AND_HANDOFF_2026-12-12.md`）。
 - `skills/guitarscribe-autopilot/SKILL.md`：提供個人雲端唯讀狀態工具、接續工作與維運流程。
+- `skills/song-chart/SKILL.md`：上網找某一首歌的和弦譜，整理成 App 可匯入的檔案來校正和弦。Gemini CLI 由 `.agents/skills/`、Claude Code 由 `.claude/skills/` 連到同一份。真歌的譜不提交到 Git。
 
 若客戶端沒有安裝 skill，仍可直接讀取 repository 內的文件（工作區已由 `.agents/skills.json` 宣告自動載入）。Skill 不會在 session 關閉後持續執行。
 

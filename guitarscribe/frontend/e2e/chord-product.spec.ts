@@ -3111,3 +3111,65 @@ test('PBI-14b a copied split never runs into the next line; typed words count fo
   expect(Math.max(...at('手'))).toBeLessThanOrEqual(Math.min(...at('風')));expect(rows.map((r:any)=>r[1]).join('').replace(/ /g,'')).toBe('小手拉大手風吹過山完');
   expect(rows.find((r:any)=>r[0]===9)[2]).toBe(true);
 });
+
+// PBI-18 (PO 2026-12-31): after aligning, everything can sit one or two beats off; drag the chords over the bars, whole beats at a time.
+import {moveChordsOverBars} from '../src/barShift';
+const thirdBeatChords=[[0,1,'C'],[1,3,'G'],[3,5,'C'],[5,7,'G'],[7,8,'C']].map(([start,end,symbol],i)=>({...score.chords[0],id:`k${i}`,start,end,symbol}));
+const placeOf=(s:any,t:number)=>{const b=s.beats.find((x:any)=>Math.abs(x.time-t)<1e-5);return [b.measure,b.beat];};
+const moved=(s:any,beats:number)=>{const r=moveChordsOverBars(s,beats);if('error' in r)throw new Error(r.error);return r.score as any;};
+test('PBI-18 moving chords over the bars changes which beat is beat 1, never a chord\'s time',()=>{
+  const s={...score,chords:thirdBeatChords} as any,frozen=JSON.stringify(s);
+  expect(placeOf(s,1)).toEqual([1,3]);
+  const left=moved(s,-2);
+  expect([1,3,5,7].map(t=>placeOf(left,t)[1])).toEqual([1,1,1,1]);
+  expect(left.chords).toEqual(s.chords);expect(placeOf(moved(s,1),1)[1]).toBe(4);
+  expect(JSON.stringify(s)).toBe(frozen);
+  // Back again is the same grid, with no rounding left behind.
+  expect(moved(left,2).beats.map((b:any)=>[b.time,b.beat,b.measure])).toEqual(s.beats.map((b:any)=>[b.time,b.beat,b.measure]));
+  let turns=applyConstantGrid(s,{bpm:115.4,beatsPerBar:4,anchor:.46}) as any;const times=turns.beats.map((b:any)=>b.time);
+  for(let i=0;i<8;i++)turns=moved(turns,-1);
+  for(const [i,b] of turns.beats.entries())expect(Math.abs(b.time-times[i])).toBeLessThan(2e-6);
+});
+test('PBI-18 lyrics and jianpu move the same beats as the bar they are in, also when bar 1 changes place',()=>{
+  const s={...score,chords:thirdBeatChords,bar_notes:[{bar:1,lyric:'甲',notation:''},{bar:3,lyric:'乙',notation:'5'}]} as any;
+  const startOf=(x:any,lyric:string)=>{const bar=x.bar_notes.find((n:any)=>n.lyric===lyric).bar;return x.beats.find((b:any)=>b.measure===bar&&b.beat===1)?.time;};
+  expect(startOf(s,'乙')).toBe(4);
+  expect(startOf(moved(s,-2),'乙')).toBe(5);
+  // One beat to the right: bar lines go half a second earlier, and bar 1 becomes the pickup.
+  const right=moved(s,1);expect(startOf(right,'乙')).toBe(3.5);expect(right.bar_notes.map((n:any)=>n.bar)).toEqual([0,2]);
+  expect(moveChordsOverBars({...s,bar_notes:[{bar:0,lyric:'弱起',notation:''}],beats:right.beats,analysis:right.analysis,provenance:right.provenance} as any,3)).toEqual({error:expect.stringContaining('弱起')});
+});
+test('PBI-18 a grid with uneven beats keeps every beat time; a chosen song start stays on a bar line',()=>{
+  const beats=score.beats.map((b:any,i:number)=>({...b,time:+(b.time+(i%3)*.03).toFixed(3)})),s={...score,beats,chords:thirdBeatChords,song_range:{start:beats[4].time,end:8}} as any,left=moved(s,-1);
+  expect(left.beats.map((b:any)=>b.time)).toEqual(beats.map((b:any)=>b.time));
+  expect(left.beats.slice(0,6).map((b:any)=>[b.measure,b.beat])).toEqual([[0,4],[1,1],[1,2],[1,3],[1,4],[2,1]]);
+  expect(left.song_range).toEqual({start:beats[1].time,end:8});
+});
+test('PBI-18 chords are dragged over the bars by whole beats and one undo brings them back',async({page})=>{
+  await setup(page,{...score,chords:thirdBeatChords});
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'shifted'}});});
+  const group=page.getByRole('group',{name:'和弦左右移拍',exact:true});await group.getByText('和弦整個差一兩拍？左右拖拉').click();
+  const area=group.getByLabel('左右拖拉和弦',{exact:true}),box=(await area.boundingBox())!,beat=box.width/8,y=box.y+box.height/2;
+  const drag=async(beats:number)=>{await page.mouse.move(box.x+box.width/2,y);await page.mouse.down();await page.mouse.move(box.x+box.width/2+beats*beat/2,y);await page.mouse.move(box.x+box.width/2+beats*beat,y);};
+  await area.scrollIntoViewIfNeeded();Object.assign(box,await area.boundingBox());
+  // Less than half a beat is no move.
+  await drag(-.3);await page.mouse.up();await page.waitForTimeout(300);expect(saved).toBeUndefined();
+  await drag(-2.2);await expect(group.getByRole('status')).toContainText('放開：往左移 2 拍');await page.mouse.up();
+  await expect(group.getByRole('status')).toContainText('已往左移 2 拍');
+  await expect.poll(()=>saved?.score?.beats.find((b:any)=>b.time===1)?.beat).toBe(1);
+  expect(saved.score.chords.map((c:any)=>c.start)).toEqual([0,1,3,5,7]);
+  await expect(page.getByRole('group',{name:'拍格',exact:true})).toContainText('第 1 小節從 1.00 秒開始');
+  await expect(page.getByLabel('Bar 1',{exact:true}).locator('button[data-chord-id]').first()).toHaveText(/^G/);
+  await page.getByText('練習與編輯',{exact:true}).click();await page.getByRole('button',{name:'復原',exact:true}).click();
+  await expect(page.getByRole('group',{name:'拍格',exact:true})).toContainText('第 1 小節從 0.00 秒開始');
+});
+test('PBI-18 buttons and the suggestion move the chords too, on a phone without sideways scrolling',async({page})=>{
+  await page.setViewportSize({width:320,height:740});await setup(page,{...score,chords:thirdBeatChords});
+  const group=page.getByRole('group',{name:'和弦左右移拍',exact:true}),summary=page.getByRole('group',{name:'拍格',exact:true});await group.getByText('和弦整個差一兩拍？左右拖拉').click();
+  await expect(group).toContainText('換和弦最常落在第 3 拍');
+  await group.getByRole('button',{name:'和弦往左一拍',exact:true}).click();await expect(summary).toContainText('第 1 小節從 0.50 秒開始');
+  await group.getByRole('button',{name:'和弦往右一拍',exact:true}).click();await expect(summary).toContainText('第 1 小節從 0.00 秒開始');
+  await group.getByRole('button',{name:'把第 3 拍移到第 1 拍',exact:true}).click();await expect(summary).toContainText('第 1 小節從 1.00 秒開始');
+  await expect(group).not.toContainText('換和弦最常落在第');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

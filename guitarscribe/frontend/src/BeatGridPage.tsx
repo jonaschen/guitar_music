@@ -85,7 +85,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
     </div>:null}
     <ol className="beat-grid-steps">
       <li>先調<strong>速度</strong>，讓拍子聲和音樂一樣快（不再越來越前或越後）。</li>
-      <li>再調<strong>第一拍</strong>，讓重音落在小節的第一拍上。</li>
+      <li>再調<strong>第一拍</strong>，讓重音落在小節的第一拍上。聽不出哪一拍是第一拍時，拍子聲對上鼓點就好，再回和弦譜用「左右拖拉」整首移拍。</li>
       <li>重複 1、2 微調；可把循環移到歌曲後段，檢查後面也對得上。</li>
     </ol>
     {phase&&(saved||listening)?<p className="beat-grid-note beat-phase-hint" role="note" aria-label="小節對齊建議">{phase.best===0
