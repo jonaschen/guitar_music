@@ -55,7 +55,7 @@ Funk2 同時含省略音、同音集合異根與缺席模式，不能用單一�
 從 repo 根目錄使用現成提取結果重跑（輸出須不存在，零推論）：
 
 ```bash
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_chord_dictionary.py guitarscribe guitarscribe/docs/evaluation/chord-dictionary-audit-plan-2026-11-05.json guitarscribe/output/evaluation/chord-dictionary-audit-2026-11-05 /tmp/guitarscribe-dictionary-audit-replay
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_chord_dictionary.py guitarscribe guitarscribe/docs/evaluation/chord-dictionary-audit-plan-2026-11-05.json guitarscribe/output/evaluation/chord-dictionary-audit-2026-11-05 /tmp/guitarscribe-dictionary-audit-replay
 ```
 
 重建 extractor 的完整 g++ 指令與固定參數保留在數值證據的 `extraction_manifest.build_command`，程式為 `backend/scripts/chord_dictionary_dump.cpp`。測試在 `guitarscribe/backend` 執行 `python -m pytest -q tests/test_chord_dictionary.py`，使用上述已安裝專案依賴的 Python。

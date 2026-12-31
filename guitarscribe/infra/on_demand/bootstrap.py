@@ -5,6 +5,7 @@ Metadata supplies only names of this application's private bucket/release/secret
 Credentials come from the attached, least-privileged service account.
 Existing practice data is never replaced on reboot.
 """
+import re
 import base64
 import hashlib
 import json
@@ -141,8 +142,9 @@ def main():
     # The source environment shares the accepted main runtime through one .pth.
     for path in structure_site.glob('*.pth'):
         text = path.read_text()
-        if '/home/jonas/.cache/guitarscribe-runtime/' in text:
-            path.write_text(text.replace('/home/jonas/.cache/guitarscribe-runtime/', '/srv/guitarscribe/runtime/main/'))
+        moved = re.sub(r'/home/[^/\n]+/\.cache/guitarscribe-runtime/', '/srv/guitarscribe/runtime/main/', text)
+        if moved != text:
+            path.write_text(moved)
     write(ROOT / 'protocol.json', (downloads / 'protocol.json').read_text())
     response = json.loads(google_get(f'https://secretmanager.googleapis.com/v1/{secret}:access'))
     credentials = base64.b64decode(response['payload']['data']).decode()

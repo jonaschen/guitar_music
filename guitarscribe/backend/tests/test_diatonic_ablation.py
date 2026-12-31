@@ -40,7 +40,7 @@ def test_raw_events_keep_same_named_profile_changes_and_terminal_n():
 
 
 def test_original_cpp_tie_order_and_mask_never_select_excluded_state(tmp_path):
-    source=Path('/home/jonas/.cache/guitarscribe-chordino-diagnostic/source')
+    source=Path.home()/'.cache/guitarscribe-chordino-diagnostic/source'
     if not (source/'viterbi.cpp').exists():pytest.skip('Original author source not installed')
     wrapper=Path(__file__).resolve().parents[1]/'scripts/replay_chord_viterbi.cpp';binary=tmp_path/'decoder'
     subprocess.run(['g++','-O2','-std=c++17','-I',str(source),str(wrapper),str(source/'viterbi.cpp'),'-o',str(binary)],check=True)

@@ -82,7 +82,7 @@
 
 ## 兩段人耳判斷（已完成，下列保留原測試說明）
 
-入口：[小節拍格檢查](https://occupier-disgrace-stammer.ngrok-free.dev/timing-recovery-check-2026-11-02/)，沿用邀請帳密。
+入口：[小節拍格檢查](https://<tunnel-host>/timing-recovery-check-2026-11-02/)，沿用邀請帳密。
 
 - 《遇見》0–40 秒：確認鋼琴前奏到主歌能否跟拍，以及較高 click 是否像小節第一拍。
 - 《君が好きだと叫びたい》193–226 秒：確認尾段有沒有跑掉、快一倍或慢一半。
@@ -105,9 +105,9 @@
 
 ```bash
 cd guitarscribe
-VAMP_PATH=/home/jonas/.cache/guitarscribe-chordino-diagnostic/source \
-PYTHONPATH=/home/jonas/.cache/guitarscribe-beat-dbn/python:/home/jonas/.cache/guitarscribe-chordino-diagnostic/python \
-OMP_NUM_THREADS=2 /home/jonas/.cache/guitarscribe-runtime/bin/python \
+VAMP_PATH=~/.cache/guitarscribe-chordino-diagnostic/source \
+PYTHONPATH=~/.cache/guitarscribe-beat-dbn/python:~/.cache/guitarscribe-chordino-diagnostic/python \
+OMP_NUM_THREADS=2 ~/.cache/guitarscribe-runtime/bin/python \
   backend/scripts/smoke_guarded_timing_recovery.py output/work \
   output/evaluation/guarded-recovery-NEXT c06705428794481cb54b75541dc03ece
 ```

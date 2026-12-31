@@ -80,7 +80,7 @@
     ]
   },
   "external": {
-    "base": "https://undergraduate-touched-participating-jane.trycloudflare.com",
+    "base": "https://<tunnel-host>",
     "results": [
       {
         "job": "83a3643ab3814172a046cebf709f3413",

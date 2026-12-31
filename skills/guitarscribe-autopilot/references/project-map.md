@@ -24,7 +24,7 @@
 - 現有批次工具在 `guitarscribe/backend/scripts/`：`audit_song_batch.py`、`compare_beat_decoders.py`、`summarize_beat_decoder_batch.py`、`smoke_guarded_timing_recovery.py`。先讀介面，沿用工具而非另建平行框架。
 - 前端：`guitarscribe/frontend/src/`。`ChordSongPage.tsx` 是小節頁，`ChordTimelinePage.tsx` 是無確認拍格的時間表；兩種都要考慮。和弦按法入口在 `ChordFingerings.tsx`。
 - 測試指令以 `guitarscribe/frontend/package.json`、`playwright.product.config.ts`、後端 `pyproject.toml` 及 `.github/workflows/ci.yml` 為準。一般前端建置 `npm run build`，產品測試 `npm run test:product`；後端在 backend 工作目錄以現有相依環境執行 `python -m pytest`。按改動選測試，不為文件改動跑全套音訊模型。
-- 本機既有 Python 環境位於 `/home/jonas/.cache/guitarscribe-runtime/bin/python`，依賴不一定在系統 Python；路徑不存在就查目前啟動方式，不任意重裝所有模型。
+- 本機既有 Python 環境位於 `~/.cache/guitarscribe-runtime/bin/python`，依賴不一定在系統 Python；路徑不存在就查目前啟動方式，不任意重裝所有模型。
 - 診斷產物多在 `guitarscribe/output/evaluation/`（未進 Git）；報告連結存在不代表其他 checkout 已有資料。沒有原始快取就記錄驗證缺口。
 
 ## 歷史本機維運（非個人雲端）

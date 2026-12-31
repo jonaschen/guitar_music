@@ -60,11 +60,11 @@
 
 ```bash
 # 在 repo 根目錄：九份已凍結快取，不跑模型
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_root_candidates.py guitarscribe mean
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_root_candidates.py guitarscribe max
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_root_candidates.py guitarscribe mean
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_root_candidates.py guitarscribe max
 
 # 在 guitarscribe/backend：相關單元/API測試
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest -q tests/test_root_practice.py tests/test_audition_playback.py tests/test_melody_notes.py tests/test_lyric_worksheets.py
+~/.cache/guitarscribe-runtime/bin/python -m pytest -q tests/test_root_practice.py tests/test_audition_playback.py tests/test_melody_notes.py tests/test_lyric_worksheets.py
 
 # 在 guitarscribe/frontend：完整根音互動與build
 npx playwright test --config playwright.root.config.ts

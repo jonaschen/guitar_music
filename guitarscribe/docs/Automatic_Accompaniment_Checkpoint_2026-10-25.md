@@ -43,9 +43,9 @@ A是前次 `post-consensus-audit-2026-10-23/candidate-v2`，保留當時逐段�
 兩個獨立benchmark程序冷啟動各24.5／26.1秒；後續每段約0.7–1.3秒，包含音訊載入。原曲正式候選整體51.4秒；不混稱純模型推論速度。來源、版本、雜湊、完整分數與渲染結果在 [結果JSON](evaluation/automatic-accompaniment-results-2026-10-25.json)。
 
 ```sh
-VAMP_PATH=/home/jonas/.cache/guitarscribe-chordino-diagnostic/source \
-PYTHONPATH=/home/jonas/.cache/guitarscribe-chordino-diagnostic/python \
-/home/jonas/.cache/guitarscribe-runtime/bin/python \
+VAMP_PATH=~/.cache/guitarscribe-chordino-diagnostic/source \
+PYTHONPATH=~/.cache/guitarscribe-chordino-diagnostic/python \
+~/.cache/guitarscribe-runtime/bin/python \
   guitarscribe/backend/scripts/build_automatic_accompaniment_probe.py \
   --packet guitarscribe/output/evaluation/lyric-anchor-capture-2026-10-23/packet \
   --output /tmp/automatic-probe-new

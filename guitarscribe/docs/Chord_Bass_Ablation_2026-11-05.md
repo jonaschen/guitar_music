@@ -83,7 +83,7 @@ Funk2 目標未改善；三份 HU33 沒有任何一份達 10% 改善。Funk3 maj
 從 repo 根目錄重評既有結果，不做任何推論：
 
 ```bash
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_chord_bass_ablation.py guitarscribe guitarscribe/docs/evaluation/chord-bass-ablation-plan-v2-2026-11-05.json guitarscribe/output/evaluation/chord-bass-ablation-2026-11-05/run-v2
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_chord_bass_ablation.py guitarscribe guitarscribe/docs/evaluation/chord-bass-ablation-plan-v2-2026-11-05.json guitarscribe/output/evaluation/chord-bass-ablation-2026-11-05/run-v2
 ```
 
 實驗 runner 會拒絕覆寫輸出並執行原絕對截止時間；截止後不能拿原計畫偷偷再跑。換機需準備相同雜湊的本機快取才能 audit，clone 不包含這些資料。測試命令：在 `guitarscribe/backend` 執行 `python -m pytest -q tests/test_chord_bass_ablation.py`（使用上述已安裝依賴的 Python）。

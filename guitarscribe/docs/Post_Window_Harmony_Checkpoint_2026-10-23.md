@@ -83,7 +83,7 @@ http://localhost:5173/listening/harmony-count-2026-10-22/index.html
 repo根目錄：
 
 ```sh
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_harmony_evidence.py \
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/audit_harmony_evidence.py \
  --revision db8c657e-62a5-4fad-a33e-cde25a9e1c0d --start 62 --end 73 \
  --output guitarscribe/output/evaluation/post-window-audit-2026-10-22/harmony.json
 ```

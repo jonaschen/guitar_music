@@ -8,6 +8,7 @@
 - **線上**：`releases/2026-12-28-v1`（App `d77ecd6`），VM 休息中。這版包含 [PR 7](https://github.com/jonaschen/guitar_music/pull/7)、[10](https://github.com/jonaschen/guitar_music/pull/10)、[13](https://github.com/jonaschen/guitar_music/pull/13)、[14](https://github.com/jonaschen/guitar_music/pull/14)、[15](https://github.com/jonaschen/guitar_music/pull/15)、[16](https://github.com/jonaschen/guitar_music/pull/16) 的 App 修改。**等待部署的只剩 Cloud Run gateway**：`OPS-BK3` 在 `gateway.py` 的部分（從另一個分頁再按「備份並休息」會接續同一次備份），PO 決定這次先不更新，不影響其他功能。
 - **剛完成**：部署 `2026-12-28-v1`。真歌試走第一輪 24 項有 4 項沒過，查明後由 PO 同意部署：3 項是試走工具固定填 4 拍簡譜，遇到 2/4 的歌會被 App 正確擋下（`PBI-16g`）；1 項是試聽簡譜停在開頭沒有結束，重跑 10 次沒有再出現，推測是電腦太忙，**沒有證實**（`OBS-AUDITION-01`）。
 - **還沒驗證**：真正的 iPhone；這版在正式站只用瀏覽器看過首頁、和弦譜與根音頁（擋掉所有寫入），沒有按播放；建議拍格（`PBI-15`）沒有用耳朵確認；聲音檢查不含 WebKit、低頻回聽、根音與選段和弦頁；Antigravity 環境的自動安裝、gateway 與完整瀏覽器測試。
+- **公開 repo 清理（雲端 PR，只改文件、開發工具與 CI，不需部署）**：移除目前版本裡的個人家目錄路徑、舊通道網址與文件中的工作室網址，由 `infra/on_demand/test_public_repo.py` 把關；用雜湊值鎖住的研究紀錄保留原樣，git 歷史未改寫。新增 `Fresh install check` 工作流程，照 README 用 Docker 安裝並分析合成測試音。
 - **下一項**：請 PO 試聽這版（音量拉滿、開始播放、iPhone 的「下一個」）。雲端修 `PBI-16g`，否則手設 2/4 的歌每次試走都會有 3 項不過。Cloud Run gateway 等 PO 決定何時更新。
 - **本機每次開工**：先看回報 `activity_timeline.py --hours 72 --reports`。
 
@@ -111,7 +112,7 @@ python3 skills/guitarscribe-autopilot/scripts/cloud_status.py --repo "$PWD"
 
 | 項目 | 位置／識別 |
 | --- | --- |
-| 固定入口 | https://guitarscribe-324350766154.asia-east1.run.app |
+| 固定入口 | 見 [deployment.json](../infra/on_demand/deployment.json) 的 `url` |
 | GCP | `hanana-491223`／324350766154，asia-east1，asia-east1-b |
 | Cloud Run／VM | `guitarscribe`／`guitarscribe-personal`，e2-standard-2，40 GiB持久磁碟 |
 | 最新人工稿 | **VM `/srv/guitarscribe/work`**；本機output是獨立舊副本，沒有雙向同步 |
@@ -182,7 +183,7 @@ gcloud storage du --summarize \
 
 ## 開發與驗證
 
-目前可用Python：`/home/jonas/.cache/guitarscribe-runtime/bin/python`。本機`guitarscribe/.venv`與`.tooling-venv`未必有FastAPI；不要看到venv便當完整runtime。其他主機依backend `pyproject.toml`與CI安裝隔離環境；不要把登入憑證／runtime私檔打包成skill。
+目前可用Python：`~/.cache/guitarscribe-runtime/bin/python`。本機`guitarscribe/.venv`與`.tooling-venv`未必有FastAPI；不要看到venv便當完整runtime。其他主機依backend `pyproject.toml`與CI安裝隔離環境；不要把登入憑證／runtime私檔打包成skill。
 
 本輪環境核對：本機Python 3.12.3／Node 24.14.0；CI後端Docker及瀏覽器fixture是Python 3.11、Node 20，infra job是Python 3.12。雲端app包目標為Ubuntu 24.04 x86_64／CPython 3.12，主runtime在 `/srv/guitarscribe/runtime/main`、結構模型在獨立 `runtime/structure`；模型／原生插件清單由既有protocol與初始安裝紀錄管理。CI不是雲端的完整映像；一般改版只更新app，不順便升級Python、模型或原生依賴。
 
@@ -207,17 +208,17 @@ gcloud storage du --summarize \
 
 ```sh
 # 在 guitarscribe/backend
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest tests/test_jobs.py tests/test_job_retry.py tests/test_analysis_worker.py tests/test_api.py -q
+~/.cache/guitarscribe-runtime/bin/python -m pytest tests/test_jobs.py tests/test_job_retry.py tests/test_analysis_worker.py tests/test_api.py -q
 # 完整後端
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest tests -q
+~/.cache/guitarscribe-runtime/bin/python -m pytest tests -q
 
 # 在 guitarscribe/frontend
 npm ci
 npm run build
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python npx playwright test --config playwright.recovery.config.ts
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python npx playwright test --config playwright.ci.config.ts
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python npx playwright test --config playwright.recovery.config.ts
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python npx playwright test --config playwright.ci.config.ts
 npx playwright test --config playwright.webkit.config.ts
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python GUITARSCRIBE_TEST_BROWSER=webkit npx playwright test --config playwright.learning.config.ts
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python GUITARSCRIBE_TEST_BROWSER=webkit npx playwright test --config playwright.learning.config.ts
 
 # 在 guitarscribe/infra/on_demand，使用裝好 requirements.txt 的隔離環境
 python -m pytest -q
@@ -228,7 +229,7 @@ CI `.github/workflows/ci.yml`是完整環境的依據。缺Hypercorn／google-ap
 長時間測試是opt-in，使用合成音及臨時SQLite，從不讀正式歌；fixture啟動時複製dist保持測試版本穩定：
 
 ```sh
-GUITARSCRIBE_TEST_PYTHON=/home/jonas/.cache/guitarscribe-runtime/bin/python GUITARSCRIBE_SOAK_MS=7200000 npx playwright test --config playwright.soak.config.ts --reporter=line,json
+GUITARSCRIBE_TEST_PYTHON=~/.cache/guitarscribe-runtime/bin/python GUITARSCRIBE_SOAK_MS=7200000 npx playwright test --config playwright.soak.config.ts --reporter=line,json
 ```
 
 此測試會反覆編輯、保存、原曲播放、pagehide暫停與重開；不能據此宣稱所有真實歌曲、手機Safari或長期記憶體無洩漏。實體手機與音樂品質證據分開。

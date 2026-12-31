@@ -44,7 +44,7 @@
 以下從儲存庫根目錄執行；`PY` 指向已安裝 backend 依賴的 Python。輸出路徑必須尚未存在。快取／原音訊不在 Git，需保留本機既有 output。
 
 ```bash
-PY=/home/jonas/.cache/guitarscribe-runtime/bin/python
+PY=~/.cache/guitarscribe-runtime/bin/python
 $PY guitarscribe/backend/scripts/check_reference_validator.py guitarscribe guitarscribe/docs/evaluation/validator-plan-extended-2026-11-05.json guitarscribe/output/evaluation/validator-replay/report.json
 $PY guitarscribe/backend/scripts/prepare_external_validation.py guitarscribe guitarscribe/docs/evaluation/validator-plan-2026-11-05.json guitarscribe/output/evaluation/external-validation-replay
 ```
@@ -59,4 +59,4 @@ $PY guitarscribe/backend/scripts/evaluate_external_validation.py guitarscribe/ou
 
 唯一建議下一步：在零付費、有授權與帳戶額度的前提下執行此小型外部校驗，再決定是否值得用它輔助目前的混音曲目診斷。現在不再換模型或對單曲調參。
 
-帳號準備：由使用者在 https://auth.klang.io/register 註冊，於 https://api-dashboard.klang.io 的 Overview 取得 API key。已建立空白私密檔 `/home/jonas/.config/guitarscribe/klangio-api-key`（0600），使用者填入單行 key；此檔不在儲存庫，不讀出到紀錄。尚未登入或註冊。
+帳號準備：由使用者在 https://auth.klang.io/register 註冊，於 https://api-dashboard.klang.io 的 Overview 取得 API key。已建立空白私密檔 `~/.config/guitarscribe/klangio-api-key`（0600），使用者填入單行 key；此檔不在儲存庫，不讀出到紀錄。尚未登入或註冊。

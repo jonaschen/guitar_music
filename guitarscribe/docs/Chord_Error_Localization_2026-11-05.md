@@ -89,9 +89,9 @@ Funk2 內部錯根音 18.707s；HU33 04／18／21 分別 7.863／8.227／9.395s�
 從 repo 根目錄，用已安裝本專案依賴的 Python 執行（下列路徑為本機環境；輸出目錄須尚不存在）：
 
 ```bash
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/diagnose_cached_chord_errors.py guitarscribe guitarscribe/docs/evaluation/chord-error-plan-2026-11-05.json /tmp/guitarscribe-chord-errors-replay
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/diagnose_cached_chord_errors.py guitarscribe guitarscribe/docs/evaluation/chord-error-plan-2026-11-05.json /tmp/guitarscribe-chord-errors-replay
 cd guitarscribe/backend
-/home/jonas/.cache/guitarscribe-runtime/bin/python -m pytest -q tests/test_chord_errors.py tests/test_chord_silence_metrics.py tests/test_swd_reference.py tests/test_reference_timing.py
+~/.cache/guitarscribe-runtime/bin/python -m pytest -q tests/test_chord_errors.py tests/test_chord_silence_metrics.py tests/test_swd_reference.py tests/test_reference_timing.py
 ```
 
 CLI 僅讀輸入並在新目錄寫每來源 CSV／JSON 與 summary；遇到變動雜湊、時間／音高軸不明或既有輸出即拒絕。本段投入為一段快取診斷及一次交付收尾；中間曾因技能提交支線回覆而中斷，已恢復，未以中斷期間冒充持續執行時間。後續先送顧問，不把本報告視為音樂品質已驗收。

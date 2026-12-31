@@ -48,7 +48,7 @@
 
 ## 最少人類驗收
 
-一個 [集中入口](https://occupier-disgrace-stammer.ngrok-free.dev/timing-batch-review-2026-11-04/)，沿用原邀請帳密。三組各40秒，先聽B，有疑問才切A；切換保留播放位置，回覆可一鍵複製。
+一個 [集中入口](https://<tunnel-host>/timing-batch-review-2026-11-04/)，沿用原邀請帳密。三組各40秒，先聽B，有疑問才切A；切換保留播放位置，回覆可一鍵複製。
 
 1. 《後來》原曲220–260秒，跨既有密度切換。只比較舊small0 DBN與final0連續性拍點。
 2. 《你的樣子》`1SEHRh3s9aE` 原曲15–55秒，跨原約30秒切換。只比較舊small0 DBN與final0原DBN拍點。

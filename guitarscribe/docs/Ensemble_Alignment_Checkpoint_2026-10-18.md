@@ -39,13 +39,13 @@ GUITARSCRIBE_ALIGNMENT_PACKET=1 GUITARSCRIBE_RECOVERY_REVISION=db8c657e-62a5-4fa
 
 主機重啟後，先前 /tmp 測試紀錄與程序已不存在，不能把上次未完成的整套驗證記為通過。Docker 現有 image／overlay 儲存層缺檔，`compose up --no-build` 無法恢復容器。未刪除或重建 Docker 資料；另以使用者快取目錄的獨立 Python venv 與本機 Vite 恢復驗收所需 API/UI。
 
-本機 Python 環境位於 `/home/jonas/.cache/guitarscribe-runtime`，依 backend/pyproject.toml 安裝基本與 dev 相依，沒有安裝選配 Demucs／Basic Pitch；因此此恢復只驗證保存譜與播放流程，不宣稱新的音訊分析環境已恢復等效。沿用原 output/work，設定長 TTL 避免啟動後清除舊驗收來源。原保存譜在 live tests 前後核對不變。
+本機 Python 環境位於 `~/.cache/guitarscribe-runtime`，依 backend/pyproject.toml 安裝基本與 dev 相依，沒有安裝選配 Demucs／Basic Pitch；因此此恢復只驗證保存譜與播放流程，不宣稱新的音訊分析環境已恢復等效。沿用原 output/work，設定長 TTL 避免啟動後清除舊驗收來源。原保存譜在 live tests 前後核對不變。
 
 本機恢復指令（各自在長駐終端執行）：
 
 ```sh
 # repository: guitarscribe/backend
-GUITARSCRIBE_WORK_DIR=/home/jonas/gemini-home/music_analysis/guitarscribe/output/work GUITARSCRIBE_JOB_TTL_SECONDS=1000000000 /home/jonas/.cache/guitarscribe-runtime/bin/python -m uvicorn app.api:app --host 0.0.0.0 --port 8000
+GUITARSCRIBE_WORK_DIR=<repo>/guitarscribe/output/work GUITARSCRIBE_JOB_TTL_SECONDS=1000000000 ~/.cache/guitarscribe-runtime/bin/python -m uvicorn app.api:app --host 0.0.0.0 --port 8000
 # repository: guitarscribe/frontend
 npm run dev -- --host 0.0.0.0 --port 5173
 ```

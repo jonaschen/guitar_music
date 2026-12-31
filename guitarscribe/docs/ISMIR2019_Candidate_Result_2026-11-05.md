@@ -47,7 +47,7 @@ Funk3 的 majmin 只涵蓋12.5%時間，大幅退步不能外推為全段幅度�
 完整本機證據為 `guitarscribe/output/evaluation/ismir2019-comparison-2026-11-05/`，含原 lab、每來源 log、原計畫、套件、inference manifest 及完整結果。重新評分、不推論：
 
 ```bash
-/home/jonas/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_ismir2019_candidate.py guitarscribe
+~/.cache/guitarscribe-runtime/bin/python guitarscribe/backend/scripts/evaluate_ismir2019_candidate.py guitarscribe
 ```
 
 推論 wrapper 保留在 `backend/scripts/run_ismir2019_candidate.py`，拒絕既有每來源 log／lab，不允許到期後續跑。Git 不提交權重、環境、音訊；精簡結果保留九份原始 lab，其他機器須有同 hash 輸入才能重評。

@@ -4,7 +4,7 @@
 
 ## 顧問交接入口
 
-[《出賣》完整流程候選](https://occupier-disgrace-stammer.ngrok-free.dev/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto)，沿用原有邀請登入。入口先交顧問；尚未由 developer 通知使用者。顧問決定何時以這一首做一次完整操作驗收，不再重問舊單獨UI題目。
+[《出賣》完整流程候選](https://<tunnel-host>/reading-candidate-2026-11-05/?job=1b4158f1acee4beaa9af7cb42f3f52a0&timingView=auto)，沿用原有邀請登入。入口先交顧問；尚未由 developer 通知使用者。顧問決定何時以這一首做一次完整操作驗收，不再重問舊單獨UI題目。
 
 這是 production build 的受保護路徑，無須Vite程序；原首頁仍是既有版時間表。候選只是直接展示可讀的局部草稿，未知段仍用秒數，不改辨識、原工作譜、播放排程或匯出。版本、已知限制與工程回歸見 [候選報告](Local_Reading_Candidate_2026-11-05.md)。
 
