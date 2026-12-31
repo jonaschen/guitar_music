@@ -109,6 +109,8 @@ const NOTE_TO_PITCH: Record<string, number> = {
 };
 const PITCH_TO_FLAT_KEY = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const SYNTH_SCHEDULE_AHEAD_SECONDS = 0.35;
+// Sound made too late starts this far ahead: the engine works in blocks of over 20 ms, and a start it has already passed sounds late.
+const LATE_MARGIN_SECONDS = .03;
 const SYNTH_SCHEDULER_INTERVAL_MS = 50;
 // Slowed original audio is made while playing: chunk length, and how far ahead it is queued.
 const STRETCH_CHUNK_SECONDS = 0.5;
@@ -1623,7 +1625,7 @@ export function App() {
             gain.connect(sourceMaster);
             // Whole samples to leave out when sound due at `due` was made too late for it: what follows then keeps its time.
             const missed = (due: number) => due > context.currentTime ? 0
-              : Math.ceil((context.currentTime + .005 - due) * recording.sampleRate) / recording.sampleRate;
+              : Math.ceil((context.currentTime + LATE_MARGIN_SECONDS - due) * recording.sampleRate) / recording.sampleRate;
             if (rate === 1) {
               const source = context.createBufferSource(); source.buffer = recording;
               const late = missed(at);
@@ -1706,7 +1708,7 @@ export function App() {
             const compiledOffset = event.pitch_offsets[pitchIndex];
             if (event.track === "guitar" && tone === "pluck") {
               const onset = event.start + (compiledOffset ?? pitchIndex * 0.012);
-              const startAt = Math.max(context.currentTime + 0.005,
+              const startAt = Math.max(context.currentTime + LATE_MARGIN_SECONDS,
                 contextStart + (Math.max(onset, segmentStart, resumeScoreTime) - segmentStart) / rate);
               const endAt = contextStart + (eventEnd - segmentStart) / rate;
               const age = Math.max(0, (segmentStart - onset) / rate + (startAt - contextStart));

@@ -39,3 +39,13 @@ test('BUG-SLOWSTART-01 a busy page starts slowed sound at the place the rest goe
   const middle=(v:number[])=>[...v].sort((a,b)=>a-b)[Math.floor(v.length/2)];console.log(first.map(v=>v.toFixed(1)).join(' '),'|',later.map(v=>v.toFixed(1)).join(' '));
   expect(Math.abs(middle(first)-middle(later)),'the first half second against the rest, in ms').toBeLessThan(20);
 });
+test('BUG-LATECHORD-01 sound taken up part-way at a late start is scheduled far enough ahead',async({page})=>{
+  test.setTimeout(90000);await serveSong(page);await busyStart(page);
+  // The sound engine works in blocks of about 20 ms. With 5 ms to spare a start was often already past, and then sounded late.
+  await page.addInitScript(()=>{const start=AudioBufferSourceNode.prototype.start,ahead:number[]=(window as any).__ahead=[];AudioBufferSourceNode.prototype.start=function(when=0,...rest:any[]){
+    if(this.buffer?.duration===4&&rest[0]>.02)ahead.push((when-this.context.currentTime)*1000);return (start as any).call(this,when,...rest);};});
+  await page.goto(song.url);await expect(page.getByRole('button',{name:'播放',exact:true}).first()).toBeEnabled({timeout:30000});
+  await page.locator('.song-sheet button[data-chord-id]').nth(12).click();await expect(page.locator('.playback-status')).toContainText('播放中',{timeout:20000});
+  const ahead:number[]=await page.evaluate(()=>(window as any).__ahead);
+  expect(ahead.length,'the strings of the chord that is already due').toBeGreaterThan(0);expect(Math.min(...ahead),'milliseconds ahead').toBeGreaterThan(10);
+});
