@@ -1290,3 +1290,14 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .odd-report button { min-height: 44px; padding: 4px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--text-muted); border-radius: 4px; }
 .odd-report button[aria-pressed="true"] { border-color: var(--accent-2); color: var(--accent-2); }
 .odd-report input { min-height: 44px; flex: 1; min-width: 0; font-size: 16px; }
+
+/* PBI-18: chords dragged over fixed bar lines. Up and down still scrolls the page. */
+.beat-shift { margin: .5rem 0 .75rem; }
+.beat-shift summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; }
+.beat-shift-area { position: relative; height: 84px; overflow: hidden; border-radius: 6px; background: #0d1117; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.beat-shift-area:active { cursor: grabbing; }
+.beat-shift-line { position: absolute; top: 0; bottom: 0; padding: 2px 4px; box-sizing: border-box; border-left: 1px solid #68717c; font-size: 13px; }
+.beat-shift-line.down { border-left: 3px solid var(--accent-2); font-weight: 700; }
+.beat-shift-chords { position: absolute; inset: 26px 0 6px; pointer-events: none; }
+.beat-shift-chord { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 8px 5px; overflow: hidden; white-space: nowrap; border: 1px solid var(--accent); border-left-width: 4px; border-radius: 4px; background: rgba(255, 209, 102, .16); font-weight: 700; }
+.beat-shift .beat-grid-actions { margin-top: .5rem; }
