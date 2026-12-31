@@ -46,10 +46,22 @@ def _harmony(measure: Element, symbol: str, offset: int) -> None:
     SubElement(harmony, "offset").text = str(offset)
 
 
+def _beats_in(score: SongScore, number: int, end: float, beats: int) -> int:
+    """Beats of a bar that ends early, right before the next bar line (PBI-18b); otherwise those of the meter."""
+    times = [b.time for b in sorted(score.beats, key=lambda b: b.time) if b.measure == number]
+    labels = [b.beat for b in sorted(score.beats, key=lambda b: b.time) if b.measure == number]
+    if not 0 < len(labels) < beats or labels != list(range(1, len(labels) + 1)):
+        return beats
+    # A gap longer than a beat before the bar line means missing beats, not a short bar.
+    later = [b.time for b in score.beats if b.time > times[-1]]
+    step = times[1] - times[0] if len(times) > 1 else score.analysis.beat_seconds
+    return len(labels) if later and abs(min(later) - end) < 1e-6 and end - times[-1] < 1.5 * step else beats
+
+
 def _measure_clock(score: SongScore, number: int, start: float, end: float,
-                   beats: int, beat_type: int, bpm: float, pickup: bool):
+                   beats: int, beat_type: int, bpm: float, pickup: bool, count: int):
     """Map absolute seconds onto local divisions without cumulative rounding."""
-    capacity = round((end - start) * bpm / 60 * DIVISIONS) if pickup else round(beats * 4 / beat_type * DIVISIONS)
+    capacity = round((end - start) * bpm / 60 * DIVISIONS) if pickup else round(count * 4 / beat_type * DIVISIONS)
     anchors = [(start, 0)]
     if not pickup:
         for beat in sorted(score.beats, key=lambda b: b.time):
@@ -152,13 +164,15 @@ def export_musicxml(score: SongScore) -> str:
     score_part = SubElement(SubElement(root, "part-list"), "score-part", id="P1")
     SubElement(score_part, "part-name").text = "GuitarScribe Melody Tab"
     part = SubElement(root, "part", id="P1")
+    written = beats
     for index, (number, start) in enumerate(measures):
         end = measures[index + 1][1] if index + 1 < len(measures) else start + measure_seconds
         measure = SubElement(part, "measure", number=str(number))
         pickup = index == 0 and number not in starts and len(measures) > 1 and measures[1][0] in starts
         if pickup:
             measure.set("implicit", "yes")
-        position, anchors = _measure_clock(score, number, start, end, beats, beat_type, bpm, pickup)
+        count = beats if pickup else _beats_in(score, number, end, beats)
+        position, anchors = _measure_clock(score, number, start, end, beats, beat_type, bpm, pickup, count)
         if index == 0:
             attributes = SubElement(measure, "attributes")
             SubElement(attributes, "divisions").text = str(DIVISIONS)
@@ -166,7 +180,7 @@ def export_musicxml(score: SongScore) -> str:
             SubElement(key, "fifths").text = str(KEY_FIFTHS.get(score.key_context.target.key, 0))
             SubElement(key, "mode").text = score.key_context.target.mode
             time = SubElement(attributes, "time")
-            SubElement(time, "beats").text, SubElement(time, "beat-type").text = str(beats), str(beat_type)
+            SubElement(time, "beats").text, SubElement(time, "beat-type").text = str(count), str(beat_type)
             clef = SubElement(attributes, "clef")
             SubElement(clef, "sign").text, SubElement(clef, "line").text = "TAB", "5"
             staff = SubElement(attributes, "staff-details")
@@ -179,6 +193,10 @@ def export_musicxml(score: SongScore) -> str:
                 if alter:
                     SubElement(tuning, "tuning-alter").text = str(alter)
                 SubElement(tuning, "tuning-octave").text = str(midi // 12 - 1)
+        elif count != written:
+            time = SubElement(SubElement(measure, "attributes"), "time")
+            SubElement(time, "beats").text, SubElement(time, "beat-type").text = str(count), str(beat_type)
+        written = count
         # Explicit tempo offsets preserve source seconds when local pulse lengths vary.
         for left, right in zip(anchors, anchors[1:]):
             tempo = (right[1] - left[1]) / DIVISIONS * 60 / (right[0] - left[0])

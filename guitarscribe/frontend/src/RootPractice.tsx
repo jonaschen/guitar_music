@@ -9,6 +9,7 @@ import {RootReusePanel} from './RootReusePanel';
 import {RootStructureNav,type PracticeSection} from './RootStructureNav';
 import {RootSpectrogram} from './RootSpectrogram';
 import {regridRoots,subdivideRootBar,rootSegmentLabel} from './rootMetricalSegments';
+import {MOVED_BARS_VERSION} from './constantBeatGrid';
 import {rootGridFromScore,validRootGrid,type RootGrid} from './rootPracticeGrid';
 import type {StudioBar,StudioStateSnapshot} from './studioHarmonyTiming';
 import {useRootPractice} from './useRootPractice';
@@ -98,6 +99,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
         if(controller.signal.aborted||ws?.job_id!==job||!ws?.score?.provenance)return;
         working.current={revision:ws.revision_id,score:ws.score};setWorkingLoaded(true);
         setScoreGrid(rootGridFromScore(ws.score));
+        if(ws.score.provenance.tempo_map_version===MOVED_BARS_VERSION)setGridNotice('和弦譜有拍數較少的小節；這一頁的小節線不會跟著改，那之後的小節號和重拍會和和弦譜不同。');
       }catch{/* Without a working score the root page keeps its own grid. */}
     })();
     return()=>controller.abort();

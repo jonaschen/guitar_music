@@ -37,8 +37,9 @@ def _observed_events(score: SongScore, *, every_beat: bool):
     beats = score.beats
     if len(beats) < 2 or any(not math.isfinite(b.time) or b.time < 0 or not 1 <= b.beat <= meter for b in beats):
         raise ValueError('A finite, numbered beat grid is required')
-    if any(b.time <= a.time or b.beat != a.beat % meter + 1
-           or b.measure != a.measure + (b.beat == 1) for a, b in zip(beats, beats[1:])):
+    # A new bar may start before the one before it is full: a short bar is part of the song (PBI-18b).
+    if any(b.time <= a.time or (b.beat, b.measure) not in ((a.beat + 1, a.measure), (1, a.measure + 1))
+           for a, b in zip(beats, beats[1:])):
         raise ValueError('Beat grid must be ordered and consistently numbered')
     chords = score.chords
     if len({c.id for c in chords}) != len(chords):
