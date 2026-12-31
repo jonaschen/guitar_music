@@ -8,7 +8,8 @@
 - **線上**：`releases/2026-12-28-v1`（App `d77ecd6`），VM 休息中。這版包含 [PR 7](https://github.com/jonaschen/guitar_music/pull/7)、[10](https://github.com/jonaschen/guitar_music/pull/10)、[13](https://github.com/jonaschen/guitar_music/pull/13)、[14](https://github.com/jonaschen/guitar_music/pull/14)、[15](https://github.com/jonaschen/guitar_music/pull/15)、[16](https://github.com/jonaschen/guitar_music/pull/16) 的 App 修改。**等待部署的只剩 Cloud Run gateway**：`OPS-BK3` 在 `gateway.py` 的部分（從另一個分頁再按「備份並休息」會接續同一次備份），PO 決定這次先不更新，不影響其他功能。
 - **剛完成**：部署 `2026-12-28-v1`。真歌試走第一輪 24 項有 4 項沒過，查明後由 PO 同意部署：3 項是試走工具固定填 4 拍簡譜，遇到 2/4 的歌會被 App 正確擋下（`PBI-16g`）；1 項是試聽簡譜停在開頭沒有結束，重跑 10 次沒有再出現，推測是電腦太忙，**沒有證實**（`OBS-AUDITION-01`）。
 - **還沒驗證**：真正的 iPhone；這版在正式站只用瀏覽器看過首頁、和弦譜與根音頁（擋掉所有寫入），沒有按播放；建議拍格（`PBI-15`）沒有用耳朵確認；聲音檢查不含 WebKit、低頻回聽、根音與選段和弦頁；Antigravity 環境的自動安裝、gateway 與完整瀏覽器測試。
-- **公開 repo 清理（雲端 PR，只改文件、開發工具與 CI，不需部署）**：移除目前版本裡的個人家目錄路徑、舊通道網址與文件中的工作室網址，由 `infra/on_demand/test_public_repo.py` 把關；用雜湊值鎖住的研究紀錄保留原樣，git 歷史未改寫。新增 `Fresh install check` 工作流程，照 README 用 Docker 安裝並分析合成測試音。
+- **公開 repo 清理（[PR 17](https://github.com/jonaschen/guitar_music/pull/17) 已合併，只改文件、開發工具與 CI，不需部署）**：移除目前版本裡的個人家目錄路徑、舊通道網址與文件中的工作室網址，由 `infra/on_demand/test_public_repo.py` 把關；用雜湊值鎖住的研究紀錄保留原樣，git 歷史未改寫。新增 `Fresh install check` 工作流程，照 README 用 Docker 安裝並分析合成測試音。
+- **已合併或送審、等待部署**（只有前端，無 schema 變更）：[PR 18](https://github.com/jonaschen/guitar_music/pull/18) 忙的時候第一個和弦不再晚（`BUG-LATECHORD-01`）；[PR 19](https://github.com/jonaschen/guitar_music/pull/19) 和弦左右拖拉移拍（`PBI-18`）；`PBI-19` 請 AI 找譜校正和弦。真歌與手機都還沒驗證。
 - **下一項**：請 PO 試聽這版（音量拉滿、開始播放、iPhone 的「下一個」）。雲端修 `PBI-16g`，否則手設 2/4 的歌每次試走都會有 3 項不過。Cloud Run gateway 等 PO 決定何時更新。
 - **本機每次開工**：先看回報 `activity_timeline.py --hours 72 --reports`。
 

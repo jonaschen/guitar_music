@@ -10,15 +10,56 @@ GuitarScribe 協助整理歌曲結構，鎖定主歌／副歌等段落，看低�
 2. 從「我的歌曲」選既有歌曲，或從主畫面加入音檔／YouTube來源。雲端曾遇YouTube下載驗證限制；來源拒絕時改用自己有權分析的音檔，既有歌仍可使用。
 3. 進入「視覺化練習」，查看並確認歌曲結構初稿，合併不必要的邊界，再鎖定要練的一段。
 4. 產生低頻圖，圖上定位或設定A–B，回聽原曲並填寫根音與和弦。低頻回聽不混入人工和弦聲音。
-5. 已完成重複段時先比較再沿用，保留不同結尾；不必重新填寫每一段。等「已保存」後再離開。
+5. 和弦整個差一兩拍時，在和弦譜打開「和弦整個差一兩拍？左右拖拉」，把和弦拖到對的拍子上，整首一起移。
+6. 想拿現成的譜來對照時，用「用網路上的譜校正和弦」（見下一節）。
+7. 已完成重複段時先比較再沿用，保留不同結尾；不必重新填寫每一段。等「已保存」後再離開。
 
-操作說明：[低頻／A–B](guitarscribe/docs/Root_Visual_Practice_User_Guide_2026-11-14.md)、[歌曲結構](guitarscribe/docs/Song_Structure_User_Guide_2026-11-17.md)、[鎖定段落與和弦](guitarscribe/docs/Section_Chord_Practice_2026-11-17.md)、[調性與組成音](guitarscribe/docs/Learning_Practice_2026-11-21.md)、[中斷恢復／級數／Capo](guitarscribe/docs/Recovery_and_Degrees_2026-11-23.md)。新功能的實際部署版本以交接文件為準。
+## 請 AI 找譜來校正
+
+AI 上網找某一首歌的和弦譜，GuitarScribe 把它和錄音對齊，列出和弦不同的小節，由你決定要不要改。適用 Gemini、Claude 和其他能上網的 AI。
+
+**手機或網頁版（不用安裝）**
+
+1. 在和弦譜打開「用網路上的譜校正和弦」，按「複製給 AI 的問法」。歌名會自動填好，必要時補上歌手。
+2. 貼給 Gemini、Claude 等能上網搜尋的 AI。
+3. 把整個回覆貼回 App，按「對照」。
+4. 每個不同的小節都可以按「聽」聽原曲，勾選要改的，再按「改用譜上的和弦」。改錯可以按一次「復原」。
+
+**命令列版（Gemini CLI、Claude Code）**
+
+在這個 repository 的資料夾裡啟動，直接說「幫我找〈歌名〉（歌手）的譜」。技能是 [song-chart](skills/song-chart/SKILL.md)，兩種工具會自動找到同一份；Gemini CLI 會先問是否啟用，用 `/skills list` 可以確認。它會存成檔案，再到 App 用「或選 AI 存好的檔案」匯入。
+
+要在其他資料夾使用，Gemini CLI 執行：
+
+```bash
+gemini skills install https://github.com/jonaschen/guitar_music.git --path skills/song-chart
+```
+
+Windows 若沒有自動找到（Git 沒有建立連結檔），在 repository 裡執行：
+
+```bash
+gemini skills link skills/song-chart
+```
+
+**它會做什麼、不會做什麼**
+
+- 自動對齊前奏、重複段和不同的調；譜上寫的是 Capo 指型也會換算。
+- 只預先勾選前後小節大致吻合的地方；你手動改過的和弦不會預先勾選。整份譜對不起來時會說明，而且什麼都不勾。
+- 需要先設定好拍格。譜的拍號和拍格不同時不會對照。
+- 網路上的譜也會錯，AI 也可能整理錯。請以耳朵聽到的為準。
+- 只整理和弦與段落，不收歌詞。找到的譜請留在自己的裝置，不要提交到公開的 repository。
+
+檔案格式見 [chart-format.md](skills/song-chart/references/chart-format.md)。
+
+## 操作說明
+
+[低頻／A–B](guitarscribe/docs/Root_Visual_Practice_User_Guide_2026-11-14.md)、[歌曲結構](guitarscribe/docs/Song_Structure_User_Guide_2026-11-17.md)、[鎖定段落與和弦](guitarscribe/docs/Section_Chord_Practice_2026-11-17.md)、[調性與組成音](guitarscribe/docs/Learning_Practice_2026-11-21.md)、[中斷恢復／級數／Capo](guitarscribe/docs/Recovery_and_Degrees_2026-11-23.md)。新功能的實際部署版本以交接文件為準。
 
 ## 維護與下一個 session 接手
 
 從 **[維護交接入口](guitarscribe/docs/MAINTENANCE_HANDOFF.md)** 開始，接著讀 [故事與待辦總盤點](guitarscribe/docs/Backlog_Review_2026-11-23.md) 和 [發布／回退手冊](guitarscribe/docs/APP_RELEASE_RUNBOOK.md)。現用版本與資源在 [deployment.json](guitarscribe/infra/on_demand/deployment.json)。
 
-專案skill是 [guitarscribe-autopilot](skills/guitarscribe-autopilot/SKILL.md)。它提供接手流程與只讀狀態工具，仍需要repo、可執行環境及相應雲端權限；密碼與私人音檔不在Git。不要拿初始快照或本機舊資料覆蓋雲端工作。
+專案技能放在 `skills/`：[song-chart](skills/song-chart/SKILL.md) 找譜（上一節）；[guitarscribe-scrum-team](skills/guitarscribe-scrum-team/SKILL.md) 開發流程；[music-analysis](skills/music-analysis/SKILL.md) 音樂分析；[guitarscribe-autopilot](skills/guitarscribe-autopilot/SKILL.md) 維運。最後一項提供接手流程與只讀狀態工具，仍需要 repo、可執行環境及相應雲端權限；密碼與私人音檔不在Git。不要拿初始快照或本機舊資料覆蓋雲端工作。
 
 回報問題時提供歌曲／錄音來源、時間範圍與操作或聽感即可。工程錯誤、音樂判斷與實體裝置驗證會分開記錄，不要求使用者逐小節填滿才可繼續開發。
 

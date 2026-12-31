@@ -1,0 +1,22 @@
+{
+  "about": "Changes to example.json. The checker and the App must agree on every one.",
+  "accepted": [
+    {"name": "optional fields left out", "remove": ["artist", "recording", "key", "bpm", "notes", "capo", "chords_are"]},
+    {"name": "a chord on each eighth", "set": {"sections": [{"label": "A", "bars": ["C . G . Am . F ."]}]}},
+    {"name": "a chord held into the next bar", "set": {"sections": [{"label": "A", "bars": ["C . . G", ". . C ."]}]}},
+    {"name": "three beats", "set": {"time_signature": "3/4", "sections": [{"label": "A", "bars": ["C", "C . G", "Cmaj7"]}]}}
+  ],
+  "rejected": [
+    {"name": "another format", "set": {"format": "other"}},
+    {"name": "no source", "set": {"sources": []}},
+    {"name": "no sections", "set": {"sections": []}},
+    {"name": "three chords that do not fit four beats", "set": {"sections": [{"label": "A", "bars": ["C G F"]}]}},
+    {"name": "not a chord", "set": {"sections": [{"label": "A", "bars": ["H7"]}]}},
+    {"name": "an empty bar", "set": {"sections": [{"label": "A", "bars": [" "]}]}},
+    {"name": "nothing to repeat", "set": {"sections": [{"label": "A", "bars": ["%", "C"]}]}},
+    {"name": "nothing to hold", "set": {"sections": [{"label": "A", "bars": [". . C ."]}]}},
+    {"name": "no meter", "remove": ["time_signature"]},
+    {"name": "shapes without a capo", "remove": ["capo"]},
+    {"name": "too many repeats", "set": {"sections": [{"label": "A", "bars": ["C"], "repeat": 500}]}}
+  ]
+}

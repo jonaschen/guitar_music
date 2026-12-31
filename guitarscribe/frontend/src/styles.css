@@ -1301,3 +1301,14 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .beat-shift-chords { position: absolute; inset: 26px 0 6px; pointer-events: none; }
 .beat-shift-chord { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 8px 5px; overflow: hidden; white-space: nowrap; border: 1px solid var(--accent); border-left-width: 4px; border-radius: 4px; background: rgba(255, 209, 102, .16); font-weight: 700; }
 .beat-shift .beat-grid-actions { margin-top: .5rem; }
+
+/* PBI-19: a chart from the web laid over the recording. */
+.chart-compare { margin: .5rem 0 .75rem; }
+.chart-compare summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; }
+.chart-compare textarea { display: block; width: 100%; box-sizing: border-box; font-size: 16px; }
+.chart-compare a { color: inherit; overflow-wrap: anywhere; }
+.chart-compare input[type="file"] { display: block; max-width: 100%; }
+.chart-compare-list { list-style: none; margin: .5rem 0; padding: 0; }
+.chart-compare-list li { display: flex; gap: .5rem; align-items: center; justify-content: space-between; border-bottom: 1px solid #68717c; }
+.chart-compare-list label { flex: 1; min-width: 0; min-height: 44px; display: flex; gap: .6rem; align-items: center; overflow-wrap: anywhere; }
+.chart-compare-list input { flex: none; width: 22px; height: 22px; }

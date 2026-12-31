@@ -1,0 +1,20 @@
+{
+  "format": "guitarscribe-chart",
+  "version": 1,
+  "title": "範例（自編和弦，不是真歌）",
+  "artist": "",
+  "recording": "錄音室版",
+  "key": "G",
+  "chords_are": "shape",
+  "capo": 2,
+  "bpm": 96,
+  "time_signature": "4/4",
+  "bar_lines": "estimated",
+  "sources": [{"title": "範例來源", "url": "https://example.com/chart"}],
+  "sections": [
+    {"label": "前奏", "bars": ["G", "C"], "repeat": 2},
+    {"label": "主歌", "bars": ["G", "D/F#", "Em . . D", "C D", "%"]},
+    {"label": "副歌", "bars": ["C", "D", "N.C."], "unsure": "兩份譜的最後一小節不同"}
+  ],
+  "notes": ["兩份譜的主歌一致"]
+}

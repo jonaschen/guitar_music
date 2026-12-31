@@ -1,0 +1,6 @@
+interface:
+  display_name: "抓譜給 GuitarScribe 校正"
+  short_description: "上網找歌曲的和弦譜，整理成可匯入的檔案"
+  default_prompt: "使用 $song-chart，幫我找這首歌的和弦譜，整理成 GuitarScribe 可以匯入的檔案。"
+policy:
+  allow_implicit_invocation: true
