@@ -10,13 +10,18 @@ export function ChartCompare({score,onListen,onCommit}:Props){
   const [raw,setRaw]=useState(''),[chart,setChart]=useState<SongChart|null>(null),[error,setError]=useState(''),[done,setDone]=useState(''),[copied,setCopied]=useState('');
   const [ticks,setTicks]=useState<{score:SongScore;by:Record<number,boolean>}>({score,by:{}});
   // Always against the score of now, also after an undo or an edit.
-  const result=useMemo(()=>chart&&compareChart(score,chart),[chart,score]);
+  const [start,setStart]=useState<number|null>(null),[empty,setEmpty]=useState(false);
+  const result=useMemo(()=>chart&&compareChart(score,chart,{start:start??undefined,empty}),[chart,score,start,empty]);
   const by=ticks.score===score?ticks.by:{},prompt=chartPrompt(score.song.title);
-  const read=(text:string)=>{const r=parseChart(text);setDone('');if('error' in r){setError(r.error);setChart(null);}else{setError('');setChart(r.chart);}};
+  const read=(text:string)=>{const r=parseChart(text);setDone('');setStart(null);setEmpty(false);if('error' in r){setError(r.error);setChart(null);}else{setError('');setChart(r.chart);}};
   const copy=async()=>{try{await navigator.clipboard.writeText(prompt);setCopied('已複製，貼給能上網的 AI（例如 Gemini、Claude）。');}catch{setCopied('無法自動複製，請長按下面的文字全選複製。');}};
   const found=result&&!('error' in result)?result:null,differ=found?.bars.filter(b=>!b.same)??[],chosen=differ.filter(b=>by[b.bar]??b.picked).map(b=>b.bar);
   const apply=()=>{if(!found)return;
     if(onCommit(score,applyChart(score,found,chosen)))setDone(`已改 ${chosen.length} 個小節，可按「復原」一次還原。`);else setError('工作譜已改變，請再按一次。');};
+  // Bars that may begin the chart, and how many come before the one it begins at.
+  const bars=found?[...found.bars.map(b=>b.bar),...found.unmatched].sort((a,b)=>a-b):[],begins=start??found?.begins?.bar??bars[0],place=bars.indexOf(begins);
+  const put=(bar:number|null)=>{setDone('');setTicks({score,by:{}});setStart(bar);if(bar===null||bar===bars[0])setEmpty(false);};
+  const tickAll=(on:boolean)=>setTicks({score,by:Object.fromEntries(differ.map(b=>[b.bar,on]))});
   const summary=!found?'':!found.fits?'這份譜和錄音對不太起來：可能是別的版本、拍格還沒對好，或譜不對。下面都沒有先勾選。'
     :`${found.bars.length} 個小節對得上譜，${differ.length?`其中 ${differ.length} 個小節不同`:'和弦都和譜一樣'}。`;
   return <details className="chart-compare" role="group" aria-label="用網路上的譜校正和弦">
@@ -36,9 +41,17 @@ export function ChartCompare({score,onListen,onCommit}:Props){
       {found.shift?<p>譜和這首歌的調不同，已把譜升高 {found.shift} 個半音再對照。</p>:null}
       {chart.estimated?<p>這份譜沒有小節線，小節是推估的，換和弦的位置要多留意。</p>:null}
       {found.tempo?<p>{found.tempo}</p>:null}
+      <div className="chart-start" role="group" aria-label="譜的開頭">
+        <p>{found.begins?`現在譜的「${found.begins.section}」第 ${found.begins.line} 小節放在歌曲第 ${found.begins.bar} 小節。`:'譜上沒有一段對得上。'}開頭不對時（例如譜少了前面的空白小節），在這裡改譜從歌曲第幾小節開始：</p>
+        <div className="beat-grid-actions"><button type="button" aria-label="譜往前一小節" disabled={place<=0} onClick={()=>put(bars[place-1])}>−</button>
+          <label><select aria-label="譜從第幾小節開始" value={start??''} onChange={e=>put(e.target.value?Number(e.target.value):null)}><option value="">自動</option>{bars.map(b=><option key={b} value={b}>第 {b} 小節</option>)}</select></label>
+          <button type="button" aria-label="譜往後一小節" disabled={place<0||place>=bars.length-1} onClick={()=>put(bars[place+1])}>＋</button></div>
+        {start!==null&&place>0?<label className="chart-empty"><input type="checkbox" aria-label={`前面 ${place} 小節當成空白`} checked={empty} onChange={e=>{setTicks({score,by:{}});setEmpty(e.target.checked);}}/> 前面 {place} 小節當成空白（拿掉那裡辨識到的和弦）</label>:null}
+      </div>
       {found.unmatched.length?<p>譜上沒有的小節（不會改）：{ranges(found.unmatched)}</p>:null}
       {chart.notes.length?<ul>{chart.notes.map((n,i)=><li key={i}>{n}</li>)}</ul>:null}
       {differ.length?<>
+        <div className="beat-grid-actions"><button type="button" onClick={()=>tickAll(true)}>全部勾選</button><button type="button" onClick={()=>tickAll(false)}>全部不選</button></div>
         <ul className="chart-compare-list">{differ.map(b=><li key={b.bar}>
           <label><input type="checkbox" aria-label={`Bar ${b.bar}：${b.now} 改成 ${b.chart}`} checked={by[b.bar]??b.picked} onChange={e=>setTicks({score,by:{...by,[b.bar]:e.target.checked}})}/>
             <span><b>{b.bar}</b> {b.section}　{b.now} → <strong>{b.chart}</strong>{b.manual?'（你改過）':''}{b.heard?'（辨識時也考慮過）':''}{b.unsure?`（來源不確定：${b.unsure}）`:''}</span></label>

@@ -22,7 +22,7 @@ export function beatNumberAt(beats:Beats,i:number,perBar:number){
 }
 
 /** The even grid the beats lie on; null when they are uneven, so that a hand-corrected or drifting grid is never flattened. */
-function evenGrid(score:SongScore,perBar:number):ConstantGrid|null{
+export function evenGrid(score:SongScore,perBar:number):ConstantGrid|null{
   if(!regular(score.beats,perBar))return null;
   if(score.provenance.tempo_map_version===MANUAL_GRID_VERSION)return gridFromScore(score);
   const beats=score.beats,step=(beats.at(-1)!.time-beats[0].time)/(beats.length-1),down=beats.findIndex(b=>b.beat===1);

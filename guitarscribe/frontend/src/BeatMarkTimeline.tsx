@@ -1,7 +1,7 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {beatSeconds, firstDownbeat, tempoName, type ConstantGrid} from './constantBeatGrid';
 import {energyEnvelope, gridFromMarks, type MarkFit} from './beatMarks';
-import {loadSpectrumAudio} from './spectrumAudioLoader';
+import {useLowEnd, useMarkKey} from './useLowEnd';
 
 const BUCKETS = 400;
 const stamp = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -21,41 +21,16 @@ function gridLines(grid: ConstantGrid, start: number, end: number) {
 /** PBI-07h: a timeline of the loop where beats are marked by ear (button / space) or by eye (click a peak). */
 export function BeatMarkTimeline({api, job, duration, window: view, grid, playhead, onApply, onMarkNow}: Props) {
   const [marks, setMarks] = useState<number[]>([]), [fit, setFit] = useState<MarkFit | null>(null);
-  const [energy, setEnergy] = useState<number[] | null>(null), [note, setNote] = useState('');
+  const [note, setNote] = useState('');
   const playheadRef = useRef(playhead); playheadRef.current = playhead;
   const length = view.end - view.start, at = (t: number) => `${((t - view.start) / length) * 100}%`;
   const add = (t: number) => { setFit(null); setMarks(m => [...m, +t.toFixed(3)]); };
   useEffect(() => { onMarkNow?.(() => add(playheadRef.current)); }, [onMarkNow]);
 
-  useEffect(() => {
-    setEnergy(null); setNote('');
-    if (!job) return;
-    const controller = new AbortController(), endpoint = `${api}/api/v1/jobs/${encodeURIComponent(job)}`;
-    void (async () => {
-      try {
-        const r = await fetch(`${endpoint}/root-practice`, {signal: controller.signal});
-        const fingerprint = r.ok ? (await r.json())?.document?.source?.fingerprint : null;
-        if (typeof fingerprint !== 'string') throw Error();
-        const slice = await loadSpectrumAudio({url: `${endpoint}/root-practice/audio/spectrum?fingerprint=${fingerprint}`,
-          fallbackUrl: `${endpoint}/root-practice/audio?fingerprint=${fingerprint}`, sourceDuration: duration,
-          minTime: view.start, maxTime: view.end, focused: true, forceRefresh: false, signal: controller.signal});
-        if (!controller.signal.aborted) setEnergy(energyEnvelope(slice.channels, slice.rate, slice.offset, view.start, view.end, BUCKETS));
-      } catch { if (!controller.signal.aborted) setNote('聲音圖暫時無法載入；仍可邊聽邊標。'); }
-    })();
-    return () => controller.abort();
-  }, [api, job, duration, view.start, view.end]);
-
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null, tag = target?.tagName;
-      if (e.code !== 'Space' || e.repeat || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      // A focused button (e.g. play, just pressed) must not be pressed again by space: space marks a beat here.
-      e.preventDefault(); if (tag === 'BUTTON') target!.blur();
-      add(playheadRef.current);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
+  const {slice, failed} = useLowEnd(api, job, duration, view);
+  const energy = useMemo(() => slice ? energyEnvelope(slice.channels, slice.rate, slice.offset, view.start, view.end, BUCKETS) : null, [slice]);
+  useEffect(() => { setNote(failed ? '聲音圖暫時無法載入；仍可邊聽邊標。' : ''); }, [failed, view.start, view.end]);
+  useMarkKey(useCallback(() => add(playheadRef.current), []));
 
   const visible = marks.filter(t => t >= view.start && t <= view.end);
   return <div className="beat-timeline" role="group" aria-label="拍點時間軸">

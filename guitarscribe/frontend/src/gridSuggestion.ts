@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import type {SongScore} from './types';
 import {sourceJobId} from './scoreVersion';
 import type {ChordTimes} from './barAlignment';
-import {beatGap, beatSeconds, gridFromScore, isHandGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
+import {BAR_MARKS_VERSION, beatGap, beatSeconds, gridFromScore, isHandGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 
 /** The steady grid closest to the analysed beats, with what supports it. Nothing is saved until the player applies it. */
 export type GridSuggestion={grid:ConstantGrid;firstBeatSure:boolean;beatsOnGrid:number;beatsBetween:number;beatsTotal:number;
@@ -35,7 +35,9 @@ function alreadyOnBeats(score:SongScore,grid:ConstantGrid){
 
 /** Asks for songs without a grid or with one set by hand; older jobs work too, because their beats were kept. */
 export function useGridSuggestion(score:SongScore|null,api:string):Loaded{
-  const asks=score?.analysis.timing_status==='unmetered'||isHandGrid(score?.provenance.tempo_map_version);
+  // Laid out by hand from the recording: only the analysed chord times are still of use.
+  const marked=score?.provenance.tempo_map_version===BAR_MARKS_VERSION;
+  const asks=score?.analysis.timing_status==='unmetered'||isHandGrid(score?.provenance.tempo_map_version)||marked;
   const job=score&&asks?sourceJobId(score):undefined;
   const duration=score?.song.duration_seconds??0,offset=score?.song.source_start_seconds??0,key=`${job}:${duration}:${offset}`;
   const [loaded,setLoaded]=useState<{key:string;data:Loaded}|null>(null);
@@ -48,5 +50,5 @@ export function useGridSuggestion(score:SongScore|null,api:string):Loaded{
     return ()=>controller.abort();
   },[job,duration,offset,key,api]);
   const {suggestion,chordTimes}=job&&loaded?.key===key?loaded.data:{suggestion:null,chordTimes:undefined};
-  return {suggestion:score&&suggestion&&!alreadyOnBeats(score,suggestion.grid)?suggestion:null,chordTimes};
+  return {suggestion:score&&suggestion&&!marked&&!alreadyOnBeats(score,suggestion.grid)?suggestion:null,chordTimes};
 }

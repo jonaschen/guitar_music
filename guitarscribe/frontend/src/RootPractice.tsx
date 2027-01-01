@@ -9,7 +9,7 @@ import {RootReusePanel} from './RootReusePanel';
 import {RootStructureNav,type PracticeSection} from './RootStructureNav';
 import {RootSpectrogram} from './RootSpectrogram';
 import {regridRoots,subdivideRootBar,rootSegmentLabel} from './rootMetricalSegments';
-import {MOVED_BARS_VERSION} from './constantBeatGrid';
+import {BAR_MARKS_VERSION,MOVED_BARS_VERSION} from './constantBeatGrid';
 import {rootGridFromScore,validRootGrid,type RootGrid} from './rootPracticeGrid';
 import type {StudioBar,StudioStateSnapshot} from './studioHarmonyTiming';
 import {useRootPractice} from './useRootPractice';
@@ -99,11 +99,14 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
         if(controller.signal.aborted||ws?.job_id!==job||!ws?.score?.provenance)return;
         working.current={revision:ws.revision_id,score:ws.score};setWorkingLoaded(true);
         setScoreGrid(rootGridFromScore(ws.score));
-        if(ws.score.provenance.tempo_map_version===MOVED_BARS_VERSION)setGridNotice('和弦譜有拍數較少的小節；這一頁的小節線不會跟著改，那之後的小節號和重拍會和和弦譜不同。');
+        setChordSheet({chords:ws.score.chords??[],bars:ws.score.analysis?.timing_status==='unmetered'?[]:(ws.score.beats??[]).filter((b:any)=>b.beat===1).map((b:any)=>({number:b.measure,start:b.time}))});
+        if(ws.score.provenance.tempo_map_version===BAR_MARKS_VERSION)setGridNotice('和弦譜的小節線是依標線排的，速度會變；這一頁仍用整首同速的小節線，越往後可能越對不上和弦譜。');
+        else if(ws.score.provenance.tempo_map_version===MOVED_BARS_VERSION)setGridNotice('和弦譜有拍數較少的小節；這一頁的小節線不會跟著改，那之後的小節號和重拍會和和弦譜不同。');
       }catch{/* Without a working score the root page keeps its own grid. */}
     })();
     return()=>controller.abort();
   },[api,job]);
+  const [chordSheet,setChordSheet]=useState<{chords:{id:string;symbol:string;start:number;end:number}[];bars:{number:number;start:number}[]}|null>(null);
   const autoGrid=useRef(''),[gridNotice,setGridNotice]=useState('');
   const range={start:rangeStart.trim()?Number(rangeStart):NaN,end:rangeEnd.trim()?Number(rangeEnd):NaN};
   const rangeValid=!!doc&&Number.isFinite(range.start+range.end)&&range.start>=0&&range.end<=doc.source.duration&&range.end-range.start>=.08;
@@ -343,7 +346,7 @@ export function RootPractice({job,title,api,onClose}:{job:string;title:string;ap
       {scoreSyncNote?<p role="status" className="root-grid-synced">{scoreSyncNote}</p>:null}
       {doc.grid&&gridChanged?<div role="alert" aria-label="拍格需要確認" className="root-problem">拍格已改動，採用前請預覽並套用分段。<button onClick={()=>{showTools(true);toolsPanel.current?.scrollIntoView({block:'nearest'});}}>調整並套用拍格</button></div>:null}
       <div className="root-workspace">
-      <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} workingChords={studioChords} studioBars={studioBars} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
+      <RootSpectrogram key={`spectrum-${doc.source.fingerprint}`} document={doc} api={api} sheet={chordSheet} workingChords={studioChords} studioBars={studioBars} position={position} playing={audioState==='playing'} range={range} grid={gridSettings}
         onSeek={seekVisual} onRange={(start,end)=>editRange(String(start),String(end))}
         onPlay={playVisualRange} onPause={()=>player.stop()} onUseSelectedRange={()=>{if(segment)editRange(String(segment.start),String(segment.end));}} selectedId={selected} playbackControls={toolsOpen}/>
       <section className="root-listen" aria-label="當段聽辨">

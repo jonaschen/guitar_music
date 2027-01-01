@@ -110,7 +110,7 @@ test('PBI-16f the listening tells when the original comes 60 ms late or somethin
 test('PBI-16f the section page plays the original alone, stays inside A–B, and falls silent when paused',async({page})=>{
   test.setTimeout(120000);const ear=await recordSound(page),problems:string[]=[];await serve(page);
   // This page uses the browser's own player; lead it past the recorder.
-  await page.addInitScript(()=>{const play=HTMLMediaElement.prototype.play,led=new WeakSet<HTMLMediaElement>();HTMLMediaElement.prototype.play=function(){if(!led.has(this)){led.add(this);const context=new AudioContext();context.createMediaElementSource(this).connect(context.destination);void context.resume();}return play.call(this);};});
+  await page.addInitScript(()=>{const play=HTMLMediaElement.prototype.play,led=new WeakSet<HTMLMediaElement>();HTMLMediaElement.prototype.play=function(){if(!led.has(this)){led.add(this);const context=new AudioContext();context.createMediaElementSource(this).connect(context.destination);/* Until the recorder runs, the player's first sound would be lost to it. */return context.resume().then(()=>play.call(this));}return play.call(this);};});
   await page.goto(`/?practice=chords&job=loud-job&structure=verse&structure_source=${source.fingerprint}&section_start=${A}&section_end=${B}`);
   await expect(page.getByRole('heading',{name:'已鎖定：主歌',exact:true})).toBeVisible({timeout:20000});
   const start=page.getByRole('button',{name:'播放原曲範圍',exact:true}),pause=page.getByRole('button',{name:'暫停原曲',exact:true});
