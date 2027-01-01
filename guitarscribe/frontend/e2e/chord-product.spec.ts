@@ -3242,3 +3242,43 @@ test('PBI-18b the later half is dragged alone on a phone, the short bar is named
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.getByText('練習與編輯',{exact:true}).click();await page.getByRole('button',{name:'復原',exact:true}).click();await expect(summary).not.toContainText('第 4 小節 2 拍');
 });
+
+// BUG-SHIFTVIEW-01 (PO 2027-01-01): correcting later bars, the controls were out of sight of the sheet and the strip showed other chords.
+const driftingSong=()=>{
+  // Beats drift, as analysed ones do; names are long, and some chords last over a bar line.
+  const beats=Array.from({length:160},(_,i)=>({time:+(.3+i*.5+Math.sin(i/25)*.6).toFixed(3),beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),names=['C#m7','F#m7b5','B7sus4','Emaj7','A'],at=(i:number)=>beats[i]?.time??81;
+  const starts=[0,...Array.from({length:60},(_,k)=>2+Math.floor(k*2.6))];
+  return {...score,song:{...score.song,duration_seconds:81},beats,chords:starts.map((b,i)=>({...score.chords[0],id:`l${i}`,start:at(b),end:at(starts[i+1]??160),symbol:names[i%5]}))} as any;
+};
+for(const size of [{width:320,height:740},{width:390,height:844},{width:1280,height:800}])test(`BUG-SHIFTVIEW-01 later bars are corrected with the sheet in sight (${size.width} px)`,async({page})=>{
+  const song=driftingSong();await page.setViewportSize(size);await setup(page,song);
+  const group=page.getByRole('group',{name:'和弦左右移拍',exact:true}),area=group.getByLabel('左右拖拉和弦',{exact:true});await group.getByText('和弦差一兩拍？左右拖拉').click();
+  const bar=(n:number)=>page.getByLabel(`Bar ${n}`,{exact:true}),dock=page.locator('.beat-shift-dock');
+  const inSight=async(n:number)=>{const b=(await bar(n).boundingBox())!,top=(await dock.boundingBox())!.y;return b.y>=0&&b.y+b.height<=top+1;};
+  const shownBars=async()=>(await area.locator('.beat-shift-line b').allInnerTexts()).map(t=>Number(t.match(/\d+/)![0]));
+  /** The strip names the same chords, in the same order, as the sheet does for the same bars. */
+  const same=async()=>{const bars=await shownBars();expect(bars.length).toBeGreaterThan(0);const sheet:string[]=[];let whole=0;
+    for(const n of bars){if(n===bars.at(-1))whole=sheet.length;for(const id of await bar(n).locator('button[data-chord-id]').evaluateAll(e=>e.map(x=>(x as HTMLElement).dataset.chordId!)))if(sheet.at(-1)!==id)sheet.push(id);}
+    // After a short bar the strip ends within the last of its bars.
+    const names=(await area.locator('.beat-shift-name').allInnerTexts()).map(t=>t.replace(' —',''));expect(names.length).toBeGreaterThanOrEqual(bars.length>2?whole:sheet.length);
+    expect(names).toEqual(sheet.slice(0,names.length).map(id=>song.chords.find((c:any)=>c.id===id).symbol));
+    const box=(await area.boundingBox())!;for(const n of await area.locator('.beat-shift-name').all()){const b=(await n.boundingBox())!;expect(b.x).toBeGreaterThanOrEqual(box.x-1);expect(b.x+b.width).toBeLessThanOrEqual(box.x+box.width+1);}};
+  await expect.poll(()=>inSight(1)).toBe(true);await same();
+  // Scrolled to later bars, the strip shows those.
+  await bar(24).evaluate(e=>window.scrollBy(0,e.getBoundingClientRect().top-10));await expect.poll(async()=>(await shownBars())[0]).toBeGreaterThan(18);
+  const [now]=await shownBars();expect(await inSight(now)).toBe(true);await same();
+  for(let i=0;i<3;i++){const [last]=await shownBars();await group.getByRole('button',{name:'看後面的小節',exact:true}).click();await expect.poll(async()=>(await shownBars())[0]).toBe(last+2);await expect.poll(()=>inSight(last+2)).toBe(true);await same();}
+  // Moved as a whole from here, the player is told that the bars before moved too.
+  await group.getByRole('button',{name:'和弦往左一拍',exact:true}).click();await expect(group.getByRole('status')).toContainText('前面的小節也一起移了');
+  await group.getByRole('button',{name:'復原移拍',exact:true}).click();await expect(group.getByRole('status')).not.toContainText('前面的小節也一起移了');
+  // From the bar in sight on; the effect shows on the sheet, and is taken back beside the controls.
+  await group.getByLabel('移動範圍',{exact:true}).selectOption('from');const from=Number(await group.getByLabel('從第幾小節開始',{exact:true}).inputValue());expect(from).toBeGreaterThan(18);await same();
+  const head=await bar(from).innerText(),before=await bar(3).innerText();
+  await group.getByRole('button',{name:'和弦往左一拍',exact:true}).click();await expect(group.getByRole('status')).toContainText(`第 ${from} 小節起已往左移 1 拍`);
+  await expect.poll(()=>inSight(from)).toBe(true);expect(await bar(from).innerText()).not.toBe(head);expect(await bar(3).innerText()).toBe(before);await same();
+  await group.getByRole('button',{name:'復原移拍',exact:true}).click();await expect.poll(()=>bar(from).innerText()).toBe(head);await expect(group.getByRole('button',{name:'復原移拍',exact:true})).toBeDisabled();await same();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  // The last bars can be scrolled free of the panel, and the panel goes away.
+  await bar(40).evaluate(e=>window.scrollBy(0,e.getBoundingClientRect().top-10));expect(await inSight(40)).toBe(true);
+  await group.getByRole('button',{name:'收起',exact:true}).click();await expect(dock).toBeHidden();await expect(page.locator('.shift-shown')).toHaveCount(0);
+});

@@ -19,6 +19,7 @@ import {measureLayout} from './measureLayout';
 import {ADD_BUTTON,NAME_OVERHANG,placeNames,useNameSizes} from './chordRows';
 import {insertionStarts} from './chordInsertion';
 import type {ChordEditScope} from './chordSlice';
+import type {ShiftView} from './BeatShift';
 import {openingRange,structureOpening} from './songOpening';
 
 type Props=ComponentProps<typeof AccompanimentReview> & {
@@ -26,13 +27,14 @@ type Props=ComponentProps<typeof AccompanimentReview> & {
   /** True while the beat-grid panel is being auditioned: keep it in view, do not follow chords. */ holdScroll?:boolean;
   /** Hear the original from start to end with a tick at each marked time. */ onPlayAround?:(start:number,end:number,marks:number[])=>void;
   /** Hear written notes from start to end, with or without the recording. */ onPlayTune?:(tones:MelodyTone[],start:number,end:number,withSource:boolean)=>void;
+  /** Bars on show in the panel for moving chords, which covers the bottom of the screen. */ shifting?:ShiftView|null;
   speed?:number; onSpeed?:(rate:number)=>void;
   /** Editing: open the add-chord panel for a bar with free space. */ onAddChord?:(scope:ChordEditScope)=>void;
 } & ScoreWrites;
 export function ChordSongPage(props:Props){
   return <SongNotesProvider score={props.score} onScoreChange={props.onScoreChange} onScoreMigrate={props.onScoreMigrate}>{props.score.analysis.timing_status==='unmetered'||!fullNotePositions(props.score,readingBars(props.score)).length ? <ChordTimelinePage {...props}/> : <MeteredChordSongPage {...props}/>}</SongNotesProvider>;
 }
-function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange,onPlayTune,onPlayAround}:Props){
+function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,guitarVolume,onVolume,onPlay,onStop,onTools,onEditChord,playbackControls,keyControls,secondaryActions,editPanel,fingeringGuide,gridControl,holdScroll,shifting,speed=1,onSpeed,readPlaybackTime,onAddChord,onScoreChange,onPlayTune,onPlayAround}:Props){
   const notes=useSongNotes();
   const bars=useMemo(()=>readingBars(score),[score]);
   const positions=useMemo(()=>fullNotePositions(score,bars),[score,bars]);
@@ -51,8 +53,8 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     const element=Array.from(sheetRef.current?.querySelectorAll<HTMLButtonElement>('button[data-chord-id]')??[]).find(el=>el.dataset.chordId===current.id&&playhead>=Number(el.dataset.start)&&playhead<Number(el.dataset.end));
     if(!element)return;
     const key=`${current.id}|${element.dataset.start}`;
-    if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=transportRef.current?.getBoundingClientRect().bottom??0;
-    if(rect.top<top+16||rect.bottom>innerHeight-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
+    if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=Math.max(0,transportRef.current?.getBoundingClientRect().bottom??0),bottom=document.querySelector('.beat-shift[open] .beat-shift-dock')?.getBoundingClientRect().top??innerHeight;
+    if(rect.top<top+16||rect.bottom>bottom-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
   },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking,writing]);
 
 
@@ -126,9 +128,9 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const toggleGuide=()=>{const on=!guide;setGuide(on);try{localStorage.setItem('guitarscribe.chordGuide',on?'on':'off');}catch{/* Works for this visit only. */}};
   const toggleMarking=()=>{if(preparing||playing&&mode!=='guitar'){onStop();return;}const targetMode='source' as const;setMode('source');const from=readPlaybackTime?.()??playhead;onPlay(targetMode,0,score.song.duration_seconds,false,from>=score.song.duration_seconds?0:from);};
   const replayMarking=(from:number)=>{const targetMode='source' as const;setMode('source');onStop();onPlay(targetMode,0,score.song.duration_seconds,false,from);};
-  return <section className="song-sheet" aria-label="和弦核對">
+  return <section className={`song-sheet${shifting?' shifting':''}`} aria-label="和弦核對">
     {score.provenance.parameters?.timing_candidate && score.provenance.parameters?.timing_candidate_confirmed !== true ? <p className="sheet-hint" role="note">拍格試驗稿 · 拍子尚待確認；原稿保留，和弦內容與時間未改。</p> : null}
-    <div className="timeline-transport" style={notes?.marking||writing?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
+    <div className="timeline-transport" style={notes?.marking||writing||shifting?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
       <button className="primary-action" type="button" disabled={unavailable && !playing && !preparing} onClick={()=>playing||preparing?onStop():play(playhead>=start&&playhead<end?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>
       <label>聲音 <select aria-label="播放聲音" value={mode} onChange={e=>change(()=>setMode(e.target.value as ReviewMode))}><option value="mix">原曲＋吉他</option><option value="source">原曲（原調）</option><option value="guitar">吉他</option></select></label>
       <label title="放慢或加快，音高不變">速度 <select aria-label="播放速度" value={speed} onChange={e=>change(()=>onSpeed?.(Number(e.target.value)))}>{SPEEDS.map(n=><option key={n} value={n}>{Math.round(n*100)}%</option>)}</select></label>
@@ -177,7 +179,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
         }):[],places=nameSizes&&placeNames(boxes,nameSizes.bar+(canAdd?-ADD_BUTTON:NAME_OVERHANG)),rows=places?Math.max(...places.map(p=>p.row))+1:1;
         // One row is as high as a bar whose names all fit.
         const rowHeight=nameSizes?Math.max(rows>1?0:44,nameSizes.line+(guide&&!editing?nameSizes.small:0)+4):0;
-        return <div className={`notation-measure${active?' current-measure':''}`} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
+        return <div className={`notation-measure${active?' current-measure':''}${shifting?.bars.includes(bar.number)?' shift-shown':''}${shifting?.from===bar.number?' shift-from':''}`} data-bar={bar.number} key={`${bar.number}-${bar.start}`} aria-label={barName(bar.number)}>
           {sectionLabel(bar.number,barIndex)?<span className="measure-section" aria-label="段落">{sectionLabel(bar.number,barIndex)}</span>:null}
           <button type="button" className="measure-number" aria-label={`從 ${barName(bar.number)} 播放`} title="從這一小節播放" disabled={unavailable||preparing} onClick={()=>playNote(bar.start)}>{bar.number===0?'起始':bar.number}</button>
           <div className={`measure-chords${places?' stagger':''}`} style={places?{minHeight:rows*rowHeight+12}:undefined}>{entries.length?entries.flatMap((c,i)=>{
