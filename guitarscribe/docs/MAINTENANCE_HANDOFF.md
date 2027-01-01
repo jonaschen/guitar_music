@@ -5,13 +5,12 @@
 ## 現在狀態（2027-01-01）
 
 - **分工**：新功能與修正由雲端 session（Antigravity 或 Claude Code）開 PR；本機只做真歌試走、部署和備份。雲端接手先讀 [開發交接給雲端](Cloud_Handover_2026-12-27.md)。
-- **線上**：`releases/2027-01-01-v1`（App `9b952fe`），VM 休息中，剩 64,447 秒。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
-- **剛完成**：部署 [PR 18](https://github.com/jonaschen/guitar_music/pull/18)–[21](https://github.com/jonaschen/guitar_music/pull/21)：忙的時候第一個和弦不再晚（`BUG-LATECHORD-01`）、和弦左右拖拉移拍（`PBI-18`、從某小節起 `PBI-18b`）、請 AI 找譜校正和弦（`PBI-19`）、試走工具修正（`PBI-16g`）。含後端，無 schema 變更。真歌試走 15 通過、5 略過（聲音檢查只跑電腦尺寸），資料與備份相同。證據 `docs/evaluation/cloud-update-2027-01-01-v1.json`。
-- **回退注意**：若有歌用過「從某一小節開始移拍」而產生短小節，回退前要先移回去，否則舊後端播不了節拍伴奏。
-- **試走發現，已修正、尚未部署**：一首歌最後一個段落落在只有 1 拍的末小節，「從某小節起往左移」永遠被拒絕（`BUG-LASTSECTION-01`）。CI 的 `PBI-16f` 選段頁聲音檢查偶發失敗（播放起點 4.054 秒）已查明是測試工具的問題：錄音工具在播放的同時才啟動，漏掉開頭約 50 毫秒；已改成啟動後才播放，App 沒有問題。
-- **還沒驗證**：真正的 iPhone；沒有用耳朵聽；`PBI-19` 沒有用真的譜比對過。
-- **送審、等待部署**（只有前端，無 schema 變更）：`BUG-SHIFTVIEW-01` 移拍操作列固定在側邊（手機在下方）、和弦顯示與譜一致（[PR 22](https://github.com/jonaschen/guitar_music/pull/22)）；`PBI-07i` 在低頻圖上標小節線重排整首；`BUG-TWOCHORDS-01` 低頻圖頁也顯示和弦譜的和弦。`PBI-19b` 可手動指定匯入的譜從第幾小節開始、前面當成空白。回退到舊版前端時，依標線排的歌仍能開，只是拍格列會顯示平均速度。
-- **下一項**：請 PO 試用移拍與和弦校正。Cloud Run gateway 等 PO 決定何時更新。
+- **線上**：`releases/2027-01-01-v2`（App `9770120`），VM 休息中，剩 55,509 秒。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
+- **剛完成**：部署 [PR 22](https://github.com/jonaschen/guitar_music/pull/22)、[23](https://github.com/jonaschen/guitar_music/pull/23)：移拍操作列固定並與譜一致（`BUG-SHIFTVIEW-01`）、低頻圖上標小節線重排（`PBI-07i`）、低頻圖頁顯示和弦譜的和弦（`BUG-TWOCHORDS-01`）、指定譜的開頭（`PBI-19b`）、末段落可往左移（`BUG-LASTSECTION-01`）。只有前端，無 schema 變更。真歌試走 14 通過、5 略過、1 沒過（走查工具過時，`PBI-16h`），資料與備份相同。證據 `docs/evaluation/cloud-update-2027-01-01-v2.json`。
+- **回退注意**：若有歌用過「從某一小節開始移拍」而產生短小節，回退到 `2026-12-28-v1` 或更早前要先移回去，否則舊後端播不了節拍伴奏。回退到 `2027-01-01-v1` 時，依標線排的歌仍能開，只是拍格列會顯示平均速度。
+- **走查工具待修（交雲端）**：`PBI-16h`，拍格頁沒改任何值時 App 現在照存下的拍點打拍，`e2e/soundWalk.ts` 仍拿等速拍格比對，分析拍點的歌會誤報。
+- **還沒驗證**：真正的 iPhone；沒有用耳朵聽；`PBI-19` 沒有用真的譜比對過；`PBI-07i`、`PBI-19b` 沒有用真歌試。
+- **下一項**：請 PO 試用移拍面板、標小節線與和弦校正。Cloud Run gateway 等 PO 決定何時更新。
 - **本機每次開工**：先看回報 `activity_timeline.py --hours 72 --reports`。
 
 ## 各版說明
@@ -20,6 +19,9 @@
 
 ## 現用版本摘要
 
+- app：`977012090cb40c1d68db82a7e7f6ea3ca46630f6`，`releases/2027-01-01-v2`（SHA256 `543de6065fa7030207640308ae5927faeaf1accb6354fe60ea6bfacca39c0c5c`，2,127,024 bytes；遠端 CI run `53130845902`）。前版 2027-01-01-v1 程式保留於 VM `/srv/guitarscribe/releases/2027-01-01-v2/previous`；無 schema 變更。
+- 2027-01-01 v2 備份：更新前 `20270101T130626Z`、更新後 `20270101T131152Z`、停機前 `20270101T131535Z`。
+- 以下為前一版（2027-01-01-v1）紀錄：
 - app：`9b952fe6caf5ff525a48cfb5c0965572101cfb82`，`releases/2027-01-01-v1`（SHA256 `def76a706f14909c058fe69eaa82cebf37f8a7ae84666a7c851e2fb7e1b2a5b4`，2,115,010 bytes；遠端 CI run `53052401144`）。前版 2026-12-28-v1 程式保留於 VM `/srv/guitarscribe/releases/2027-01-01-v1/previous`。
 - 2027-01-01 v1 備份：更新前 `20270101T000403Z`、更新後 `20270101T001145Z`、停機前 `20270101T001437Z`。
 - 以下為前一版（2026-12-28-v1）紀錄：

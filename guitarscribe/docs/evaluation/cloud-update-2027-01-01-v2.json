@@ -1,0 +1,51 @@
+{
+ "release": "releases/2027-01-01-v2",
+ "commit": "977012090cb40c1d68db82a7e7f6ea3ca46630f6",
+ "sha256": "543de6065fa7030207640308ae5927faeaf1accb6354fe60ea6bfacca39c0c5c",
+ "bytes": 2127024,
+ "previous_commit": "9b952fe6caf5ff525a48cfb5c0965572101cfb82",
+ "ci": {
+  "run": "53130845902",
+  "result": "success"
+ },
+ "real_walk": {
+  "result": "14 passed, 5 skipped (sound checks run on desktop only), 1 failed; all scores equal to backup",
+  "failed": "metered sound, beat clicks up to 139.8 ms from the even grid; all 23 flagged clicks are 0.0 ms from the saved beats, which the beat-grid page now plays when nothing was changed (PBI-07i). The previous build passes on the same copy. The walk tool expectation is out of date (PBI-16h).",
+  "also_seen": "2 samples too loud at both volumes 100% in some runs, with the previous build too",
+  "no_song_of_kind": "six_eight",
+  "new_features_on_real_songs": "not walked; covered by CI only"
+ },
+ "apply": {
+  "databases": 6,
+  "files": 188,
+  "saved_progress_unchanged": true,
+  "previous_code": "/srv/guitarscribe/releases/2027-01-01-v2/previous",
+  "refused_first": "twice: an open browser tab sent activity during the backup; applied after the PO closed it"
+ },
+ "backups": {
+  "before": [
+   "backups/manifests/20270101T130626Z-5233e3d38c8f4856a312790b63cc787c.json",
+   "1798809005073985",
+   "75b63cd2589edd4b47702fa3cb49c9da34e0e570f0a3d4ebf30a2f21a74d3ae5"
+  ],
+  "after": [
+   "backups/manifests/20270101T131152Z-3303bbf29ace4d0585e2b38a5ce2fa7c.json",
+   "1798809269830609",
+   "78344afae71fde84e57113b7afc5314aa2ceae826349e688641db8a01c15f075"
+  ],
+  "before_stop": [
+   "backups/manifests/20270101T131535Z-aa1492709f194559916224d89da4a316.json",
+   "1798809492462871"
+  ]
+ },
+ "live_checks": "anonymous 401; page assets equal the packaged ones; every completed song's audio answers Range 206; one chord page and its beat-grid page in a browser with writes blocked: 129 chords, sound picture drawn, no page error; KEEP_SONGS=true; backup timer active",
+ "vm": {
+  "stopped": true,
+  "remaining_seconds": 55509
+ },
+ "not_verified": [
+  "real iPhone",
+  "listening by ear",
+  "bar-line marking and chart start (PBI-07i, PBI-19b) on a real song"
+ ]
+}
