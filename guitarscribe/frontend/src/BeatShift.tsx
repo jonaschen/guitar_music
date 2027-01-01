@@ -80,7 +80,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
     if(!onCommit(score,result.score)){setNotice('工作譜已改變，請再拖一次。');return;}
     if(part&&'bar' in part){
       setFrom(part.bar);showBefore(part.bar,part.score.beats);
-      setNotice(`第 ${first} 小節起已${way(right)}${part.short?`：交界的第 ${part.short.bar} 小節只有 ${part.short.beats} 拍`:'：交界的小節拍數完整'}。前面不變，和弦與原曲的時間也不變。可按「復原」還原。`);
+      setNotice(`第 ${first} 小節起已${way(right)}${part.short?`：交界的第 ${part.short.bar} 小節只有 ${part.short.beats} 拍`:'：交界的小節拍數完整'}。前面不變，和弦與原曲的時間也不變。${part.section?`最後一段「${part.section.name}」原本的小節已放不下，改從第 ${part.section.bar} 小節開始。`:''}可按「復原」還原。`);
       return;
     }
     // The same bar line stays at the left, now at another time in the song.

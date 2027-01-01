@@ -74,7 +74,7 @@ export function moveChordsOverBars(score:SongScore,right:number):{score:SongScor
  * PBI-18b: the same from one bar to the end of the song; what comes before keeps its bar lines. The beats left over or missing
  * where the two meet make one shorter bar, as in a song with an extra half bar. Null `short` when every bar there is full.
  */
-export function moveChordsFromBar(score:SongScore,bar:number,right:number):{score:SongScore;/** The first moved bar's number now. */bar:number;short:{bar:number;beats:number}|null}|{error:string}{
+export function moveChordsFromBar(score:SongScore,bar:number,right:number):{score:SongScore;/** The first moved bar's number now. */bar:number;short:{bar:number;beats:number}|null;/** A last section left without a bar of its own, and where it starts now. */section:{name:string;bar:number}|null}|{error:string}{
   const old=score.beats,perBar=beatsInBar(score),lines=-right;
   if(score.analysis.timing_status==='unmetered'||old.length<=perBar)return {error:'請先設定拍格，再左右移拍。'};
   const at=old.findIndex(b=>b.measure===bar&&b.beat===1);if(at<0)return {error:`找不到第 ${bar} 小節。`};
@@ -93,8 +93,11 @@ export function moveChordsFromBar(score:SongScore,bar:number,right:number):{scor
   if(held&&(!length||held.notation.trim()&&length<at-before))return {error:`第 ${prior} 小節會變短，放不下已填的${length?'簡譜':'歌詞或簡譜'}，所以沒有移動。請先改短，或從別的小節開始移。`};
   const end=beats.at(-1)!.measure;
   if(notes?.some((n,i)=>n.bar>end&&score.bar_notes![i].bar<=old.at(-1)!.measure))return {error:'最後一小節的歌詞、簡譜會落到歌曲外，所以沒有移動。'};
-  const sections=score.sections?.map(s=>s.from_bar>=bar?{...s,from_bar:s.from_bar+by}:s);
+  let sections=score.sections?.map(s=>s.from_bar>=bar?{...s,from_bar:s.from_bar+by}:s),section:{name:string;bar:number}|null=null;
+  // A last section on a few beats at the very end can lose its bar; it then takes the last bar there is, when that is free.
+  const over=sections?.filter((s,i)=>s.from_bar>end&&score.sections![i].from_bar<=old.at(-1)!.measure)??[];
+  if(over.length===1&&!sections!.some(s=>s.from_bar===end)){section={name:over[0].display_label,bar:end};sections=sections!.map(s=>s===over[0]?{...s,from_bar:end}:s);}
   if(sections&&(new Set(sections.map(s=>s.from_bar)).size<sections.length||sections.some((s,i)=>s.from_bar>end&&score.sections![i].from_bar<=old.at(-1)!.measure)))return {error:'有一個段落會沒有小節可放，所以沒有移動。'};
   const next=withStartOnBar({...renumbered(score,beats,perBar),...(notes?{bar_notes:notes}:{}),...(sections?{sections}:{})},old[before].time);
-  return {score:next,bar:moved,short:rest?{bar:moved-1,beats:rest}:null};
+  return {score:next,bar:moved,short:rest?{bar:moved-1,beats:rest}:null,section};
 }
