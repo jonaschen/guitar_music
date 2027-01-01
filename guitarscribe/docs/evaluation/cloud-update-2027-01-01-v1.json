@@ -1,0 +1,49 @@
+{
+ "release": "releases/2027-01-01-v1",
+ "commit": "9b952fe6caf5ff525a48cfb5c0965572101cfb82",
+ "sha256": "def76a706f14909c058fe69eaa82cebf37f8a7ae84666a7c851e2fb7e1b2a5b4",
+ "bytes": 2115010,
+ "previous_commit": "d77ecd61a771d29db05722392558b69fb75c5bca",
+ "ci": {
+  "run": "53052401144",
+  "result": "success on rerun of the failed job",
+  "first_attempt": "556 passed, 1 failed: practice-sound.spec.ts PBI-16f section page, starts at 4.054 s (cause not investigated)"
+ },
+ "real_walk": {
+  "result": "15 passed, 5 skipped (sound checks run on desktop only), no PROBLEM, all scores equal to backup",
+  "no_song_of_kind": "six_eight"
+ },
+ "beat_shift_on_real_copies": "temporary script, not kept: whole-song move, drag, move from a bar, playback and undo passed on two songs; on a third, moving left from a bar is refused because the last section sits on a one-beat last bar (score unchanged)",
+ "apply": {
+  "databases": 6,
+  "files": 188,
+  "saved_progress_unchanged": true,
+  "previous_code": "/srv/guitarscribe/releases/2027-01-01-v1/previous"
+ },
+ "backups": {
+  "before": [
+   "backups/manifests/20270101T000403Z-cff6f33baba643799ed062ca685e9108.json",
+   "1798762087106464",
+   "1b8b9821cc59f9c44fcb520af27996cc4ca0566a20dfd14a9c8b656f1af14dff"
+  ],
+  "after": [
+   "backups/manifests/20270101T001145Z-67c3eda0901047598520e01d88d4f50e.json",
+   "1798762475735342",
+   "eb9a341df056b4b95c772144d3f9e984faed5aa98531f424c3f3a148391b9f7f"
+  ],
+  "before_stop": [
+   "backups/manifests/20270101T001437Z-ebd01b9151be4570b924e082838971e3.json",
+   "1798762561913878"
+  ]
+ },
+ "live_checks": "anonymous 401; page assets are the packaged ones; five songs read only with audio Range 206; one chord page in a browser with writes blocked shows the new panels, no page error; KEEP_SONGS=true; backup timer active",
+ "vm": {
+  "stopped": true,
+  "remaining_seconds": 64447
+ },
+ "not_verified": [
+  "real iPhone",
+  "listening by ear",
+  "chart comparison (PBI-19) with a real chart"
+ ]
+}

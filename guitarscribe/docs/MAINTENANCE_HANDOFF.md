@@ -2,15 +2,15 @@
 
 這是下一個 session 的起點；最後整理日期：2026-12-28。當下部署值以 `infra/on_demand/deployment.json` 與實際查詢為準。
 
-## 現在狀態（2026-12-28）
+## 現在狀態（2027-01-01）
 
 - **分工**：新功能與修正由雲端 session（Antigravity 或 Claude Code）開 PR；本機只做真歌試走、部署和備份。雲端接手先讀 [開發交接給雲端](Cloud_Handover_2026-12-27.md)。
-- **線上**：`releases/2026-12-28-v1`（App `d77ecd6`），VM 休息中。這版包含 [PR 7](https://github.com/jonaschen/guitar_music/pull/7)、[10](https://github.com/jonaschen/guitar_music/pull/10)、[13](https://github.com/jonaschen/guitar_music/pull/13)、[14](https://github.com/jonaschen/guitar_music/pull/14)、[15](https://github.com/jonaschen/guitar_music/pull/15)、[16](https://github.com/jonaschen/guitar_music/pull/16) 的 App 修改。**等待部署的只剩 Cloud Run gateway**：`OPS-BK3` 在 `gateway.py` 的部分（從另一個分頁再按「備份並休息」會接續同一次備份），PO 決定這次先不更新，不影響其他功能。
-- **剛完成**：部署 `2026-12-28-v1`。真歌試走第一輪 24 項有 4 項沒過，查明後由 PO 同意部署：3 項是試走工具固定填 4 拍簡譜，遇到 2/4 的歌會被 App 正確擋下（`PBI-16g`）；1 項是試聽簡譜停在開頭沒有結束，重跑 10 次沒有再出現，推測是電腦太忙，**沒有證實**（`OBS-AUDITION-01`）。
-- **還沒驗證**：真正的 iPhone；這版在正式站只用瀏覽器看過首頁、和弦譜與根音頁（擋掉所有寫入），沒有按播放；建議拍格（`PBI-15`）沒有用耳朵確認；聲音檢查不含 WebKit、低頻回聽、根音與選段和弦頁；Antigravity 環境的自動安裝、gateway 與完整瀏覽器測試。
-- **公開 repo 清理（[PR 17](https://github.com/jonaschen/guitar_music/pull/17) 已合併，只改文件、開發工具與 CI，不需部署）**：移除目前版本裡的個人家目錄路徑、舊通道網址與文件中的工作室網址，由 `infra/on_demand/test_public_repo.py` 把關；用雜湊值鎖住的研究紀錄保留原樣，git 歷史未改寫。新增 `Fresh install check` 工作流程，照 README 用 Docker 安裝並分析合成測試音。
-- **已合併或送審、等待部署**（`PBI-18b` 含後端，其餘只有前端；無 schema 變更）：[PR 18](https://github.com/jonaschen/guitar_music/pull/18) 忙的時候第一個和弦不再晚（`BUG-LATECHORD-01`）；[PR 19](https://github.com/jonaschen/guitar_music/pull/19) 和弦左右拖拉移拍（`PBI-18`）與請 AI 找譜校正和弦（`PBI-19`）；從某一小節開始移拍（`PBI-18b`，回滾前要先把短小節移回去，否則舊後端播不了節拍伴奏）。真歌與手機都還沒驗證。
-- **下一項**：請 PO 試聽這版（音量拉滿、開始播放、iPhone 的「下一個」）。`PBI-16g` 已在雲端修好試走工具，下次部署前的真歌試走請確認手設 2/4 的歌通過。Cloud Run gateway 等 PO 決定何時更新。
+- **線上**：`releases/2027-01-01-v1`（App `9b952fe`），VM 休息中，剩 64,447 秒。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
+- **剛完成**：部署 [PR 18](https://github.com/jonaschen/guitar_music/pull/18)–[21](https://github.com/jonaschen/guitar_music/pull/21)：忙的時候第一個和弦不再晚（`BUG-LATECHORD-01`）、和弦左右拖拉移拍（`PBI-18`、從某小節起 `PBI-18b`）、請 AI 找譜校正和弦（`PBI-19`）、試走工具修正（`PBI-16g`）。含後端，無 schema 變更。真歌試走 15 通過、5 略過（聲音檢查只跑電腦尺寸），資料與備份相同。證據 `docs/evaluation/cloud-update-2027-01-01-v1.json`。
+- **回退注意**：若有歌用過「從某一小節開始移拍」而產生短小節，回退前要先移回去，否則舊後端播不了節拍伴奏。
+- **試走發現，待雲端處理**：一首歌最後一個段落落在只有 1 拍的末小節，「從某小節起往左移」永遠被拒絕（訊息正確、資料不動）。CI 的 `PBI-16f` 選段頁聲音檢查偶發失敗一次（播放起點 4.054 秒），重跑通過，原因未查。
+- **還沒驗證**：真正的 iPhone；沒有用耳朵聽；`PBI-19` 沒有用真的譜比對過。
+- **下一項**：請 PO 試用移拍與和弦校正。Cloud Run gateway 等 PO 決定何時更新。
 - **本機每次開工**：先看回報 `activity_timeline.py --hours 72 --reports`。
 
 ## 各版說明
@@ -19,6 +19,9 @@
 
 ## 現用版本摘要
 
+- app：`9b952fe6caf5ff525a48cfb5c0965572101cfb82`，`releases/2027-01-01-v1`（SHA256 `def76a706f14909c058fe69eaa82cebf37f8a7ae84666a7c851e2fb7e1b2a5b4`，2,115,010 bytes；遠端 CI run `53052401144`）。前版 2026-12-28-v1 程式保留於 VM `/srv/guitarscribe/releases/2027-01-01-v1/previous`。
+- 2027-01-01 v1 備份：更新前 `20270101T000403Z`、更新後 `20270101T001145Z`、停機前 `20270101T001437Z`。
+- 以下為前一版（2026-12-28-v1）紀錄：
 - app：`d77ecd61a771d29db05722392558b69fb75c5bca`，`releases/2026-12-28-v1`（SHA256 `91e186f58e6c1dffe1c3e9b614cf447678aad4e1612e583d29448e8e92483d7c`，2,103,571 bytes；遠端 CI run `52171051549` 全綠）。前版 2026-12-27-v7 程式保留於 VM `/srv/guitarscribe/releases/2026-12-28-v1/previous`；無 schema 變更。
 - 2026-12-28 v1 備份：更新前 `20261228T135836Z`、更新後 `20261228T140613Z`、停機前 `20261228T140849Z`。VM 已停，剩 66,768 秒。
 - 以下為前一版（2026-12-27-v7）紀錄：
