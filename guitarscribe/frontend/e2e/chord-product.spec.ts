@@ -3252,8 +3252,8 @@ const driftingSong=()=>{
 };
 for(const size of [{width:320,height:740},{width:390,height:844},{width:1280,height:800}])test(`BUG-SHIFTVIEW-01 later bars are corrected with the sheet in sight (${size.width} px)`,async({page})=>{
   const song=driftingSong();await page.setViewportSize(size);await setup(page,song);
-  // Names are measured, not guessed: on a phone also with a font wider than usual.
-  if(size.width===390)await page.addStyleTag({content:'*{font-family:"DejaVu Sans",sans-serif!important}'});
+  // Names are measured as they stand on the screen: on one phone they are drawn wider than the font of the page tells.
+  if(size.width===390)await page.addStyleTag({content:'.beat-shift-name{letter-spacing:2px}'});
   const group=page.getByRole('group',{name:'和弦左右移拍',exact:true}),area=group.getByLabel('左右拖拉和弦',{exact:true});await group.getByText('和弦差一兩拍？左右拖拉').click();
   const bar=(n:number)=>page.getByLabel(`Bar ${n}`,{exact:true}),dock=page.locator('.beat-shift-dock');
   const inSight=async(n:number)=>{const b=(await bar(n).boundingBox())!,d=(await dock.boundingBox())!;return b.y>=0&&b.y+b.height<=size.height+1&&(b.y+b.height<=d.y+1||b.x+b.width<=d.x+1||b.x>=d.x+d.width-1);};
@@ -3266,6 +3266,8 @@ for(const size of [{width:320,height:740},{width:390,height:844},{width:1280,hei
     expect(names).toEqual(sheet.slice(0,names.length).map(id=>song.chords.find((c:any)=>c.id===id).symbol));
     const box=(await area.boundingBox())!;for(const n of await area.locator('.beat-shift-name').all()){const b=(await n.boundingBox())!;expect(b.x).toBeGreaterThanOrEqual(box.x-1);expect(b.x+b.width).toBeLessThanOrEqual(box.x+box.width+1);}};
   await expect.poll(()=>inSight(1)).toBe(true);await same();
+  // The font of the page may come only now, and be wider than the one before it.
+  if(size.width===1280){await page.evaluate(async()=>{const wide=new FontFace('Space Grotesk','local("DejaVu Sans Bold"),local("Verdana Bold"),local("Arial Black")',{weight:'700'});document.fonts.add(wide);await wide.load();});await page.waitForTimeout(100);await same();}
   const place=await dock.boundingBox();
   // Scrolled to later bars, the strip shows those, and the controls have not moved.
   await bar(24).evaluate(e=>window.scrollBy(0,e.getBoundingClientRect().top-10));await expect.poll(async()=>(await shownBars())[0]).toBeGreaterThan(18);

@@ -10,9 +10,6 @@ const way=(beats:number)=>`往${beats<0?'左':'右'}移 ${Math.abs(beats)} 拍`;
 export type ShiftView={bars:number[];from:number|null;side:'left'|'right'};
 type Props={score:SongScore;chordTimes?:ChordTimes;playhead:number;playing:boolean;onCommit:(base:SongScore,next:SongScore)=>boolean;
   onUndo:()=>void;onListen:(from:number)=>void;onStop:()=>void;/** Null while closed. */ onView:(view:ShiftView|null)=>void};
-/** Room a chord name takes in the font it is drawn in, in pixels; see .beat-shift-name. */
-let ruler:CanvasRenderingContext2D|null=null;
-const nameWidth=(name:string)=>{ruler??=document.createElement('canvas').getContext('2d');if(!ruler)return name.length*11+10;ruler.font=`700 16px ${getComputedStyle(document.body).fontFamily}`;return Math.ceil(ruler.measureText(name).width)+10;};
 /** On a wide screen the controls stand beside the sheet; on a phone, below it. */
 const SIDE='(min-width: 1000px)';
 const sheetBar=(bar:number)=>document.querySelector<HTMLElement>(`.notation-sheet [data-bar="${bar}"]`);
@@ -28,6 +25,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   /** Where the free part of the screen ends. */
   const bottomOf=()=>matchMedia(SIDE).matches?innerHeight:dock.current?.getBoundingClientRect().top??innerHeight;
   const [open,setOpen]=useState(false),[width,setWidth]=useState(300);
+  const sizes=useRef(new Map<string,number>()),[,remeasure]=useState(0);
   const dock=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null),details=useRef<HTMLDetailsElement>(null);
   const moves=useRef<{base:SongScore;next:SongScore;from:number|null;view:number}[]>([]),last=moves.current.filter(m=>m.next===score).at(-1);
   // What was said here no longer holds after any other change.
@@ -96,6 +94,8 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   const undo=()=>{if(!last)return;setFrom(last.from);setView(last.view);setNotice('');onUndo();};
   const chords=score.chords.filter(c=>c.end>left-perBar*step&&c.start<end+perBar*step),stays=(c:SongScore['chords'][number])=>c.start<firstTime-step/2;
   const block=(c:SongScore['chords'][number])=><span key={c.id} className={`beat-shift-chord${stays(c)?' stays':''}`} style={{left:`${place(c.start)}%`,width:`${place(c.end)-place(c.start)}%`}}/>;
+  // The room a name takes is read off the screen: which font it gets, and when that arrives, cannot be told beforehand.
+  const nameWidth=(name:string)=>sizes.current.get(name)??name.length*11+10;
   // Every name in full: one at either edge of the strip stands inside it, one that does not fit beside the last goes below it.
   const rows=[-Infinity,-Infinity],names=chords.flatMap(c=>{
     if(c.end<=left+1e-6||c.start>=end-1e-6)return [];
@@ -103,6 +103,11 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
     rows[row]=x+nameWidth(text);return [{c,text,row,at:x/width*100}];
   });
   const name=({c,text,row,at}:typeof names[number])=><span key={`n${c.id}`} className={`beat-shift-name${stays(c)?' stays':''}`} style={{left:`${at}%`,top:row*24}}>{text}</span>;
+  useLayoutEffect(()=>{
+    let changed=false;for(const e of area.current?.querySelectorAll<HTMLElement>('.beat-shift-name')??[]){const w=Math.ceil(e.getBoundingClientRect().width)+3,text=e.textContent??'';if(w>3&&sizes.current.get(text)!==w){sizes.current.set(text,w);changed=true;}}
+    if(changed)remeasure(n=>n+1);
+  });
+  useEffect(()=>{const again=()=>remeasure(n=>n+1);document.fonts?.addEventListener('loadingdone',again);return()=>document.fonts?.removeEventListener('loadingdone',again);},[]);
   return <details className="beat-shift" role="group" aria-label="和弦左右移拍" ref={details} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>和弦差一兩拍？左右拖拉</summary>
     <div className={`beat-shift-dock ${side}`} ref={dock}>
