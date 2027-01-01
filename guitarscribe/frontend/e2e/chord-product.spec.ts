@@ -3217,6 +3217,15 @@ test('PBI-18b lyrics, jianpu and sections stay with their beats; what would lose
   // A short bar with words in it is not taken away.
   const short={...left,bar_notes:[{bar:4,lyric:'嘿',notation:''}]};expect(moveChordsFromBar(short,5,2)).toEqual({error:expect.stringContaining('第 4 小節會變短')});
 });
+test('BUG-LASTSECTION-01 a last section on a cut-off bar does not hold the chords: it starts at the new last bar, and that is said',()=>{
+  // One beat after bar 8 is all the last section has.
+  const beats=Array.from({length:33},(_,i)=>({time:i/2,beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),part=(id:string,from_bar:number,display_label:string)=>({id,label:'x',display_label,from_bar,snap_seconds:0});
+  const s={...eightBars,song:{...score.song,duration_seconds:16.4},beats,chords:lateHalf,sections:[part('a',1,'主歌'),part('b',9,'尾奏')]} as any,left=movedFrom(s,4,-2);
+  expect(left.score.beats.at(-1).measure).toBe(9);expect(left.score.sections.map((x:any)=>x.from_bar)).toEqual([1,9]);expect(left.section).toEqual({name:'尾奏',bar:9});expect(left.score.sections[1]).toMatchObject({id:'b',display_label:'尾奏'});
+  expect(movedFrom(s,4,2).section).toBeNull();
+  // Where another section already starts there, nothing may be lost.
+  expect(moveChordsFromBar({...s,sections:[...s.sections.slice(0,1),part('c',8,'副歌'),s.sections[1]]},4,-2)).toEqual({error:expect.stringContaining('段落')});
+});
 test('PBI-18b a song with a short bar still moves as a whole, and a hand-set tempo stays exact',()=>{
   const hand=applyConstantGrid({...eightBars,chords:lateHalf} as any,{bpm:115.4,beatsPerBar:4,anchor:.46}) as any,part=movedFrom(hand,4,-2).score;
   expect(gridFromScore(part)).toEqual({bpm:115.4,beatsPerBar:4,anchor:.46});expect(rootGridFromScore(part)).toBeNull();
