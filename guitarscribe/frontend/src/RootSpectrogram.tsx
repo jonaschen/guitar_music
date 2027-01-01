@@ -11,7 +11,7 @@ import './rootSpectrogram.css';
 type Chord = {start: number; end: number; symbol: string};
 type Range = {start: number; end: number};
 type Props = {
-  document: RootDocument; api: string; audioUrl?:string; initialOpen?:boolean; presentation?:boolean; focusRange?:Range; workingChords?:Array<Range&{symbol:string|null}>; studioBars?:StudioBar[]; studioEditor?:ReactNode; position: number; playing: boolean; range: Range; grid: RootGrid | null;
+  document: RootDocument; api: string; audioUrl?:string; initialOpen?:boolean; presentation?:boolean; focusRange?:Range; workingChords?:Array<Range&{symbol:string|null}>; /** The chord sheet as it is now: its chords and its own bar lines. */ sheet?:{chords:Array<Range&{id:string;symbol:string}>;bars:Array<{number:number;start:number}>}|null; studioBars?:StudioBar[]; studioEditor?:ReactNode; position: number; playing: boolean; range: Range; grid: RootGrid | null;
   onSeek: (time: number) => void; onRange: (start: number, end: number) => void;
   onPlay: (start: number, end: number) => void; onPause: () => void;
   onUseSelectedRange: () => void; selectedId: string; playbackControls: boolean;
@@ -19,7 +19,7 @@ type Props = {
 const noteName = (midi: number) => ROOT_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
-export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, presentation=false, focusRange, workingChords, studioBars, studioEditor, position, playing, range, grid, onSeek, onRange, onPlay, onPause, onUseSelectedRange, selectedId, playbackControls}: Props) {
+export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, presentation=false, focusRange, sheet, workingChords, studioBars, studioEditor, position, playing, range, grid, onSeek, onRange, onPlay, onPause, onUseSelectedRange, selectedId, playbackControls}: Props) {
   const minTime=focusRange?.start??0,maxTime=focusRange?.end??doc.source.duration;
   const [dataOffset,setDataOffset]=useState(minTime);
   const [open, setOpen] = useState(() => initialOpen??new URLSearchParams(location.search).get('visual') === '1');
@@ -240,6 +240,7 @@ export function RootSpectrogram({document: doc, api, audioUrl, initialOpen, pres
         {visibleChords.length ? visibleChords.map((c, i) => <button key={i} title={`${c.symbol} ${rootStamp(c.start)}–${rootStamp(c.end)}`} aria-label={`查看和弦 ${c.symbol} ${rootStamp(c.start)}`} style={percent(c.start, c.end)} onClick={() => {onRange(Math.max(c.start,minTime), Math.min(c.end,maxTime)); onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>) : <span className="rs-no-chords">{data ? '此範圍沒有原分析和弦' : '產生低頻圖時一併讀取'}</span>}
         {cursor}
       </div>
+      {sheet?<><h3 className="rs-lane-title">和弦譜 <small>你在和弦譜改過、對齊過的和弦和小節線；和上面的「原分析」可能不同</small></h3><div className="rs-plot rs-chords rs-sheet-chords" aria-label="和弦譜的和弦時間軸">{sheet.bars.filter(b=>b.start>=view.start&&b.start<view.end).map(b=><i className="rs-bar-marker" key={`sheet-${b.number}`} title={`第 ${b.number} 小節 ${rootStamp(b.start)}`} style={{left:`${left(b.start)}%`}}><b>{b.number}</b></i>)}{sheet.chords.filter(c=>c.start<view.end&&c.end>view.start).map(c=><button key={c.id} style={percent(c.start,c.end)} title={`${c.symbol} ${rootStamp(c.start)}–${rootStamp(c.end)}`} aria-label={`查看和弦譜的和弦 ${c.symbol} ${rootStamp(c.start)}`} onClick={()=>{onRange(Math.max(c.start,minTime),Math.min(c.end,maxTime));onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>)}{cursor}</div></>:null}
       {workingChords?<><h3 className="rs-lane-title">我的和弦 <small>已採用的聽辨稿；空白仍待聽</small></h3><div className="rs-plot rs-chords rs-working-chords" aria-label="我的和弦時間軸">{visibleStudioBars.map(b => <i className="rs-bar-marker" key={`wbar-${b.number}-${b.start}`} title={`Bar ${b.number}`} style={{left: `${left(b.start)}%`}}/>)}{coalescedWorkingChords.filter(c=>c.start<view.end&&c.end>view.start).map((c,i)=><button key={i} style={percent(c.start,c.end)} aria-label={`查看我的和弦 ${c.symbol} ${rootStamp(c.start)}`} onClick={()=>{onRange(Math.max(c.start,minTime),Math.min(c.end,maxTime));onSeek(Math.max(c.start,minTime));}}>{c.symbol}</button>)}{cursor}</div></>:null}
       {studioEditor}
       <h3 className="rs-lane-title">我的根音行進 <small>只畫已採用音級；沒有原曲八度資訊</small></h3>

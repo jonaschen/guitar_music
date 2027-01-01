@@ -2,16 +2,18 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import type {SongScore} from './types';
 import {analysedTimes,type ChordTimes} from './barAlignment';
 import {barPhaseSuggestion} from './barPhase';
-import {gridFromScore} from './constantBeatGrid';
+import {BAR_MARKS_VERSION,gridFromScore} from './constantBeatGrid';
 import {beatNumberAt,beatsInBar,moveChordsFromBar,moveChordsOverBars,shortBars} from './barShift';
 
 const way=(beats:number)=>`往${beats<0?'左':'右'}移 ${Math.abs(beats)} 拍`;
 /** The bars on show here, and the first one that moves; the sheet marks them. */
-export type ShiftView={bars:number[];from:number|null};
+export type ShiftView={bars:number[];from:number|null;side:'left'|'right'};
 type Props={score:SongScore;chordTimes?:ChordTimes;playhead:number;playing:boolean;onCommit:(base:SongScore,next:SongScore)=>boolean;
   onUndo:()=>void;onListen:(from:number)=>void;onStop:()=>void;/** Null while closed. */ onView:(view:ShiftView|null)=>void};
 /** Room a chord name takes, in pixels. */
 const nameWidth=(name:string)=>name.length*9.5+14;
+/** On a wide screen the controls stand beside the sheet; on a phone, below it. */
+const SIDE='(min-width: 1000px)';
 const sheetBar=(bar:number)=>document.querySelector<HTMLElement>(`.notation-sheet [data-bar="${bar}"]`);
 
 /** PBI-18: a few bars of the song; the chords are dragged over fixed bar lines, whole beats at a time, for the whole song or from one bar on. */
@@ -20,6 +22,10 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   const [view,setView]=useState(playhead||score.song_range?.start||(score.chords[0]?.start??0)),[drag,setDrag]=useState<{x:number;now:number;width:number}|null>(null),[notice,setNotice]=useState('');
   /** First bar that moves; null for the whole song. */
   const [from,setFrom]=useState<number|null>(null);
+  const [side,setSide]=useState<'left'|'right'>(()=>{try{return localStorage.getItem('guitarscribe.shiftSide')==='left'?'left':'right';}catch{return 'right';}});
+  const swap=()=>{const to=side==='left'?'right':'left';setSide(to);try{localStorage.setItem('guitarscribe.shiftSide',to);}catch{/* Works for this visit only. */}};
+  /** Where the free part of the screen ends. */
+  const bottomOf=()=>matchMedia(SIDE).matches?innerHeight:dock.current?.getBoundingClientRect().top??innerHeight;
   const [open,setOpen]=useState(false),[width,setWidth]=useState(300);
   const dock=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null),details=useRef<HTMLDetailsElement>(null);
   const moves=useRef<{base:SongScore;next:SongScore;from:number|null;view:number}[]>([]),last=moves.current.filter(m=>m.next===score).at(-1);
@@ -42,7 +48,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   const choose=(bar:number|null)=>{setNotice('');setFrom(bar);if(bar!==null)showBefore(bar);};
   /** The bar last heard when it is on the screen, else the first one on the screen. */
   const seen=()=>{
-    const bottom=dock.current?.getBoundingClientRect().top??innerHeight,visible=(e:Element)=>{const r=e.getBoundingClientRect();return r.top>=-1&&r.bottom<=bottom+1;};
+    const bottom=bottomOf(),visible=(e:Element)=>{const r=e.getBoundingClientRect();return r.top>=-1&&r.bottom<=bottom+1;};
     const heard=beats.filter(b=>b.time<=playhead+1e-6).at(-1)?.measure,element=heard===undefined||!playhead?null:sheetBar(heard);
     if(element&&visible(element))return heard!;
     const first=[...document.querySelectorAll<HTMLElement>('.notation-sheet [data-bar]')].find(visible);return first?Number(first.dataset.bar):null;
@@ -52,18 +58,18 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   useEffect(()=>{if(playhead&&from===null&&!drag&&(playhead<left-1e-6||playhead>=end-1e-6))setView(playhead);},[playhead]);
   const onScreen=useRef(()=>{});onScreen.current=()=>{
     if(from!==null||drag||playing)return;
-    const bottom=dock.current?.getBoundingClientRect().top??innerHeight,rect=sheetBar(beats[near].measure)?.getBoundingClientRect();
+    const bottom=bottomOf(),rect=sheetBar(beats[near].measure)?.getBoundingClientRect();
     if(rect&&rect.bottom>0&&rect.top<bottom)return;
     const bar=seen(),beat=bar===null?undefined:beats.find(b=>b.measure===bar);if(beat)setView(beat.time);
   };
   useEffect(()=>{if(!open)return;let frame=0;const scroll=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>onScreen.current());};window.addEventListener('scroll',scroll,{passive:true});return()=>{cancelAnimationFrame(frame);window.removeEventListener('scroll',scroll);};},[open]);
   const bars=[...new Set(beats.slice(Math.max(0,leftBeat),leftBeat+shown).map(b=>b.measure))];
-  useLayoutEffect(()=>{onView(open?{bars,from:first}:null);},[open,bars.join(),first]);
+  useLayoutEffect(()=>{onView(open?{bars,from:first,side}:null);},[open,bars.join(),first,side]);
   useEffect(()=>()=>onView(null),[]);
   // And the sheet shows the same bars above this panel, so that the effect is seen while working here.
   useEffect(()=>{
     if(!open||playing)return;
-    const target=sheetBar(first??bars[0])??sheetBar(bars[bars.length-1]),bottom=dock.current?.getBoundingClientRect().top??innerHeight,rect=target?.getBoundingClientRect();
+    const target=sheetBar(first??bars[0])??sheetBar(bars[bars.length-1]),bottom=bottomOf(),rect=target?.getBoundingClientRect();
     if(rect&&(rect.top<8||rect.bottom>bottom-8))window.scrollBy({top:rect.top-Math.max(8,Math.min(80,(bottom-rect.height)/3)),behavior:'instant'});
   },[open,bars.join(),first,score]);
   useEffect(()=>{if(!open||!area.current)return;const watch=new ResizeObserver(([e])=>setWidth(e.contentRect.width||300));watch.observe(area.current);return()=>watch.disconnect();},[open]);
@@ -85,7 +91,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   const heard=analysedTimes(score,chordTimes),short=shortBars(score),grid=gridFromScore(score);
   // From a bar on, only the chords up to the next short bar tell where beat 1 is.
   const nextShort=short.find(s=>first!==null&&s.bar>=first),until=nextShort?beats.filter(b=>b.measure<=nextShort.bar).at(-1)!.time:Infinity;
-  const phase=!grid?null:first!==null?barPhaseSuggestion({...heard,song_range:null,chords:heard.chords.filter(c=>c.end>firstTime+1e-6&&c.start<until)},{...grid,bpm:60/step,anchor:firstTime}):short.length?null:barPhaseSuggestion(heard,grid),best=phase?.best??0;
+  const phase=!grid||score.provenance.tempo_map_version===BAR_MARKS_VERSION?null:first!==null?barPhaseSuggestion({...heard,song_range:null,chords:heard.chords.filter(c=>c.end>firstTime+1e-6&&c.start<until)},{...grid,bpm:60/step,anchor:firstTime}):short.length?null:barPhaseSuggestion(heard,grid),best=phase?.best??0;
   const undo=()=>{if(!last)return;setFrom(last.from);setView(last.view);setNotice('');onUndo();};
   const chords=score.chords.filter(c=>c.end>left-perBar*step&&c.start<end+perBar*step),stays=(c:SongScore['chords'][number])=>c.start<firstTime-step/2;
   const block=(c:SongScore['chords'][number])=><span key={c.id} className={`beat-shift-chord${stays(c)?' stays':''}`} style={{left:`${place(c.start)}%`,width:`${place(c.end)-place(c.start)}%`}}/>;
@@ -98,7 +104,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
   const name=({c,text,row,at}:typeof names[number])=><span key={`n${c.id}`} className={`beat-shift-name${stays(c)?' stays':''}`} style={{left:`${at}%`,top:row*24}}>{text}</span>;
   return <details className="beat-shift" role="group" aria-label="和弦左右移拍" ref={details} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>和弦差一兩拍？左右拖拉</summary>
-    <div className="beat-shift-dock" ref={dock}>
+    <div className={`beat-shift-dock ${side}`} ref={dock}>
     <div className="beat-shift-scope">
       <label><span>移動範圍 </span><select aria-label="移動範圍" value={first===null?'all':'from'} disabled={!choices.length} onChange={e=>choose(e.target.value==='all'?null:here())}><option value="all">整首</option><option value="from">從某一小節到最後</option></select></label>
       {first!==null?<div className="beat-shift-scope beat-shift-from"><button type="button" aria-label="從前一小節開始" disabled={first===choices[0]} onClick={()=>choose(choices[choices.indexOf(first)-1])}>−</button>
@@ -121,6 +127,7 @@ export function BeatShift({score,chordTimes,playhead,playing,onCommit,onUndo,onL
     </div>
     {phase?.clear&&best?<p>{first===null?'':`第 ${first} 小節起，`}換和弦最常落在第 {best+1} 拍（{phase.counts[best]}/{phase.total} 次）。<button type="button" onClick={()=>move(best>perBar/2?perBar-best:-best)}>{`把第 ${best+1} 拍移到第 1 拍`}</button></p>:null}
     <p role="status">{drag&&whole?`放開：${way(whole)}`:notice||(first===null?'整首會一起移。只有後面錯位時，移動範圍請選「從某一小節到最後」。':`第 ${first} 小節起的和弦會一起移，前面（灰色）不動。`)}</p>
+    <button type="button" className="beat-shift-swap" onClick={swap}>{side==='left'?'移到右側':'移到左側'}</button>
     </div>
   </details>;
 }

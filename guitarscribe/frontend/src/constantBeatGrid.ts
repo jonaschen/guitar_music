@@ -5,6 +5,8 @@ export type ConstantGrid={bpm:number;beatsPerBar:number;anchor:number};
 export const MANUAL_GRID_VERSION='manual-constant-grid-v1';
 /** The same even beats, with one or more shorter bars where the bar lines were moved from a bar on (PBI-18b). */
 export const MOVED_BARS_VERSION='manual-moved-bars-v1';
+/** Bar lines laid out from a few marked by hand; the tempo may change along the song (PBI-07i). */
+export const BAR_MARKS_VERSION='manual-bar-marks-v1';
 /** Tempo and first bar line were set by the user and are saved exactly. */
 export const isHandGrid=(version?:string)=>version===MANUAL_GRID_VERSION||version===MOVED_BARS_VERSION;
 const EPS=1e-6;
@@ -58,6 +60,12 @@ export function validateGrid(grid:ConstantGrid,duration:number){
 
 export const gridSummary=(grid:ConstantGrid)=>
   `${tempoName(grid.bpm,grid.beatsPerBar)}・每拍 ${beatSeconds(grid).toFixed(2)} 秒・${meterName(grid.beatsPerBar)}・第 1 小節從 ${firstDownbeat(grid).toFixed(2)} 秒開始`;
+
+/** What the saved beats are, in one line; a laid-out grid has no single tempo. */
+export function gridText(score:SongScore){
+  const grid=gridFromScore(score);if(!grid)return '';
+  return score.provenance.tempo_map_version===BAR_MARKS_VERSION?`依標記的小節線排列・平均 ${tempoName(+(60/scoreBeatSeconds(score)).toFixed(1),grid.beatsPerBar)}（速度會變）・${meterName(grid.beatsPerBar)}・第 1 小節從 ${grid.anchor.toFixed(2)} 秒開始`:gridSummary(grid);
+}
 
 /** The grid in a few characters, for a report. */
 export const gridShort=(grid:ConstantGrid)=>`${meterName(grid.beatsPerBar)} ${tempoName(grid.bpm,grid.beatsPerBar)} 從${+firstDownbeat(grid).toFixed(3)}`;

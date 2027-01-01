@@ -1109,3 +1109,11 @@ test('whole-song spectrum falls back to the original recording when the derived 
   expect(urls).toEqual(['/api/v1/jobs/root-job/root-practice/audio/spectrum','/api/v1/jobs/root-job/root-practice/audio']);
   expect(server.writes).toBe(0);expect(server.scoreWrites).toBe(0);
 });
+// BUG-TWOCHORDS-01 (PO 2027-01-01): the picture showed only the analysed chords, which no longer match an edited chord sheet.
+test('the low-frequency picture also shows the chord sheet as it is now, with its own bar lines',async({page})=>{
+  await setup(page,true,score=>({...score,provenance:{...score.provenance,parameters:{analysis_source_job_id:'root-job'}},beats:[.5,1,1.5,2,2.6,3.2,3.8,4.4,5,5.6].map((time,i)=>({time,beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),chords:[{...score.chords[0],id:'a',start:.5,end:2.6,symbol:'Am'},{...score.chords[0],id:'b',start:2.6,end:8,symbol:'F'}]}));
+  await page.getByRole('button',{name:'開啟視覺化',exact:true}).click();
+  const lane=page.getByLabel('和弦譜的和弦時間軸',{exact:true});await expect(lane.getByRole('button')).toHaveText(['Am','F']);await expect(lane.locator('.rs-bar-marker')).toHaveText(['1','2','3']);
+  const at=async(l:any)=>{const b=(await lane.boundingBox())!;return ((await l.boundingBox())!.x-b.x)/b.width*8;};
+  expect(Math.abs(await at(lane.getByRole('button',{name:/F/}))-2.6)).toBeLessThan(.05);expect(Math.abs(await at(lane.locator('.rs-bar-marker').nth(1))-2.6)).toBeLessThan(.05);
+});

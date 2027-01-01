@@ -53,7 +53,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
     const element=Array.from(sheetRef.current?.querySelectorAll<HTMLButtonElement>('button[data-chord-id]')??[]).find(el=>el.dataset.chordId===current.id&&playhead>=Number(el.dataset.start)&&playhead<Number(el.dataset.end));
     if(!element)return;
     const key=`${current.id}|${element.dataset.start}`;
-    if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=Math.max(0,transportRef.current?.getBoundingClientRect().bottom??0),bottom=document.querySelector('.beat-shift[open] .beat-shift-dock')?.getBoundingClientRect().top??innerHeight;
+    if(followed.current===key)return;followed.current=key;const rect=element.getBoundingClientRect(),top=Math.max(0,transportRef.current?.getBoundingClientRect().bottom??0),dock=document.querySelector('.beat-shift[open] .beat-shift-dock')?.getBoundingClientRect(),bottom=dock&&dock.top>1?dock.top:innerHeight;
     if(rect.top<top+16||rect.bottom>bottom-24)window.scrollBy({top:rect.top-top-16,behavior:'instant'});
   },[playing,editing,follow,holdScroll,current?.id,playhead,notes?.marking,writing]);
 
@@ -128,7 +128,7 @@ function MeteredChordSongPage({score,sourceAvailable,playing,preparing,playhead,
   const toggleGuide=()=>{const on=!guide;setGuide(on);try{localStorage.setItem('guitarscribe.chordGuide',on?'on':'off');}catch{/* Works for this visit only. */}};
   const toggleMarking=()=>{if(preparing||playing&&mode!=='guitar'){onStop();return;}const targetMode='source' as const;setMode('source');const from=readPlaybackTime?.()??playhead;onPlay(targetMode,0,score.song.duration_seconds,false,from>=score.song.duration_seconds?0:from);};
   const replayMarking=(from:number)=>{const targetMode='source' as const;setMode('source');onStop();onPlay(targetMode,0,score.song.duration_seconds,false,from);};
-  return <section className={`song-sheet${shifting?' shifting':''}`} aria-label="和弦核對">
+  return <section className={`song-sheet${shifting?` shifting beside-${shifting.side}`:''}`} aria-label="和弦核對">
     {score.provenance.parameters?.timing_candidate && score.provenance.parameters?.timing_candidate_confirmed !== true ? <p className="sheet-hint" role="note">拍格試驗稿 · 拍子尚待確認；原稿保留，和弦內容與時間未改。</p> : null}
     <div className="timeline-transport" style={notes?.marking||writing||shifting?{position:'static'}:undefined} ref={transportRef}><div className="song-controls">
       <button className="primary-action" type="button" disabled={unavailable && !playing && !preparing} onClick={()=>playing||preparing?onStop():play(playhead>=start&&playhead<end?playhead:undefined)}>{preparing?'取消準備':playing?'暫停':'播放'}</button>

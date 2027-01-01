@@ -1243,6 +1243,30 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .beat-timeline-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .beat-mark-now{font-size:1.05rem;font-weight:700;padding:10px 18px}
 .beat-timeline-preview{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;padding:8px;border-radius:6px;background:rgba(255,209,102,.12)}
+.beat-grid-ways{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.beat-grid-ways button{min-height:44px}
+.beat-grid-ways button[aria-pressed=true],.bar-mark-list button[aria-pressed=true]{border-color:#ffd166;box-shadow:inset 0 0 0 1px #ffd166}
+.bar-mark-area{position:relative;height:190px;border-radius:6px;background:#142440;cursor:crosshair;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.bar-mark-area canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.bar-mark-area polyline{fill:none;stroke:rgba(255,255,255,.75);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.bar-mark-area .beat-line small,.bar-mark-area .preview-line small{position:absolute;top:2px;left:4px;padding:0 3px;border-radius:3px;background:rgba(13,17,23,.75);font-size:12px}
+.bar-mark{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;padding:0;border:0;border-radius:0;background:linear-gradient(#ff9f1c,#ff9f1c) center/4px 100% no-repeat;cursor:ew-resize;touch-action:pan-y}
+.bar-mark::after{content:"";position:absolute;left:50%;bottom:8px;width:18px;height:28px;margin-left:-9px;border:1px solid #111;border-radius:6px;background:#ff9f1c}
+.bar-mark.selected{z-index:1;background-image:linear-gradient(#fff,#fff)}
+.bar-mark.selected::after{background:#fff}
+.bar-mark:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.bar-mark-chords{position:relative;height:30px;margin-top:2px;overflow:hidden}
+.bar-mark-chords span{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:4px 4px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid var(--accent);background:rgba(255,209,102,.14);font-size:14px;font-weight:700}
+.bar-mark-typed,.bar-mark-typed label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bar-mark-typed{margin:4px 0 8px}
+.bar-mark-typed input{width:12rem;max-width:100%;min-height:44px;font-size:16px}
+.bar-mark-typed button{min-height:44px}
+.bar-mark-snap{display:flex;align-items:center;gap:8px;min-height:44px}
+.bar-mark-list{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:0;list-style:none}
+.bar-mark-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%}
+.bar-mark-list p{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+.bar-mark-list p.ask{padding:8px;border-radius:6px;background:rgba(255,209,102,.16)}
+.bar-mark-list button,.bar-mark-list select{min-height:44px;max-width:100%;font-size:16px}
 .beat-timeline-note{margin:6px 0 0;font-size:.85rem;opacity:.85}
 /* On phones the sticky bar would cover the timeline; it sits right below it instead. */
 @media (max-width: 640px){.beat-grid-page .metronome-bar{position:static;box-shadow:none}}
@@ -1313,6 +1337,19 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .beat-shift-chord.stays { border-color: #68717c; background: rgba(104, 113, 124, .18); }
 .beat-shift-scope .beat-shift-close { margin-left: auto; }
 .beat-shift-from { margin: 0; }
+.beat-shift-swap { display: none; }
+@media (min-width: 1000px) {
+  /* Beside the sheet: it stays where it is while the sheet scrolls, at full height. */
+  .beat-shift-dock { top: 0; left: auto; width: 340px; max-height: none; padding: 16px; border-top: 0; border-left: 2px solid var(--accent-2); box-shadow: -6px 0 18px rgba(0, 0, 0, .45); }
+  .beat-shift-dock.left { left: 0; right: auto; border-left: 0; border-right: 2px solid var(--accent-2); }
+  .beat-shift-dock .beat-shift-from { flex: 1 0 100%; order: 1; }
+  .beat-shift-dock button { padding: 0 10px; }
+  .beat-shift-dock label > span { display: none; }
+  .beat-shift-dock .beat-shift-swap { display: block; margin-top: 16px; min-height: 44px; }
+  .song-sheet.shifting { padding-bottom: 0; }
+  .song-sheet.beside-right { margin-right: max(0px, calc(364px - (100vw - min(100vw, 1100px)) / 2)); }
+  .song-sheet.beside-left { margin-left: max(0px, calc(364px - (100vw - min(100vw, 1100px)) / 2)); }
+}
 @media (max-width: 600px) {
   .beat-shift-scope { gap: 6px; margin-bottom: 6px; }
   .beat-shift-scope label > span { display: none; }

@@ -29,9 +29,9 @@ export function fft(real: Float64Array, imag: Float64Array) {
     }
   }
 }
-export function makeSpectrum(channels: Float32Array[], rate: number, progress?: (fraction: number) => void): SpectrumData {
+export function makeSpectrum(channels: Float32Array[], rate: number, progress?: (fraction: number) => void, size = SPECTRUM_SIZE): SpectrumData {
   if (!channels.length || channels.length > 2 || !Number.isFinite(rate) || rate < 8000 || channels.some(c => c.length !== channels[0].length) || !channels[0].length) throw Error('Invalid spectrum audio');
-  const samples = channels[0].length, n = SPECTRUM_SIZE;
+  const samples = channels[0].length, n = size;
   const hop = Math.max(256, Math.ceil(samples / 2200)), columns = Math.ceil(samples / hop), rows = SPECTRUM_ROWS;
   const values = new Float32Array(columns * rows), real = new Float64Array(n), imag = new Float64Array(n);
   const power = new Float64Array(n / 2 + 1), window = Float64Array.from({length: n}, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (n - 1)));

@@ -2495,6 +2495,7 @@ export function App() {
                   onPlay={(range, beats) => { setGridListening(true); void toggleSynthPlayback({start: range.start, end: range.end, loop: true, from: range.from, reviewMode: "source", clickBeats: beats}); }}
                   onStop={() => { setGridListening(false); audioRef.current?.pause(); stopSynth(false); }}
                   onChange={grid => { const base = scoreRef.current; if (!base) return; const next = applyConstantGrid(base, grid); if (gridSessionRef.current) replaceScoreInSession(next); else if (recordScoreChange(next)) gridSessionRef.current = true; }}
+                  onLayOut={(base, next) => { if (scoreRef.current !== base) return false; gridSessionRef.current = false; return recordScoreChange(next); }}
                   onClose={() => { gridSessionRef.current = false; setGridPageOpen(false); }}
                   sourceVolume={sourceVolume} clickVolume={synthVolumes.metronome} onSourceVolume={updateSourceVolume} onClickVolume={v => setSynthVolumes(current => ({...current, metronome: v}))}
                   api={API_BASE} job={sourceJobId(score)}/> : <ReviewComponent score={score} sourceAvailable={!!analysisJob && analysisJob.status === "completed" && sourceJobId(score) === analysisJob.id}
