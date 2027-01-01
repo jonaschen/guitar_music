@@ -10,8 +10,9 @@ const way=(beats:number)=>`往${beats<0?'左':'右'}移 ${Math.abs(beats)} 拍`;
 export type ShiftView={bars:number[];from:number|null;side:'left'|'right'};
 type Props={score:SongScore;chordTimes?:ChordTimes;playhead:number;playing:boolean;onCommit:(base:SongScore,next:SongScore)=>boolean;
   onUndo:()=>void;onListen:(from:number)=>void;onStop:()=>void;/** Null while closed. */ onView:(view:ShiftView|null)=>void};
-/** Room a chord name takes, in pixels. */
-const nameWidth=(name:string)=>name.length*9.5+14;
+/** Room a chord name takes in the font it is drawn in, in pixels; see .beat-shift-name. */
+let ruler:CanvasRenderingContext2D|null=null;
+const nameWidth=(name:string)=>{ruler??=document.createElement('canvas').getContext('2d');if(!ruler)return name.length*11+10;ruler.font=`700 16px ${getComputedStyle(document.body).fontFamily}`;return Math.ceil(ruler.measureText(name).width)+10;};
 /** On a wide screen the controls stand beside the sheet; on a phone, below it. */
 const SIDE='(min-width: 1000px)';
 const sheetBar=(bar:number)=>document.querySelector<HTMLElement>(`.notation-sheet [data-bar="${bar}"]`);

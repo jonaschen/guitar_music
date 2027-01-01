@@ -3252,6 +3252,8 @@ const driftingSong=()=>{
 };
 for(const size of [{width:320,height:740},{width:390,height:844},{width:1280,height:800}])test(`BUG-SHIFTVIEW-01 later bars are corrected with the sheet in sight (${size.width} px)`,async({page})=>{
   const song=driftingSong();await page.setViewportSize(size);await setup(page,song);
+  // Names are measured, not guessed: on a phone also with a font wider than usual.
+  if(size.width===390)await page.addStyleTag({content:'*{font-family:"DejaVu Sans",sans-serif!important}'});
   const group=page.getByRole('group',{name:'和弦左右移拍',exact:true}),area=group.getByLabel('左右拖拉和弦',{exact:true});await group.getByText('和弦差一兩拍？左右拖拉').click();
   const bar=(n:number)=>page.getByLabel(`Bar ${n}`,{exact:true}),dock=page.locator('.beat-shift-dock');
   const inSight=async(n:number)=>{const b=(await bar(n).boundingBox())!,d=(await dock.boundingBox())!;return b.y>=0&&b.y+b.height<=size.height+1&&(b.y+b.height<=d.y+1||b.x+b.width<=d.x+1||b.x>=d.x+d.width-1);};
