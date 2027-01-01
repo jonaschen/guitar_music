@@ -87,6 +87,18 @@ test('names written with a capo or a transposed song keep their shape and source
   expect(next.chords.find((c:any)=>c.start===12)).toMatchObject({symbol:'F',shape_symbol:'C',source_symbol:'D#'});
 });
 
+// PBI-19b (PO 2027-01-01): the chart leaves out the empty bars at the start, and there was no way to say where it begins.
+test('the player says where the chart begins; the bars before it can be made empty',()=>{
+  // Noise at the start was taken for chords that look like the verse, so that the chart is laid too early.
+  const s=song(['C','Am','F',...verse,...verse,...chorus]),auto=compareChart(s,two) as any;expect(auto.begins).toEqual({bar:1,section:'主歌',line:1});
+  const r=compareChart(s,two,{start:4}) as any;
+  expect(r.begins).toEqual({bar:4,section:'主歌',line:1});expect(r.unmatched).toEqual([1,2,3]);expect(differing(r)).toEqual([]);expect(r.fits).toBe(true);
+  const empty=compareChart(s,two,{start:4,empty:true}) as any;expect(empty.unmatched).toEqual([]);expect(differing(empty)).toEqual([[1,'C','N.C.'],[2,'Am','N.C.'],[3,'F','N.C.']]);expect(empty.bars.filter((b:any)=>b.picked).map((b:any)=>b.bar)).toEqual([1,2,3]);
+  const next=applyChart(s,empty,[1,2,3]) as any;expect(next.chords[0]).toMatchObject({start:6,symbol:'C'});expect(next.beats).toEqual(s.beats);
+  // The whole first section stays where it was put, also where the chords would rather have it elsewhere.
+  const late=compareChart(s,two,{start:5}) as any;expect(late.bars.slice(0,8).map((b:any)=>b.chart)).toEqual([...verse,...verse]);expect(late.bars[0].bar).toBe(5);
+  expect(compareChart(s,two,{start:99})).toEqual(compareChart(s,two));
+});
 async function setup(page:any,score:any){
   await page.addInitScript(()=>{localStorage.setItem('guitarscribe.workspaceMode','full');});
   await page.route('**/api/v1/capabilities',(r:any)=>r.fulfill({json:{melody_available:false,youtube_enabled:true,vocal_separation_enabled:false}}));
@@ -125,4 +137,18 @@ test('a chart file can be chosen',async({page})=>{
   const box=page.getByRole('group',{name:'用網路上的譜校正和弦',exact:true});await box.getByText('用網路上的譜校正和弦',{exact:true}).click();
   await box.getByLabel('或選 AI 存好的檔案',{exact:true}).setInputFiles({name:'chart.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'guitarscribe-chart',version:1,time_signature:'4/4',sources:[{title:'甲'}],sections:[{label:'主歌',bars:verse,repeat:2},{label:'副歌',bars:chorus}]}))});
   await expect(box.getByRole('status')).toContainText('都和譜一樣');
+});
+test('the start of the chart is moved by hand, the bars before are emptied, and one undo brings them back',async({page})=>{
+  await page.setViewportSize({width:320,height:800});const saved=await setup(page,song(['C','Am','F',...verse,...verse,...chorus]));
+  const box=page.getByRole('group',{name:'用網路上的譜校正和弦',exact:true});await box.getByText('用網路上的譜校正和弦',{exact:true}).click();
+  await box.getByLabel('貼上 AI 的回覆',{exact:true}).fill(JSON.stringify({format:'guitarscribe-chart',version:1,time_signature:'4/4',sources:[{title:'甲'}],sections:[{label:'主歌',bars:verse,repeat:2},{label:'副歌',bars:chorus}]}));await box.getByRole('button',{name:'對照',exact:true}).click();
+  const start=box.getByLabel('譜從第幾小節開始',{exact:true});await expect(start).toHaveValue('');await expect(box).toContainText('現在譜的「主歌」第 1 小節放在歌曲第 1 小節');
+  await box.getByRole('button',{name:'譜往後一小節',exact:true}).click();await expect(start).toHaveValue('2');await start.selectOption('4');
+  await expect(box).toContainText('放在歌曲第 4 小節');await expect(box.getByRole('status')).toContainText('都和譜一樣');
+  await box.getByLabel('前面 3 小節當成空白',{exact:true}).check();await expect(box.getByRole('checkbox',{name:/^Bar /})).toHaveCount(3);
+  await box.getByRole('button',{name:'全部不選',exact:true}).click();await expect(box.getByRole('button',{name:/^改用譜上的和弦/})).toBeDisabled();
+  await box.getByRole('button',{name:'全部勾選',exact:true}).click();await box.getByRole('button',{name:'改用譜上的和弦（3 個小節）',exact:true}).click();
+  await expect.poll(()=>saved.at(-1)?.score?.chords[0]?.start).toBe(6);await expect(start).toHaveValue('4');await expect(page.getByLabel('Bar 1',{exact:true})).toContainText('—');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.getByText('練習與編輯',{exact:true}).click();await page.getByRole('button',{name:'復原',exact:true}).click();await expect(page.getByLabel('Bar 1',{exact:true}).locator('button[data-chord-id]')).toHaveText('C');
 });

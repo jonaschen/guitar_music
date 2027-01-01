@@ -94,10 +94,12 @@ const timeAt=(bar:SongBar,fraction:number)=>{const x=fraction*(bar.times.length-
 // Bars follow one another; anything else costs, and a jump to the start of a section costs least: recordings repeat or skip whole sections.
 const TO_SECTION=.8,TO_BAR=2.5,HOLD=1.6,OFF_CHART=.35,LEAVE=.9;
 /** For each bar of the song the chart bar played there, or -1 where the chart has nothing (a solo, an intro). */
-function follow(like:number[][],first:boolean[]):{path:number[];score:number}{
+function follow(like:number[][],first:boolean[],/** Bars at the start that must go through the chart from its first bar on. */held=0):{path:number[];score:number}{
   const n=first.length,back:Int32Array[]=[];let on=new Float64Array(n),off=0;
   like.forEach((row,t)=>{
-    const from=new Int32Array(n+1),next=new Float64Array(n);let best=0;for(let j=1;j<n;j++)if(on[j]>on[best])best=j;
+    const from=new Int32Array(n+1),next=new Float64Array(n);
+    if(t<held){next.fill(-Infinity);next[t]=(t?on[t-1]:0)+row[t];from[t]=t-1;from[n]=-1;on=next;off=-Infinity;back.push(from);return;}
+    let best=0;for(let j=1;j<n;j++)if(on[j]>on[best])best=j;
     for(let j=0;j<n;j++){
       let value=t?off-(first[j]?0:TO_BAR):first[j]?0:-TO_BAR,way=-1;
       if(t){const take=(v:number,w:number)=>{if(v>value+1e-9){value=v;way=w;}};
@@ -115,9 +117,10 @@ function follow(like:number[][],first:boolean[]):{path:number[];score:number}{
 
 export type ComparedBar={bar:number;start:number;end:number;section:string;unsure:string;/** Names shown; chords are those of the chart. */now:string;chart:string;chords:{symbol:string;start:number;end:number}[];
   same:boolean;manual:boolean;/** The analysis had this chord among its own candidates. */heard:boolean;/** Chosen for the player at first. */picked:boolean};
-export type Comparison={bars:ComparedBar[];/** Bars of the song the chart says nothing about. */unmatched:number[];/** Semitones the chart was moved up. */shift:number;fits:boolean;/** Twice or half the tempo. */tempo:string};
+export type Comparison={bars:ComparedBar[];/** Bars of the song the chart says nothing about. */unmatched:number[];/** Semitones the chart was moved up. */shift:number;fits:boolean;/** The first bar of the song that is on the chart, and its place there, counted within the section. */begins:{bar:number;section:string;line:number}|null;/** Twice or half the tempo. */tempo:string};
 
-export function compareChart(score:SongScore,chart:SongChart):Comparison|{error:string}{
+/** `start`: the bar of the song where the chart begins, when the player says so; `empty`: there are no chords before it. */
+export function compareChart(score:SongScore,chart:SongChart,{start,empty=false}:{start?:number;empty?:boolean}={}):Comparison|{error:string}{
   const perBar=Number(score.analysis.time_signature.split('/')[0]);
   if(score.analysis.timing_status==='unmetered'||score.beats.length<=perBar)return {error:'請先設定拍格，才知道每個小節在哪裡。'};
   if(score.analysis.time_signature!==chart.meter)return {error:`譜是 ${chart.meter}，這首歌的拍格是 ${score.analysis.time_signature}。請先確認哪個對，再對照。`};
@@ -128,19 +131,28 @@ export function compareChart(score:SongScore,chart:SongChart):Comparison|{error:
   // A bar is compared once for each pair of different contents.
   const kinds=new Map<string,number>(),kindOf=written.map(w=>{const k=w.join(' ');if(!kinds.has(k))kinds.set(k,kinds.size);return kinds.get(k)!;}),contents=[...kinds.keys()].map(k=>k.split(' ').map(soundOf));
   const heardSounds=played.map(p=>p.map(soundOf)),first=lines.map(l=>l.first);
+  // Put in place by hand, the whole first section stays there; later ones may still be repeated or left out.
+  const at=Math.max(0,song.findIndex(b=>b.bar===start)),other=lines.findIndex(l=>l.section!==lines[0].section),held=start!==undefined&&song.some(b=>b.bar===start)?Math.min(other<0?lines.length:other,song.length-at):0;
   let best:{path:number[];score:number;shift:number;like:number[][]}|null=null;
   for(let i=0;i<12;i++){
     const shift=(base+i)%12,byKind=heardSounds.map(p=>contents.map(c=>c.reduce((sum,x,k)=>sum+alike(p[k],x,shift),0)/slots)),like=byKind.map(row=>kindOf.map(k=>row[k])),found=follow(like,first);
     // The key the chart gives stays unless another one is clearly better.
     if(!best||found.score>best.score+(best.shift===base?.02*song.length:1e-9))best={...found,shift,like};
   }
+  // The key is that of the free fit: a chart put a bar off must not be moved to another key to suit.
+  if(held){const tail=follow(best!.like.slice(at),first,held);best={...best!,score:tail.score,path:[...new Array<number>(at).fill(-1),...tail.path]};}
   const {path,shift,like}=best!,mapped=path.filter(j=>j>=0),AGREE=.9;
   // The whole path, its jumps and uncovered bars paid for. Likeness of the matched bars alone lets a chart of any song in the same key
   // through; measured on 400 made-up songs, 98% of wrong charts stay under .53 and 98% of right ones, badly heard, are over .57.
-  const fits=mapped.length>=Math.min(4,song.length)&&best!.score/song.length>=.55;
+  const fits=mapped.length>=Math.min(4,song.length)&&best!.score/(song.length-at)>=.55;
   const target=score.key_context.target,flats=['F','Bb','Eb','Ab','Db','Gb'].includes(target.mode==='minor'?shiftedChordName(target.key,3,true):target.key);
   const bars=song.flatMap((b,t):ComparedBar[]=>{
-    const j=path[t];if(j<0)return [];
+    const j=path[t];
+    if(j<0&&empty&&held&&t<at){
+      const here=score.chords.filter(c=>c.end>b.start+EPS&&c.start<b.end-EPS),same=!here.length;
+      return [{bar:b.bar,start:b.start,end:b.end,section:'空白開頭',unsure:'',now:here.map(c=>c.symbol).join(' ')||NONE,chart:NONE,chords:[{symbol:NONE,start:b.start,end:b.end}],same,manual:here.some(c=>c.origin==='user'||c.edited),heard:false,picked:!same}];
+    }
+    if(j<0)return [];
     const line=lines[j],chords=line.chords.map(c=>({symbol:c.symbol===NONE?NONE:shiftedChordName(c.symbol,shift,flats),start:timeAt(b,c.from),end:timeAt(b,c.to)}));
     const here=score.chords.filter(c=>c.end>b.start+EPS&&c.start<b.end-EPS),same=middles.every((m,i)=>equal(played[t][i],chords.find((_,k)=>line.chords[k].to>m)!.symbol));
     const names=played[t].filter((s,i)=>!i||s!==played[t][i-1]),manual=here.some(c=>c.origin==='user'||c.edited);
@@ -151,7 +163,9 @@ export function compareChart(score:SongScore,chart:SongChart):Comparison|{error:
     return [{bar:b.bar,start:b.start,end:b.end,section:line.section,unsure:line.unsure,now:names.join(' '),chart:chords.map(c=>c.symbol).join(' '),chords,same,manual,heard,picked:fits&&!same&&!manual&&sure}];
   });
   const ratio=chart.bpm?score.analysis.bpm/chart.bpm:1,twice=[2,.5].find(x=>Math.abs(ratio/x-1)<.12);
-  return {bars,unmatched:song.filter((_,t)=>path[t]<0).map(b=>b.bar),shift:(shift-base+12)%12,fits,tempo:twice?`譜的速度是 ${chart.bpm}，這首歌的拍格是 ${Math.round(score.analysis.bpm)}，差一倍；小節會對不起來，請先確認拍格。`:''};
+  const t0=path.findIndex(j=>j>=0);let top=path[t0]??0;while(top>0&&!lines[top].first)top--;
+  const begins=t0<0?null:{bar:song[t0].bar,section:lines[path[t0]].section,line:path[t0]-top+1},shown=new Set(bars.map(b=>b.bar));
+  return {bars,begins,unmatched:song.filter(b=>!shown.has(b.bar)).map(b=>b.bar),shift:(shift-base+12)%12,fits,tempo:twice?`譜的速度是 ${chart.bpm}，這首歌的拍格是 ${Math.round(score.analysis.bpm)}，差一倍；小節會對不起來，請先確認拍格。`:''};
 }
 
 /** The score with the chart's chords in the chosen bars; every other chord keeps its name and time. */
