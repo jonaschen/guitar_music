@@ -12,18 +12,20 @@ export function ChartCompare({score,onListen,onCommit}:Props){
   // Always against the score of now, also after an undo or an edit.
   const [start,setStart]=useState<number|null>(null),[empty,setEmpty]=useState(false);
   const result=useMemo(()=>chart&&compareChart(score,chart,{start:start??undefined,empty}),[chart,score,start,empty]);
+  const [timing,setTiming]=useState(false);
   const by=ticks.score===score?ticks.by:{},prompt=chartPrompt(score.song.title);
   const read=(text:string)=>{const r=parseChart(text);setDone('');setStart(null);setEmpty(false);if('error' in r){setError(r.error);setChart(null);}else{setError('');setChart(r.chart);}};
   const copy=async()=>{try{await navigator.clipboard.writeText(prompt);setCopied('已複製，貼給能上網的 AI（例如 Gemini、Claude）。');}catch{setCopied('無法自動複製，請長按下面的文字全選複製。');}};
-  const found=result&&!('error' in result)?result:null,differ=found?.bars.filter(b=>!b.same)??[],chosen=differ.filter(b=>by[b.bar]??b.picked).map(b=>b.bar);
-  const apply=()=>{if(!found)return;
+  const found=result&&!('error' in result)?result:null,differ=found?.bars.filter(b=>!b.same)??[],picked=differ.filter(b=>by[b.bar]??b.picked).map(b=>b.bar);
+  const off=found?.bars.filter(b=>b.off)??[],offBars=timing?off.map(b=>b.bar):[],offHand=off.filter(b=>b.manual).length;
+  const apply=()=>{if(!found)return;const chosen=[...picked,...offBars];
     if(onCommit(score,applyChart(score,found,chosen)))setDone(`已改 ${chosen.length} 個小節，可按「復原」一次還原。`);else setError('工作譜已改變，請再按一次。');};
   // Bars that may begin the chart, and how many come before the one it begins at.
   const bars=found?[...found.bars.map(b=>b.bar),...found.unmatched].sort((a,b)=>a-b):[],begins=start??found?.begins?.bar??bars[0],place=bars.indexOf(begins);
   const put=(bar:number|null)=>{setDone('');setTicks({score,by:{}});setStart(bar);if(bar===null||bar===bars[0])setEmpty(false);};
   const tickAll=(on:boolean)=>setTicks({score,by:Object.fromEntries(differ.map(b=>[b.bar,on]))});
   const summary=!found?'':!found.fits?'這份譜和錄音對不太起來：可能是別的版本、拍格還沒對好，或譜不對。下面都沒有先勾選。'
-    :`${found.bars.length} 個小節對得上譜，${differ.length?`其中 ${differ.length} 個小節不同`:'和弦都和譜一樣'}。`;
+    :`${found.bars.length} 個小節對得上譜，${differ.length?`其中 ${differ.length} 個小節不同`:off.length?'和弦名稱都和譜一樣':'和弦都和譜一樣'}。`;
   return <details className="chart-compare" role="group" aria-label="用網路上的譜校正和弦">
     <summary>用網路上的譜校正和弦</summary>
     <p>請 AI 上網找這首歌的譜，再把它的回覆貼回來。這裡會對齊小節和調，列出不同的地方，由你決定要不要改。</p>
@@ -55,9 +57,10 @@ export function ChartCompare({score,onListen,onCommit}:Props){
         <ul className="chart-compare-list">{differ.map(b=><li key={b.bar}>
           <label><input type="checkbox" aria-label={`Bar ${b.bar}：${b.now} 改成 ${b.chart}`} checked={by[b.bar]??b.picked} onChange={e=>setTicks({score,by:{...by,[b.bar]:e.target.checked}})}/>
             <span><b>{b.bar}</b> {b.section}　{b.now} → <strong>{b.chart}</strong>{b.manual?'（你改過）':''}{b.heard?'（辨識時也考慮過）':''}{b.unsure?`（來源不確定：${b.unsure}）`:''}</span></label>
-          <button type="button" aria-label={`聽 Bar ${b.bar} 原曲`} onClick={()=>onListen(b.start,b.end)}>聽</button></li>)}</ul>
-        <div className="beat-grid-actions"><button type="button" className="primary-action" disabled={!chosen.length} onClick={apply}>改用譜上的和弦（{chosen.length} 個小節）</button></div>
-      </>:null}
+          <button type="button" aria-label={`聽 Bar ${b.bar} 原曲`} onClick={()=>onListen(b.start,b.end)}>聽</button></li>)}</ul></>:null}
+      {off.length?<label className="chart-empty"><input type="checkbox" aria-label="時間沒貼齊的小節也照小節線放好" checked={timing} onChange={e=>setTiming(e.target.checked)}/> 另有 {off.length} 個小節名稱相同，但換和弦的時間沒貼齊小節線：一起照小節線放好{offHand?`（其中 ${offHand} 個有套譜或你改過的和弦，只改時間）`:''}</label>:null}
+      {differ.length||off.length?
+        <div className="beat-grid-actions"><button type="button" className="primary-action" disabled={!picked.length&&!offBars.length} onClick={apply}>改用譜上的和弦（{picked.length+offBars.length} 個小節）</button></div>:null}
     </>:null}
   </details>;
 }

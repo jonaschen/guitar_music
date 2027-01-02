@@ -3419,8 +3419,76 @@ test('PBI-07i bar lines written down on paper are typed in, next to the chords o
   await setup(page,evenSong({chords:[{...score.chords[0],id:'x',start:0,end:3,symbol:'C#m7'},{...score.chords[0],id:'y',start:3,end:60,symbol:'F'}]}));
   await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();await page.getByRole('button',{name:'標小節線（速度會變）',exact:true}).click();
   const panel=page.getByRole('group',{name:'標小節線',exact:true}),field=panel.getByLabel('小節線的時間',{exact:true}),add=panel.getByRole('button',{name:'加入標線',exact:true});
-  await expect(panel.getByLabel('和弦譜的和弦',{exact:true}).locator('span')).toHaveText(['C#m7','F']);
+  await expect(panel.getByLabel('和弦譜的和弦',{exact:true}).getByRole('button')).toHaveText(['C#m7','F']);
   await field.fill('3 abc');await add.click();await expect(panel.getByRole('alert')).toContainText('看不懂');await expect(panel.getByRole('button',{name:/^看標線 /})).toHaveCount(0);
   await field.fill('1.05 0:17.2，33.4');await add.click();await expect(panel.getByRole('button',{name:/^看標線 /})).toHaveText(['0:01.05','0:17.20','0:33.40']);await expect(panel.getByRole('alert')).toHaveCount(0);
   await panel.getByRole('button',{name:'套用到整首',exact:true}).click();await expect(panel.getByRole('status')).toContainText('已重排整首的小節線');
+});
+
+// PBI-07j, issues 24–26 (PO 2027-01-02): bar lines are right, chords are all off alike, and nothing could move them.
+import {beatAxis,moveChords,placeOnBars} from '../src/chordMoves';
+const NAMES=['Dmaj7','G','Bm','A','D6'];
+/** Chords of one bar (every fourth bar has two) whose starts lie `off(bar)` beats from where they belong. */
+const offSong=(off:(bar:number)=>number,bars=60)=>{
+  const s=evenSong({song:{...score.song,duration_seconds:1+bars*2+.5},chords:[{...score.chords[0],end:3}]}),b=applyConstantGrid(s,{bpm:120,beatsPerBar:4,anchor:1}) as any,right:number[]=[];
+  for(let k=0;k<bars;k++){right.push(1+k*2);if(k%4===3)right.push(2+k*2);}
+  const at=right.map(t=>Math.max(0,t+off((t-1)/2)/2));
+  return {right,song:{...b,chords:at.map((t,i)=>({...score.chords[0],id:`o${i}`,symbol:NAMES[i%5],start:+t.toFixed(4),end:+(at[i+1]??b.song.duration_seconds).toFixed(4),origin:i%6?'user':'model',edited:!!(i%6)}))} as any};
+};
+test('PBI-07j chords that are all off alike, or drift, are set onto the bar lines at once',()=>{
+  const wave=(k:number)=>Math.sin(k*12.9)*.12;
+  for(const [name,off] of Object.entries({early:()=>-1,late:()=>1.1,alike:()=>-.35,drift:(k:number)=>k<16?-1:-1-(k-16)*.035,back:(k:number)=>-1+k*.03,still:()=>0}) as [string,(k:number)=>number][]){
+    const {song,right}=offSong(k=>off(k)+(name==='still'?0:wave(k))),frozen=JSON.stringify(song),r=placeOnBars(song) as any;
+    expect(r.score.chords,name).toHaveLength(right.length);
+    const wrong=r.score.chords.filter((c:any,i:number)=>i&&Math.abs(c.start-right[i])>.01).length;expect(wrong,name).toBe(0);
+    expect(r.score.chords.map((c:any)=>c.symbol)).toEqual(song.chords.map((c:any)=>c.symbol));expect(r.score.beats).toBe(song.beats);expect(JSON.stringify(song)).toBe(frozen);
+    expect(r.score.chords.every((c:any,i:number,a:any[])=>!i||Math.abs(a[i-1].end-c.start)<1e-4),name).toBe(true);
+    if(name==='still')expect(r.moved).toBe(0);if(name==='early'){expect(r.byHand).toBeGreaterThan(40);expect(r.least).toBeGreaterThan(.8);}
+  }
+});
+test('PBI-07j chords move by beats: all, from one on, or one start; bar lines and other chords stay',()=>{
+  const {song}=offSong(()=>-1,8),t=(s:any)=>s.chords.map((c:any)=>c.start),was=t(song),ok=(r:any)=>{if('error' in r)throw Error(r.error);expect(r.score.beats).toBe(song.beats);return r.score;};
+  const all=ok(moveChords(song,1));expect(t(all).slice(1)).toEqual(was.slice(1).map((x:number)=>x+.5));expect(all.chords.at(-1).end).toBe(song.song.duration_seconds);
+  const back=ok(moveChords(all,-1));for(const [i,x] of t(back).entries())if(i)expect(x).toBeCloseTo(was[i],4);
+  const from=ok(moveChords(song,1,'from','o3'));expect(t(from)).toEqual(was.map((x:number,i:number)=>i<3?x:x+.5));expect(from.chords[2].end).toBe(from.chords[3].start);
+  const one=ok(moveChords(song,1,'one','o2'));expect(t(one)).toEqual(was.map((x:number,i:number)=>i===2?x+.5:x));expect(one.chords[1].end).toBe(one.chords[2].start);expect(one.chords[2].end).toBe(song.chords[2].end);
+  expect(moveChords(song,-9,'from','o3')).toEqual({error:expect.stringContaining('會不見')});expect(moveChords(song,1,'one')).toEqual({error:expect.stringContaining('點選')});
+  const axis=beatAxis(song.beats);expect(axis.at(axis.time(-2.5))).toBeCloseTo(-2.5,6);expect(axis.at(axis.time(500.25))).toBeCloseTo(500.25,6);
+});
+test('issue 25: a last section on a cut-off bar does not stop the bar lines; what cannot be placed is named',()=>{
+  // 33 beats from 0: bar 9 has one beat, and the last section starts there. Later marks are a little late.
+  const beats=Array.from({length:33},(_,i)=>({time:i/2,beat:i%4+1,measure:Math.floor(i/4)+1,confidence:1})),part=(id:string,from_bar:number,display_label:string)=>({id,label:'x',display_label,from_bar,snap_seconds:0});
+  const s={...eightBars,song:{...score.song,duration_seconds:16.1},beats,chords:lateHalf,sections:[part('a',1,'主歌'),part('b',9,'尾奏')]} as any,r=laidOut(s,[0,14.2]);
+  expect(r.score!.beats.at(-1)!.measure).toBe(8);expect(r.score!.sections!.map((x:any)=>x.from_bar)).toEqual([1,8]);expect(r.sections).toEqual([{name:'尾奏',bar:8}]);
+  const full=planBarMarks({...s,sections:[part('a',1,'主歌'),part('c',8,'副歌'),part('b',9,'尾奏')]},[0,14.2]) as any;expect(full.error).toContain('尾奏');expect(full.error).toContain('副歌');
+  expect(planBarMarks({...s,bar_notes:[{bar:9,lyric:'尾',notation:''}]},[0,14.2])).toEqual({error:expect.stringContaining('第 9 小節')});
+});
+test('issue 26: chords go along with their bars when the bar lines are laid out again, if asked to',()=>{
+  const {song}=offSong(()=>0,24),real=played(b=>.5+.0015*b),marks=[real[0],real[8],real[16],real[23]],r=planBarMarks(song,marks,{},true) as any,axis=beatAxis(song.beats),now=beatAxis(r.score.beats);
+  // The slower song has no room for the last one, and that is told.
+  expect(r.score.chords.map((c:any)=>c.id)).toEqual(song.chords.slice(0,-1).map((c:any)=>c.id));expect(r.dropped).toEqual([song.chords.at(-1).symbol]);
+  for(const [i,c] of r.score.chords.entries())expect(Math.abs(now.at(c.start)-axis.at(song.chords[i].start)),`chord ${i}`).toBeLessThan(.02);
+  expect((planBarMarks(song,marks) as any).score.chords).toEqual(song.chords);
+});
+for(const width of [320,1280])test(`PBI-07j marks are kept over a reload, and chords are set right under the picture (${width} px)`,async({page})=>{
+  const {song,right}=offSong(()=>-1,20);await page.setViewportSize({width,height:800});await setup(page,song);
+  const open=async()=>{await page.getByRole('group',{name:'拍格',exact:true}).getByRole('button',{name:'調整拍格',exact:true}).click();};await open();await page.getByRole('button',{name:'標小節線（速度會變）',exact:true}).click();
+  const panel=page.getByRole('group',{name:'標小節線',exact:true}),list=panel.getByRole('button',{name:/^看標線 /});
+  await panel.getByLabel('小節線的時間',{exact:true}).fill('1.02 17.1 33.2');await panel.getByRole('button',{name:'加入標線',exact:true}).click();await expect(list).toHaveCount(3);
+  let saved:any;await page.route('**/revisions',r=>{saved=r.request().postDataJSON();return r.fulfill({json:{revision_id:'kept'}});});
+  await page.reload();await expect(page.getByRole('region',{name:'和弦核對'})).toBeVisible({timeout:15000});await open();await expect(list).toHaveText(['0:01.02','0:17.10','0:33.20']);expect(saved).toBeUndefined();
+  await panel.getByRole('button',{name:'清除標線',exact:true}).click();await page.getByRole('button',{name:'回到和弦譜',exact:true}).click();await open();await page.getByRole('button',{name:'標小節線（速度會變）',exact:true}).click();await expect(list).toHaveCount(0);
+  // The chords, with the bar lines in place.
+  const tools=panel.getByRole('group',{name:'移和弦',exact:true}),lane=tools.getByLabel('和弦譜的和弦',{exact:true}),starts=()=>lane.getByRole('button').evaluateAll(all=>all.map(e=>Number((e as HTMLElement).dataset.start))),undo=tools.getByRole('button',{name:'復原移和弦',exact:true}),before=await starts(),note=tools.getByRole('note');
+  await tools.getByRole('button',{name:'預覽：整批放到小節線上',exact:true}).click();await expect(note).toContainText('個和弦會移（後移 1 拍');await expect(note).toContainText('套譜或手動改過的');expect(saved).toBeUndefined();
+  await tools.getByRole('button',{name:'取消',exact:true}).click();expect(await starts()).toEqual(before);
+  await tools.getByRole('button',{name:'預覽：整批放到小節線上',exact:true}).click();await tools.getByRole('button',{name:'套用和弦位置',exact:true}).click();
+  await expect.poll(()=>saved?.score?.chords.slice(1).every((c:any,i:number)=>Math.abs(c.start-right[i+1])<.01)).toBe(true);expect(barLines(saved.score)).toEqual(barLines(song));
+  await undo.click();await expect.poll(starts).toEqual(before);await expect(undo).toBeDisabled();
+  // Dragged by hand, all go along and stop on a beat.
+  const held=lane.getByRole('button').nth(1);await held.scrollIntoViewIfNeeded();const box=(await lane.boundingBox())!,h=(await held.boundingBox())!,x=h.x+Math.min(12,h.width/2),y=h.y+20;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+box.width/32,y);await page.mouse.move(x+box.width/16+2,y);await page.mouse.up();
+  await expect.poll(async()=>(await starts())[1]).toBeCloseTo(before[1]+.5,3);expect((await starts())[2]).toBeCloseTo(before[2]+.5,3);
+  await tools.getByLabel('移哪些和弦',{exact:true}).selectOption('one');await tools.getByRole('button',{name:'和弦往前 0.1 拍',exact:true}).click();await expect.poll(async()=>(await starts())[1]).toBeCloseTo(before[1]+.45,3);expect((await starts())[2]).toBeCloseTo(before[2]+.5,3);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

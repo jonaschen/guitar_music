@@ -3,7 +3,7 @@ import type {SongScore} from './types';
 import {beatGap, beatSeconds, buildGridBeats, gridShort, gridFromScore, gridSummary, gridText, applyConstantGrid, BAR_MARKS_VERSION, meterName, nudgeGrid, validateGrid, type ConstantGrid} from './constantBeatGrid';
 import type {GridSuggestion} from './gridSuggestion';
 import {BeatMarkTimeline} from './BeatMarkTimeline';
-import {BarMarkTimeline} from './BarMarkTimeline';
+import {BarMarkTimeline,draftOf} from './BarMarkTimeline';
 import {barPhaseSuggestion,shiftBeats} from './barPhase';
 import {analysedTimes,type ChordTimes} from './barAlignment';
 import {OddReport,useReportContext} from './OddReport';
@@ -19,14 +19,14 @@ type Props={score:SongScore;suggestion:GridSuggestion|null;chordTimes?:ChordTime
   /** Every valid adjustment goes straight into the working score. */
   onChange:(grid:ConstantGrid)=>void;
   /** Bar lines laid out from marks: one change of its own. */
-  onLayOut:(base:SongScore,next:SongScore)=>boolean;onClose:()=>void;
+  onLayOut:(base:SongScore,next:SongScore)=>boolean;onUndo:()=>void;onClose:()=>void;
   /** Volumes shared with the chord score (0–1). */
   sourceVolume:number;clickVolume:number;onSourceVolume:(v:number)=>void;onClickVolume:(v:number)=>void;
   /** For the timeline's sound picture. */
   api:string;job:string|undefined};
 
 /** Beat-grid page: tune tempo, then the first beat, against a looping metronome over the original. */
-export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPlay,onStop,onChange,onLayOut,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
+export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPlay,onStop,onChange,onLayOut,onUndo,onClose,sourceVolume,clickVolume,onSourceVolume,onClickVolume,api,job}:Props){
   const duration=score.song.duration_seconds,saved=gridFromScore(score);
   const [grid,setGrid]=useState<ConstantGrid>(()=>saved??{bpm:score.analysis.bpm>0?+score.analysis.bpm.toFixed(2):120,beatsPerBar:Number(score.analysis.time_signature.split('/')[0])||4,anchor:0});
   const [text,setText]=useState({bpm:fmt(grid.bpm,2),anchor:fmt(grid.anchor,3)});
@@ -60,7 +60,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
   // As long as nothing was changed here, the saved beats are heard: they may have short bars or a changing tempo.
   const untouched=!!saved&&!error&&heard.beatsPerBar===saved.beatsPerBar&&text.bpm===fmt(saved.bpm,2)&&text.anchor===fmt(saved.anchor,3);
   const phase=laidOut?null:barPhaseSuggestion(analysedTimes(score,chordTimes),heard);
-  const [way,setWay]=useState<'beats'|'bars'>(laidOut?'bars':'beats'),[trial,setTrial]=useState<SongScore['beats']|null>(null);
+  const [way,setWay]=useState<'beats'|'bars'>(()=>laidOut||draftOf(job)?'bars':'beats'),[trial,setTrial]=useState<SongScore['beats']|null>(null);
   const beats=useMemo(()=>trial??(untouched?score.beats:buildGridBeats(heard,duration)),[trial,untouched,score.beats,heard.bpm,heard.beatsPerBar,heard.anchor,duration]);
   const base=useMemo(()=>saved?score:suggestion?applyConstantGrid(score,suggestion.grid):null,[score,suggestion]);
   const tryBeats=(next:SongScore['beats']|null,around?:number)=>{
@@ -111,7 +111,7 @@ export function BeatGridPage({score,suggestion,chordTimes,playhead,playing,onPla
     <label className="beat-grid-meter">每小節拍數<select value={grid.beatsPerBar} onChange={e=>set({...heard,beatsPerBar:Number(e.target.value)})}>{BEAT_CHOICES.map(n=><option key={n} value={n}>{n===6?`6（${meterName(6)}）`:n}</option>)}</select></label>
     {error?<p role="alert">{error}</p>:null}
     <div className="beat-grid-ways" role="group" aria-label="標記方式"><button type="button" aria-pressed={way==='beats'} onClick={()=>{setTrial(null);setWay('beats');}}>標拍點（整首同速）</button><button type="button" aria-pressed={way==='bars'} onClick={()=>setWay('bars')}>標小節線（速度會變）</button></div>
-    {way==='bars'?<BarMarkTimeline key={base?'grid':'none'} api={api} job={job} base={base} duration={duration} window={window_} playhead={playhead} trying={listening&&!!trial} onTrial={tryBeats} onShow={t=>setLoopStart(Math.max(0,Math.floor(t-loopLength/2)))} onMarkNow={registerMark}
+    {way==='bars'?<BarMarkTimeline key={base?'grid':'none'} api={api} job={job} base={base} duration={duration} window={window_} playhead={playhead} trying={listening&&!!trial} onTrial={tryBeats} onShow={t=>setLoopStart(Math.max(0,Math.floor(t-loopLength/2)))} onMarkNow={registerMark} onUndo={onUndo} onChords={saved?onLayOut:null}
       onApply={(from,next)=>{if(!onLayOut(saved?from:score,next))return false;const g=gridFromScore(next)!;setTrial(null);setGrid(g);setText({bpm:fmt(g.bpm,2),anchor:fmt(g.anchor,3)});return true;}}/>:null}
     {way==='beats'?<BeatMarkTimeline api={api} job={job} duration={duration} window={window_} grid={heard} playhead={playhead} onApply={set} onMarkNow={registerMark}/>:null}
     <div className="metronome-bar" role="group" aria-label="節拍器播放列">

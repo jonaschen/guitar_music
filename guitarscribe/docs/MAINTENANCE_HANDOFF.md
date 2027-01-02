@@ -8,6 +8,7 @@
 - **線上**：`releases/2027-01-01-v2`（App `9770120`），VM 休息中，剩 55,509 秒。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
 - **剛完成**：部署 [PR 22](https://github.com/jonaschen/guitar_music/pull/22)、[23](https://github.com/jonaschen/guitar_music/pull/23)：移拍操作列固定並與譜一致（`BUG-SHIFTVIEW-01`）、低頻圖上標小節線重排（`PBI-07i`）、低頻圖頁顯示和弦譜的和弦（`BUG-TWOCHORDS-01`）、指定譜的開頭（`PBI-19b`）、末段落可往左移（`BUG-LASTSECTION-01`）。只有前端，無 schema 變更。真歌試走 14 通過、5 略過、1 沒過（走查工具過時，`PBI-16h`），資料與備份相同。證據 `docs/evaluation/cloud-update-2027-01-01-v2.json`。
 - **回退注意**：若有歌用過「從某一小節開始移拍」而產生短小節，回退到 `2026-12-28-v1` 或更早前要先移回去，否則舊後端播不了節拍伴奏。回退到 `2027-01-01-v1` 時，依標線排的歌仍能開，只是拍格列會顯示平均速度。
+- **等待部署**：`PBI-07j`（低頻圖下移和弦、整批放到小節線上）與 issue [#24](https://github.com/jonaschen/guitar_music/issues/24)、[#25](https://github.com/jonaschen/guitar_music/issues/25)、[#26](https://github.com/jonaschen/guitar_music/issues/26)。只有前端，無 schema 變更；標線草稿存在瀏覽器 `guitarscribe.barMarks.<job>`。
 - **走查工具待修（交雲端）**：`PBI-16h`，拍格頁沒改任何值時 App 現在照存下的拍點打拍，`e2e/soundWalk.ts` 仍拿等速拍格比對，分析拍點的歌會誤報。
 - **還沒驗證**：真正的 iPhone；沒有用耳朵聽；`PBI-19` 沒有用真的譜比對過；`PBI-07i`、`PBI-19b` 沒有用真歌試。
 - **下一項**：請 PO 試用移拍面板、標小節線與和弦校正。Cloud Run gateway 等 PO 決定何時更新。

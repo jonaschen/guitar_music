@@ -116,7 +116,7 @@ function follow(like:number[][],first:boolean[],/** Bars at the start that must 
 }
 
 export type ComparedBar={bar:number;start:number;end:number;section:string;unsure:string;/** Names shown; chords are those of the chart. */now:string;chart:string;chords:{symbol:string;start:number;end:number}[];
-  same:boolean;manual:boolean;/** The analysis had this chord among its own candidates. */heard:boolean;/** Chosen for the player at first. */picked:boolean};
+  same:boolean;/** The same names, but a change is not where the bar lines put it. */off:boolean;manual:boolean;/** The analysis had this chord among its own candidates. */heard:boolean;/** Chosen for the player at first. */picked:boolean};
 export type Comparison={bars:ComparedBar[];/** Bars of the song the chart says nothing about. */unmatched:number[];/** Semitones the chart was moved up. */shift:number;fits:boolean;/** The first bar of the song that is on the chart, and its place there, counted within the section. */begins:{bar:number;section:string;line:number}|null;/** Twice or half the tempo. */tempo:string};
 
 /** `start`: the bar of the song where the chart begins, when the player says so; `empty`: there are no chords before it. */
@@ -150,17 +150,21 @@ export function compareChart(score:SongScore,chart:SongChart,{start,empty=false}
     const j=path[t];
     if(j<0&&empty&&held&&t<at){
       const here=score.chords.filter(c=>c.end>b.start+EPS&&c.start<b.end-EPS),same=!here.length;
-      return [{bar:b.bar,start:b.start,end:b.end,section:'空白開頭',unsure:'',now:here.map(c=>c.symbol).join(' ')||NONE,chart:NONE,chords:[{symbol:NONE,start:b.start,end:b.end}],same,manual:here.some(c=>c.origin==='user'||c.edited),heard:false,picked:!same}];
+      return [{bar:b.bar,start:b.start,end:b.end,section:'空白開頭',unsure:'',now:here.map(c=>c.symbol).join(' ')||NONE,chart:NONE,chords:[{symbol:NONE,start:b.start,end:b.end}],same,off:false,manual:here.some(c=>c.origin==='user'||c.edited),heard:false,picked:!same}];
     }
     if(j<0)return [];
     const line=lines[j],chords=line.chords.map(c=>({symbol:c.symbol===NONE?NONE:shiftedChordName(c.symbol,shift,flats),start:timeAt(b,c.from),end:timeAt(b,c.to)}));
     const here=score.chords.filter(c=>c.end>b.start+EPS&&c.start<b.end-EPS),same=middles.every((m,i)=>equal(played[t][i],chords.find((_,k)=>line.chords[k].to>m)!.symbol));
     const names=played[t].filter((s,i)=>!i||s!==played[t][i-1]),manual=here.some(c=>c.origin==='user'||c.edited);
+    // Time in the bar at which something else sounds than the chart says, though the names agree.
+    const cuts=[b.start,b.end,...here.flatMap(c=>[c.start,c.end]),...chords.map(c=>c.start)].filter(x=>x>=b.start&&x<=b.end).sort((x,y)=>x-y);
+    const wrong=same?cuts.slice(1).reduce((sum,x,k)=>{const m=(x+cuts[k])/2;return sum+(x-cuts[k]>EPS&&!equal(chordAt(m),chords.find(c=>c.end>m)?.symbol??NONE)?x-cuts[k]:0);},0):0;
+    const off=wrong>.08*(b.end-b.start)/perBar;
     // The bars around it must agree, so that a chart gone astray is not taken over.
     const around=[-2,-1,1,2].filter(d=>path[t+d]!==undefined&&path[t+d]===j+d).map(d=>like[t+d][j+d]),sure=around.length>=2&&around.filter(x=>x>=AGREE).length>=around.length/2;
     const changed=chords.filter((c,k)=>middles.some((m,i)=>m>=line.chords[k].from&&m<line.chords[k].to&&!equal(played[t][i],c.symbol)));
     const heard=changed.length>0&&changed.every(c=>here.some(h=>h.start<c.end&&h.end>c.start&&h.label_candidates?.some(x=>equal(x.label,c.symbol))));
-    return [{bar:b.bar,start:b.start,end:b.end,section:line.section,unsure:line.unsure,now:names.join(' '),chart:chords.map(c=>c.symbol).join(' '),chords,same,manual,heard,picked:fits&&!same&&!manual&&sure}];
+    return [{bar:b.bar,start:b.start,end:b.end,section:line.section,unsure:line.unsure,now:names.join(' '),chart:chords.map(c=>c.symbol).join(' '),chords,same,off,manual,heard,picked:fits&&!same&&!manual&&sure}];
   });
   const ratio=chart.bpm?score.analysis.bpm/chart.bpm:1,twice=[2,.5].find(x=>Math.abs(ratio/x-1)<.12);
   const t0=path.findIndex(j=>j>=0);let top=path[t0]??0;while(top>0&&!lines[top].first)top--;
@@ -180,5 +184,15 @@ export function applyChart(score:SongScore,comparison:Comparison,chosen:number[]
         confidence:1,origin:'user',edited:true,voicing_id:null,available_voicings:[]}];
     }
   }
-  return {...score,chords:[...chords].sort((a,b)=>a.start-b.start)};
+  // What a cut leaves of a neighbour, when shorter than half a beat, is taken over by the chord beside it.
+  chords=[...chords].sort((a,b)=>a.start-b.start);
+  const half=(bars[0].end-bars[0].start)/Number(score.analysis.time_signature.split('/')[0])/2,length=new Map(score.chords.map(c=>[c.id,c.end-c.start]));
+  for(let i=chords.length-1;i>=0;i--){
+    const c=chords[i],left=c.end-c.start,prev=chords[i-1],next=chords[i+1];
+    const cutEnd=bars.some(b=>Math.abs(c.end-b.start)<EPS),cutStart=bars.some(b=>Math.abs(c.start-b.end)<EPS);
+    if(left>=half||!(cutEnd||cutStart)||Math.abs((length.get(c.id)??Infinity)-left)<EPS)continue;
+    if(cutEnd&&prev&&Math.abs(prev.end-c.start)<.02)chords[i-1]={...prev,end:c.end};else if(cutStart&&next&&Math.abs(next.start-c.end)<.02)chords[i+1]={...next,start:c.start};
+    chords=chords.filter((_,k)=>k!==i);
+  }
+  return {...score,chords};
 }
