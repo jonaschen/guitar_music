@@ -1,13 +1,15 @@
 import type {SongScore} from './types';
 import {BAR_MARKS_VERSION,applyConstantGrid,meterName} from './constantBeatGrid';
 import {beatsInBar,evenGrid} from './barShift';
+import {carryChords} from './chordMoves';
 
 type Beat=SongScore['beats'][number]&{/** Bar of the score this beat comes from. */from?:number};
 /** One way to fill the time between two marks. */
 export type SpanOption={beats:number;bars:number;/** Beats of a shorter bar right before the second mark; 0 when all are full. */rest:number;bpm:number};
 export type Span={key:string;from:number;to:number;/** What was counted or chosen; null while the player has to choose. */chosen:SpanOption|null;/** Every count that is possible, for the player to choose from. */options:SpanOption[];
   /** Why it is not sure. */why:'between'|'far'|null};
-export type BarMarkPlan={error:string}|{spans:Span[];/** Null until every span is settled. */score:SongScore|null};
+export type BarMarkPlan={error:string}|{spans:Span[];/** Null until every span is settled. */score:SongScore|null;
+  /** A first or last section whose bar is no longer in the song, and where it starts now. */ sections:{name:string;bar:number}[];/** Chords that found no room when they went along with their bars. */ dropped:string[]};
 
 const EPS=1e-6;
 /** A longer stretch lets a small tempo error add up to a whole bar. */
@@ -33,7 +35,7 @@ function longBeats(score:SongScore,perBar:number):Beat[]{
  * stretched to fit between them, so bars keep their numbers; before the first and after the last mark the nearest tempo goes on.
  * A stretch that does not hold a whole number of bars, or is very long, is left to the player (`choices`: beats by span).
  */
-export function planBarMarks(score:SongScore,marked:number[],choices:Record<string,number>={}):BarMarkPlan{
+export function planBarMarks(score:SongScore,marked:number[],choices:Record<string,number>={},/** Chords keep their place in the bar instead of their time. */carry=false):BarMarkPlan{
   const perBar=beatsInBar(score),duration=score.song.duration_seconds,marks=[...marked].sort((a,b)=>a-b);
   if(score.analysis.timing_status==='unmetered'||score.beats.length<=perBar)return {error:'請先設定大概的速度，程式才算得出標線之間有幾小節。'};
   if(marks.length<2)return {error:'至少標 2 條小節線。'};
@@ -54,7 +56,7 @@ export function planBarMarks(score:SongScore,marked:number[],choices:Record<stri
     // The tempo found here is the best guess for the next stretch.
     ratio=(to-from)/(chosen?.beats??expected)/((old[q].time-old[p].time)/(q-p));ratios.push(ratio);
   }
-  if(spans.some(s=>!s.chosen))return {spans,score:null};
+  if(spans.some(s=>!s.chosen))return {spans,score:null,sections:[],dropped:[]};
 
   const beats:Beat[]=[];
   const head=pins[0],tail=pins[pins.length-1],end=marks[marks.length-1];
@@ -80,12 +82,25 @@ export function planBarMarks(score:SongScore,marked:number[],choices:Record<stri
     if(!numberOf.has(n.bar))return {error:`第 ${n.bar} 小節已填的${what}會沒有小節可放，所以沒有重排。請檢查標線，或改選別的小節數。`};
     if(n.notation.trim()&&n.bar!==lastBar&&now.get(n.bar)!<was.get(n.bar)!)return {error:`第 ${n.bar} 小節會變短，放不下已填的簡譜，所以沒有重排。`};
   }
-  const sections=score.sections?.map(s=>({...s,from_bar:numberOf.get(s.from_bar)??s.from_bar}));
-  if(score.sections?.some(s=>was.has(s.from_bar)&&!numberOf.has(s.from_bar)))return {error:'有一個段落會沒有小節可放，所以沒有重排。'};
+  // A first or last section on a bar cut off by the edge of the song can lose that bar; it then takes the bar next to it, when that is free.
+  const kept=[...numberOf.keys()],lowest=Math.min(...kept),highest=Math.max(...kept),relocated:{name:string;bar:number}[]=[];
+  const sections=score.sections?.map(s=>{
+    if(!was.has(s.from_bar)||numberOf.has(s.from_bar))return {...s,from_bar:numberOf.get(s.from_bar)??s.from_bar};
+    const bar=s.from_bar>highest?measure:s.from_bar<lowest?Math.max(1,placed[0].measure):0;relocated.push({name:s.display_label,bar});return {...s,from_bar:bar};
+  });
+  for(const r of relocated){
+    const other=sections!.find(s=>s.from_bar===r.bar&&s.display_label!==r.name)??(sections!.filter(s=>s.from_bar===r.bar).length>1?{display_label:r.name}:null);
+    if(!r.bar||other)return {error:`段落「${r.name}」原本的小節不在新的排法裡${other?`，旁邊的小節已是「${other.display_label}」的開頭`:''}，所以沒有重排。標線已留著：請回和弦譜把「${r.name}」改到別的小節或刪除，再回來套用。`};
+  }
   const unit=Number(score.analysis.time_signature.split('/')[1])||4,step=(placed[placed.length-1].time-placed[0].time)/(placed.length-1);
   let next:SongScore={...score,beats:placed,analysis:{...score.analysis,bpm:+(60/step*4/unit).toFixed(2),time_signature:score.analysis.time_signature||meterName(perBar)},
     ...(score.bar_notes?{bar_notes:score.bar_notes.map(n=>({...n,bar:numberOf.get(n.bar)??n.bar}))}:{}),...(sections?{sections}:{}),
     provenance:{...score.provenance,tempo_map_version:BAR_MARKS_VERSION,parameters:{...score.provenance.parameters,timing_origin:'user'}}};
+  let dropped:string[]=[];
+  if(carry){
+    const oldTime=new Map(old.map(b=>[`${b.from}:${b.beat}`,b.time])),pairs=beats.flatMap((b):[number,number][]=>{const t=oldTime.get(`${b.from}:${b.beat}`);return t===undefined?[]:[[t,b.time]];});
+    const r=carryChords(score,pairs);dropped=r.dropped;next={...next,chords:r.chords};
+  }
   // One tempo throughout is an ordinary even grid, which every page can follow.
   const even=evenGrid(next,perBar);if(even)next=applyConstantGrid(next,even);
   next={...next,provenance:{...next.provenance,parameters:{...next.provenance.parameters,bar_marks:JSON.stringify(marks)}}};
@@ -95,7 +110,7 @@ export function planBarMarks(score:SongScore,marked:number[],choices:Record<stri
     const range={...next.song_range,start:follow(next.song_range.start),end:follow(next.song_range.end)};
     if(range.end>range.start)next={...next,song_range:range};
   }
-  return {spans,score:next};
+  return {spans,score:next,sections:relocated,dropped};
 }
 
 /** The marks this score was laid out from, as long as they still are its bar lines. */

@@ -99,6 +99,14 @@ test('the player says where the chart begins; the bars before it can be made emp
   const late=compareChart(s,two,{start:5}) as any;expect(late.bars.slice(0,8).map((b:any)=>b.chart)).toEqual([...verse,...verse]);expect(late.bars[0].bar).toBe(5);
   expect(compareChart(s,two,{start:99})).toEqual(compareChart(s,two));
 });
+test('issue 26: bars with the right names at the wrong time are found and put onto the bar lines, without splinters',()=>{
+  const s=song([...verse,'C','Am','F','G',...chorus]);for(const [i,c] of s.chords.entries()){if(i)c.start-=.1;if(i<s.chords.length-1)c.end-=.1;}
+  const r=compareChart(s,two) as any,off=r.bars.filter((b:any)=>b.off).map((b:any)=>b.bar);expect(differing(r)).toEqual([]);expect(off).toHaveLength(11);
+  const next=applyChart(s,r,off) as any;expect(next.chords.map((c:any)=>[c.start,c.end,c.symbol])).toEqual([...verse,...verse,...chorus].map((x,i)=>[i*2,i*2+2,x]));
+  expect((compareChart(next,two) as any).bars.some((b:any)=>b.off)).toBe(false);
+  // Only one bar chosen: what is left over beside it goes to a neighbour.
+  const one=applyChart(s,r,[6]) as any;expect(one.chords.every((c:any)=>c.end-c.start>=.25)).toBe(true);expect(one.chords.every((c:any,i:number)=>!i||Math.abs(one.chords[i-1].end-c.start)<1e-6)).toBe(true);
+});
 async function setup(page:any,score:any){
   await page.addInitScript(()=>{localStorage.setItem('guitarscribe.workspaceMode','full');});
   await page.route('**/api/v1/capabilities',(r:any)=>r.fulfill({json:{melody_available:false,youtube_enabled:true,vocal_separation_enabled:false}}));

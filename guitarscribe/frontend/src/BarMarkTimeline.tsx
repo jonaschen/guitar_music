@@ -3,6 +3,7 @@ import type {SongScore} from './types';
 import {energyEnvelope} from './beatMarks';
 import {nearestOnset, planBarMarks, savedBarMarks, type SpanOption} from './barMarks';
 import {beatsInBar} from './barShift';
+import {ChordLane} from './ChordLane';
 import {tempoName} from './constantBeatGrid';
 import {spectrumColor, type SpectrumData} from './rootSpectrum';
 import {useLowEnd, useMarkKey} from './useLowEnd';
@@ -15,11 +16,23 @@ const stamp = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padSta
 const STEP = .01;
 type Props = {api: string; job: string | undefined; /** With a beat grid; null when the song has none to count bars by. */ base: SongScore | null; duration: number; window: {start: number; end: number}; playhead: number;
   /** Plays the original with these beats; null goes back to the saved ones. */ onTrial: (beats: Beats | null, around?: number) => void; trying: boolean;
-  onShow: (time: number) => void; onApply: (base: SongScore, next: SongScore) => boolean; onMarkNow?: (mark: () => void) => void};
+  onShow: (time: number) => void; onApply: (base: SongScore, next: SongScore) => boolean; onMarkNow?: (mark: () => void) => void;
+  /** Keeps chords that were moved; null while the song has no beat grid of its own. */ onChords: ((base: SongScore, next: SongScore) => boolean) | null; onUndo: () => void};
+
+/** Marks not laid out yet are kept for each song on this device, also over a reload. */
+const keyOf = (job: string) => `guitarscribe.barMarks.${job}`;
+export function draftOf(job: string | undefined): {marks: number[]; choices: Record<string, number>} | null {
+  try {
+    const d = JSON.parse((job && localStorage.getItem(keyOf(job))) || 'null');
+    return Array.isArray(d?.marks) && d.marks.length && d.marks.every((t: unknown) => typeof t === 'number' && Number.isFinite(t) && t >= 0) ? {marks: d.marks, choices: d.choices && typeof d.choices === 'object' ? d.choices : {}} : null;
+  } catch { return null; }
+}
 
 /** PBI-07i: a few bar lines marked on the low-frequency picture; all the others are laid out between them. */
-export function BarMarkTimeline({api, job, base, duration, window: view, playhead, onTrial, trying, onShow, onApply, onMarkNow}: Props) {
-  const [marks, setMarks] = useState<number[]>(() => base ? savedBarMarks(base) : []), [choices, setChoices] = useState<Record<string, number>>({});
+export function BarMarkTimeline({api, job, base, duration, window: view, playhead, onTrial, trying, onShow, onApply, onMarkNow, onChords, onUndo}: Props) {
+  const [draft] = useState(() => draftOf(job)), [marks, setMarks] = useState<number[]>(() => draft?.marks.filter(t => t < duration) ?? (base ? savedBarMarks(base) : [])), [choices, setChoices] = useState<Record<string, number>>(draft?.choices ?? {});
+  // Chords that came from a chart or by hand were put on the old bar lines, not where they were heard.
+  const [carry, setCarry] = useState(() => !!base && base.chords.filter(c => c.origin === 'user' || c.edited).length >= Math.max(1, base.chords.length / 2));
   const [selected, setSelected] = useState<number | null>(null), [snap, setSnap] = useState(true), [notice, setNotice] = useState('');
   const {slice, failed} = useLowEnd(api, job, duration, view), [picture, setPicture] = useState<SpectrumData | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), drag = useRef<{mark: number; x: number; moved: boolean} | null>(null), dragged = useRef(false), playheadRef = useRef(playhead); playheadRef.current = playhead;
@@ -44,9 +57,13 @@ export function BarMarkTimeline({api, job, base, duration, window: view, playhea
     ctx.drawImage(source, (view.start - slice.offset) * picture.rate / picture.hop, 0, length * picture.rate / picture.hop, picture.rows, 0, 0, 1400, 240);
   }, [picture]);
 
-  const plan = useMemo(() => base && marks.length > 1 ? planBarMarks(base, marks, choices) : null, [base, marks, choices]);
+  const plan = useMemo(() => base && marks.length > 1 ? planBarMarks(base, marks, choices, carry) : null, [base, marks, choices, carry]);
   const ready = plan && !('error' in plan) ? plan.score : null, perBar = base ? beatsInBar(base) : 4;
   const applied = !!base && !!ready && JSON.stringify(savedBarMarks(base)) === JSON.stringify(marks) && ready.beats.length === base.beats.length && ready.beats.every((b, i) => Math.abs(b.time - base.beats[i].time) < 1e-3);
+  useEffect(() => {
+    if (!job) return; const same = !!base && JSON.stringify(savedBarMarks(base)) === JSON.stringify(marks);
+    try { if (!marks.length || applied || same && !Object.keys(choices).length) localStorage.removeItem(keyOf(job)); else localStorage.setItem(keyOf(job), JSON.stringify({marks, choices})); } catch { /* Then they last as long as this page. */ }
+  }, [job, base, marks, choices, applied]);
   // What is heard follows the marks as they are moved.
   useEffect(() => { if (trying) onTrial(ready?.beats ?? null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);
 
@@ -63,7 +80,6 @@ export function BarMarkTimeline({api, job, base, duration, window: view, playhea
   const move = (from: number, to: number) => { setNotice(''); place([...marks.filter(m => m !== from), to]); setSelected(+Math.max(0, Math.min(duration - .01, to)).toFixed(3)); };
   const timeAt = (e: PointerEvent<HTMLElement>) => { const box = e.currentTarget.closest('.bar-mark-area')!.getBoundingClientRect(); return view.start + Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * length; };
   const lines = (beats: Beats) => beats.filter(b => b.beat === 1 && b.time >= view.start && b.time < view.end);
-  const shownChords = (base?.chords ?? []).filter(c => c.end > view.start && c.start < view.end);
   const [typed, setTyped] = useState('');
   const addTyped = () => {
     const times = typed.trim().split(/[\s,，、;；]+/).filter(Boolean).map(secondsOf);
@@ -90,7 +106,7 @@ export function BarMarkTimeline({api, job, base, duration, window: view, playhea
         onPointerCancel={e => { drag.current = null; e.currentTarget.style.left = left(t); }}/>)}
       {playhead >= view.start && playhead <= view.end ? <span className="beat-playhead" style={{left: left(playhead)}}/> : null}
     </div>
-    {shownChords.length ? <div className="bar-mark-chords" aria-label="和弦譜的和弦">{shownChords.map(c => <span key={c.id} title={`${c.symbol} ${stamp(c.start)}`} style={{left: left(Math.max(view.start, c.start)), width: `${(Math.min(view.end, c.end) - Math.max(view.start, c.start)) / length * 100}%`}}>{c.symbol}</span>)}</div> : null}
+    {base ? <ChordLane score={ready && !applied ? ready : base} pending={!!ready && !applied} view={view} onCommit={onChords} onUndo={onUndo}/> : null}
     {failed ? <p className="beat-timeline-note">低頻圖暫時無法載入；仍可邊聽邊標。</p> : null}
     <label className="bar-mark-snap"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)}/> 自動貼到最近的低音起點</label>
     <form className="bar-mark-typed" onSubmit={e => { e.preventDefault(); addTyped(); }}><label>已經記在紙上？輸入小節線的時間 <input aria-label="小節線的時間" value={typed} placeholder="12.3 1:05.2" inputMode="text" autoComplete="off" onChange={e => setTyped(e.target.value)}/></label><button type="submit" disabled={!typed.trim()}>加入標線</button></form>
@@ -103,11 +119,12 @@ export function BarMarkTimeline({api, job, base, duration, window: view, playhea
       {span ? <p className={span.chosen ? undefined : 'ask'}>{span.chosen ? null : span.why === 'far' ? '這兩條離太遠，可能算錯一小節：請在中間多標一條，或選小節數。' : '這兩條之間不是整數小節：可能標歪了，也可能歌裡真的多了幾拍。請選一個：'}
         <select aria-label={`${stamp(span.from)} 到 ${stamp(span.to)} 的小節數`} value={span.chosen?.beats ?? ''} onChange={e => setChoices(c => ({...c, [span.key]: Number(e.target.value)}))}>{span.chosen ? null : <option value="" disabled>請選擇</option>}{span.options.map(o => <option key={o.beats} value={o.beats}>{describe(o)}</option>)}</select></p> : null}
       <button type="button" aria-label={`看標線 ${stamp(t)}`} aria-pressed={t === selected} onClick={() => { setSelected(t); if (t < view.start || t > view.end) onShow(t); }}>{stamp(t)}</button></li>; })}</ol> : null}
+    {marks.length > 1 && !applied ? <label className="bar-mark-snap"><input type="checkbox" checked={carry} onChange={e => setCarry(e.target.checked)}/> 套用時，和弦跟著原本的小節一起移（不勾＝和弦留在原本的秒數）</label> : null}
     <div className="beat-timeline-actions">
       <button type="button" aria-pressed={trying} disabled={!ready && !trying} onClick={() => onTrial(trying ? null : ready!.beats)}>{trying ? '停止試聽新小節線' : '試聽新小節線'}</button>
-      <button type="button" className="primary-action" disabled={!ready || applied} onClick={() => { if (!base || !ready) return; if (onApply(base, ready)) setNotice('已重排整首的小節線；和弦與原曲的時間沒有變。回到和弦譜可按「復原」，或按「預覽：和弦對齊小節」讓和弦貼齊新的線。'); }}>套用到整首</button>
+      <button type="button" className="primary-action" disabled={!ready || applied} onClick={() => { if (!base || !ready) return; if (onApply(base, ready)) setNotice(`已重排整首的小節線；${carry ? '和弦跟著小節一起移了' : '和弦與原曲的時間沒有變'}。${plan && !('error' in plan) ? plan.sections.map(x => `段落「${x.name}」原本的小節放不下，改從第 ${x.bar} 小節開始。`).join('') + (plan.dropped.length ? `放不下而拿掉的和弦：${plan.dropped.join('、')}。` : '') : ''}和弦還沒貼齊時，用圖下方的「整批放到小節線上」。回到和弦譜可按「復原」。`); }}>套用到整首</button>
       <button type="button" disabled={!marks.length} onClick={() => { setMarks([]); setChoices({}); setSelected(null); setNotice(''); if (trying) onTrial(null); }}>清除標線</button>
     </div>
-    <p role="status" className="beat-timeline-note">{plan && 'error' in plan ? plan.error : notice || (marks.length < 2 ? `已標 ${marks.length} 條；至少標 2 條，相隔越遠速度越準。` : applied ? '目前的小節線就是依這些標線排的。' : ready ? '虛線是新的小節線。先試聽，再套用。' : '還有一段要選小節數，才能試聽和套用。')}</p>
+    <p role="status" className="beat-timeline-note">{plan && 'error' in plan ? plan.error : notice || (marks.length < 2 ? `已標 ${marks.length} 條；至少標 2 條，相隔越遠速度越準。` : applied ? '目前的小節線就是依這些標線排的。' : ready ? `虛線是新的小節線。先試聽，再套用。${!('error' in plan!) && plan!.sections.length ? plan!.sections.map(x => `段落「${x.name}」會改從第 ${x.bar} 小節開始。`).join('') : ''}沒套用的標線會留在這台裝置。` : '還有一段要選小節數，才能試聽和套用。')}</p>
   </div>;
 }

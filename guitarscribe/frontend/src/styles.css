@@ -1255,8 +1255,12 @@ button.measure-number:disabled { cursor: default; text-decoration: none; }
 .bar-mark.selected{z-index:1;background-image:linear-gradient(#fff,#fff)}
 .bar-mark.selected::after{background:#fff}
 .bar-mark:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.bar-mark-chords{position:relative;height:30px;margin-top:2px;overflow:hidden}
-.bar-mark-chords span{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:4px 4px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid var(--accent);background:rgba(255,209,102,.14);font-size:14px;font-weight:700}
+.bar-mark-chords{position:relative;height:44px;margin-top:2px;overflow:hidden}
+.bar-mark-chords button{position:absolute;top:0;bottom:0;min-width:0;min-height:0;margin:0;border:0;border-radius:0;color:inherit;text-align:left;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;box-sizing:border-box;padding:4px 4px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid var(--accent);background:rgba(255,209,102,.14);font-size:14px;font-weight:700}
+.bar-mark-chords button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #ffd166}
+.bar-mark-chords.placed button{border-left-style:dashed;background:rgba(6,214,160,.18)}
+.chord-lane{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.15)}
+.chord-lane select,.chord-lane .beat-timeline-actions button{min-height:44px;font-size:16px}
 .bar-mark-typed,.bar-mark-typed label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bar-mark-typed{margin:4px 0 8px}
 .bar-mark-typed input{width:12rem;max-width:100%;min-height:44px;font-size:16px}
