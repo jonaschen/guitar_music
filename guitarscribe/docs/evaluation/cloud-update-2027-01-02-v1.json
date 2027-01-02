@@ -1,0 +1,43 @@
+{
+ "release": "releases/2027-01-02-v1",
+ "commit": "932cc04e121dfdda8fa2d1e0c3c78df6d3a5d17b",
+ "sha256": "1ec1cf55bfc2471c7597d815964b625f6860007dd9250a63cc832150daa7b784",
+ "bytes": 2132118,
+ "previous_commit": "977012090cb40c1d68db82a7e7f6ea3ca46630f6",
+ "ci": {
+  "pr": "PR 27 checks green; merged tree equals the PR head e9211f7",
+  "main_run": "53234971412 still running at deploy time"
+ },
+ "real_walk": {
+  "result": "13 passed, 5 skipped, 2 failed",
+  "failed": "beat clicks on two songs with uneven saved beats; flagged clicks are within 5 ms of the saved beats (PBI-16h)",
+  "check": "one copy differs in sections only: the structure step aligned sections to the relaid bars and the first one moved to the pickup bar 0 (code not changed by PR 27)",
+  "no_song_of_kind": "six_eight"
+ },
+ "new_feature_on_real_copy": "place all chords on the bar lines: 125 of 126 moved, none dropped, bars differing from the chart 84 -> 2",
+ "apply": {
+  "databases": 6,
+  "files": 188,
+  "saved_progress_unchanged": true,
+  "previous_code": "/srv/guitarscribe/releases/2027-01-02-v1/previous"
+ },
+ "backups": {
+  "before": [
+   "backups/manifests/20270102T022652Z-712636fe01964006ae4c1d9b020de0ea.json",
+   "429aff514e13d30e366e3f7b02abde385d8f984e41b06c88d70939d4248de33a"
+  ],
+  "after": [
+   "backups/manifests/20270102T023248Z-a3b46b1e463f4e17ac9bea50d89c995d.json",
+   "04de7765cf64523a6de844e26f7b7bb629d7f46a3a567c09160047da86fa1e93"
+  ]
+ },
+ "live_checks": "anonymous 401; page assets equal the packaged ones; 28 completed songs answer Range 206; chord-placing preview on the live song with writes blocked, no page error; KEEP_SONGS=true; backup timer active",
+ "vm": {
+  "left_running_for_po": true
+ },
+ "not_verified": [
+  "real iPhone",
+  "listening by ear",
+  "chords not saved on the live song; the player applies"
+ ]
+}

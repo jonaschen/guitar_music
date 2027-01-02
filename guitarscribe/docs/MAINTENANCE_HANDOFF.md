@@ -5,7 +5,8 @@
 ## 現在狀態（2027-01-01）
 
 - **分工**：新功能與修正由雲端 session（Antigravity 或 Claude Code）開 PR；本機只做真歌試走、部署和備份。雲端接手先讀 [開發交接給雲端](Cloud_Handover_2026-12-27.md)。
-- **線上**：`releases/2027-01-01-v2`（App `9770120`），VM 休息中，剩 55,509 秒。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
+- **線上**：`releases/2027-01-02-v1`（App `932cc04`）。**等待部署的只剩 Cloud Run gateway**（`OPS-BK3` 在 `gateway.py` 的部分），PO 決定先不更新。
+- **2027-01-02 部署**：[PR 27](https://github.com/jonaschen/guitar_music/pull/27)（`PBI-07j`，issue #24–#26）：低頻圖下移和弦與整批放到小節線上、標線保留、重排不再被切掉的段落擋住。只有前端。真歌副本上 125/126 個和弦放好。證據 `docs/evaluation/cloud-update-2027-01-02-v1.json`。下一步：PO 在《拍格》頁套用並試聽。
 - **剛完成**：部署 [PR 22](https://github.com/jonaschen/guitar_music/pull/22)、[23](https://github.com/jonaschen/guitar_music/pull/23)：移拍操作列固定並與譜一致（`BUG-SHIFTVIEW-01`）、低頻圖上標小節線重排（`PBI-07i`）、低頻圖頁顯示和弦譜的和弦（`BUG-TWOCHORDS-01`）、指定譜的開頭（`PBI-19b`）、末段落可往左移（`BUG-LASTSECTION-01`）。只有前端，無 schema 變更。真歌試走 14 通過、5 略過、1 沒過（走查工具過時，`PBI-16h`），資料與備份相同。證據 `docs/evaluation/cloud-update-2027-01-01-v2.json`。
 - **回退注意**：若有歌用過「從某一小節開始移拍」而產生短小節，回退到 `2026-12-28-v1` 或更早前要先移回去，否則舊後端播不了節拍伴奏。回退到 `2027-01-01-v1` 時，依標線排的歌仍能開，只是拍格列會顯示平均速度。
 - **等待部署**：`PBI-07j`（低頻圖下移和弦、整批放到小節線上）與 issue [#24](https://github.com/jonaschen/guitar_music/issues/24)、[#25](https://github.com/jonaschen/guitar_music/issues/25)、[#26](https://github.com/jonaschen/guitar_music/issues/26)。只有前端，無 schema 變更；標線草稿存在瀏覽器 `guitarscribe.barMarks.<job>`。
@@ -20,6 +21,8 @@
 
 ## 現用版本摘要
 
+- app：`932cc04e121dfdda8fa2d1e0c3c78df6d3a5d17b`，`releases/2027-01-02-v1`（SHA256 `1ec1cf55bfc2471c7597d815964b625f6860007dd9250a63cc832150daa7b784`，2,132,118 bytes）。前版程式保留於 VM `/srv/guitarscribe/releases/2027-01-02-v1/previous`；無 schema 變更。備份：更新前 `20270102T022652Z`、更新後 `20270102T023248Z`。
+- 以下為前一版（2027-01-01-v2）紀錄：
 - app：`977012090cb40c1d68db82a7e7f6ea3ca46630f6`，`releases/2027-01-01-v2`（SHA256 `543de6065fa7030207640308ae5927faeaf1accb6354fe60ea6bfacca39c0c5c`，2,127,024 bytes；遠端 CI run `53130845902`）。前版 2027-01-01-v1 程式保留於 VM `/srv/guitarscribe/releases/2027-01-01-v2/previous`；無 schema 變更。
 - 2027-01-01 v2 備份：更新前 `20270101T130626Z`、更新後 `20270101T131152Z`、停機前 `20270101T131535Z`。
 - 以下為前一版（2027-01-01-v1）紀錄：
